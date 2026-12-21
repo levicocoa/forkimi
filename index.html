@@ -2941,6 +2941,7 @@ function buildCandidateList(streams) {
   return streams.filter((stream) => stream && stream.url).map((stream, index) => {
     const isHls = stream.type === 'hls' || /\.m3u8/i.test(stream.url || '');
     const maxHeight = confirmedStreamHeight(stream);
+    const advertisedHeight = Math.max(0, Number(stream.height) || 0, Number(stream.maxHeight) || 0, ...[stream.quality, stream.resolution, stream.videoResolution, stream.title, stream.name, stream.providerName, stream.url].map((value) => { const match = String(value || '').match(/(?:2160|1440|1080|720|576|540|480|360)s*p?|(?:4k|uhd)/i); if (!match) return 0; const label = match[0].toLowerCase(); return label.includes('4k') || label.includes('uhd') ? 2160 : Number.parseInt(label, 10) || 0; }), ...(Array.isArray(stream.hlsVariants) ? stream.hlsVariants.map((variant) => Number(variant.height) || Number(String(variant.quality || '').match(/d{3,4}/)?.[0]) || 0) : []));
     const workingVariant = Array.isArray(stream.workingHlsVariants) ? stream.workingHlsVariants[0] : null;
     const width = Number(stream.confirmedWidth) || Number(workingVariant?.width) || 0;
     const confirmedPixels = Number(stream.confirmedPixels) || (width > 0 && maxHeight > 0 ? width * maxHeight : 0);
@@ -2952,6 +2953,7 @@ function buildCandidateList(streams) {
       isHls,
       width,
       maxHeight: maxHeight || -1,
+      advertisedHeight,
       confirmedPixels,
       actualWidth: Number(stream.decodedWidth) || 0,
       actualHeight: Number(stream.decodedHeight) || 0,
@@ -2969,6 +2971,7 @@ function buildCandidateList(streams) {
   }).sort((a, b) =>
     // A confirmed 1080p/4K fallback always beats a preferred 720p source.
     (b.maxHeight > 0 ? b.maxHeight : 0) - (a.maxHeight > 0 ? a.maxHeight : 0) ||
+    b.advertisedHeight - a.advertisedHeight ||
     b.confirmedPixels - a.confirmedPixels ||
     evidenceRank(b) - evidenceRank(a) ||
     availabilityRank(b) - availabilityRank(a) ||
