@@ -2915,20 +2915,68 @@ function scoreStream(s) {
   return score;
 }
 
+function streamProviderPreference(stream) {
+  const name = String(stream.providerName || stream.provider || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (/vidfast|vidcore|vidup/.test(name)) return 0;
+  if (/vidlink/.test(name)) return 1;
+  if (/lookmovie/.test(name)) return 2;
+  return 100;
+}
+
+function confirmedStreamHeight(stream) {
+  const confirmed = Number(stream.confirmedHeight) || 0;
+  if (confirmed > 0) return confirmed;
+  // Backward compatibility: verifiedQuality is accepted only with a successful
+  // probe. Plain quality, providerName, filenames and advertised 4K are ignored.
+  if (String(stream.availabilityStatus || '').toLowerCase() !== 'verified') return 0;
+  const match = String(stream.verifiedQuality || '').match(/(\d{3,4})\s*p/i);
+  return match ? Number(match[1]) : 0;
+}
+
 function buildCandidateList(streams) {
   if (!Array.isArray(streams) || !streams.length) return [];
-  return streams.filter(s => s && s.url).map((s, idx) => {
-    const isHls = s.type === 'hls' || /\.m3u8/i.test(s.url || '');
-    const score = scoreStream(s);
+  const evidenceRank = (stream) => stream.qualityEvidence === 'decoded' ? 2 : stream.qualityEvidence === 'hls-segment' ? 1 : 0;
+  const availabilityRank = (stream) => String(stream.availabilityStatus || '').toLowerCase() === 'verified' ? 2 :
+    /broken|failed|unavailable/i.test(String(stream.availabilityStatus || '')) ? 0 : 1;
+  return streams.filter((stream) => stream && stream.url).map((stream, index) => {
+    const isHls = stream.type === 'hls' || /\.m3u8/i.test(stream.url || '');
+    const maxHeight = confirmedStreamHeight(stream);
+    const workingVariant = Array.isArray(stream.workingHlsVariants) ? stream.workingHlsVariants[0] : null;
+    const width = Number(stream.confirmedWidth) || Number(workingVariant?.width) || 0;
+    const confirmedPixels = Number(stream.confirmedPixels) || (width > 0 && maxHeight > 0 ? width * maxHeight : 0);
+    const provider = stream.providerName || stream.provider || ('Server ' + (index + 1));
+    const languageText = `${provider} ${stream.quality || ''}`.toLowerCase();
+    const english = !/\b(hindi|tamil|telugu|japanese|spanish|latino|portuguese|german|french|italian|korean|chinese|dubbed)\b/i.test(languageText) || /\b(english|eng)\b/i.test(languageText);
     return {
-      url: s.url,
+      url: stream.url,
       isHls,
-      maxHeight: s._resolvedHeight || s.height || s.maxHeight || -1,
-      provider: s.providerName || s.provider || ('Server ' + (idx + 1)),
-      headers: s.headers || null,
-      score
+      width,
+      maxHeight: maxHeight || -1,
+      confirmedPixels,
+      actualWidth: Number(stream.decodedWidth) || 0,
+      actualHeight: Number(stream.decodedHeight) || 0,
+      provider,
+      headers: stream.headers || null,
+      // Old rankScore values are accepted only when resolution itself was confirmed.
+      score: maxHeight > 0 ? Number(stream.rankScore) || 0 : 0,
+      bandwidth: maxHeight > 0 ? Number(stream.verifiedBandwidth) || 0 : 0,
+      qualityEvidence: stream.qualityEvidence || (maxHeight > 0 ? 'hls-segment' : 'unverified'),
+      availabilityStatus: stream.availabilityStatus || 'Unverified',
+      priority: streamProviderPreference(stream),
+      english,
+      originalIndex: index,
     };
-  }).sort((a, b) => b.score - a.score || b.maxHeight - a.maxHeight);
+  }).sort((a, b) =>
+    // A confirmed 1080p/4K fallback always beats a preferred 720p source.
+    (b.maxHeight > 0 ? b.maxHeight : 0) - (a.maxHeight > 0 ? a.maxHeight : 0) ||
+    b.confirmedPixels - a.confirmedPixels ||
+    evidenceRank(b) - evidenceRank(a) ||
+    availabilityRank(b) - availabilityRank(a) ||
+    b.score - a.score ||
+    a.priority - b.priority ||
+    Number(b.english && PREFER_ENGLISH) - Number(a.english && PREFER_ENGLISH) ||
+    a.originalIndex - b.originalIndex
+  );
 }
 
 async function fetchStreams(item, ep) {
@@ -2939,7 +2987,6 @@ async function fetchStreams(item, ep) {
   if (item.type === 'tv' && ep) {
     const [s, n] = String(ep).split('x').map(Number);
     paths.push(`/api/stream/tv/${item.id}/${s}/${n}`);
-    if (n > 1) paths.push(`/api/stream/tv/${item.id}/1/${n}`);
   } else {
     paths.push(`/api/stream/movie/${item.id}`);
   }
@@ -2947,7 +2994,7 @@ async function fetchStreams(item, ep) {
   for (const path of paths) {
     try {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 18000);
+      const timer = setTimeout(() => ctrl.abort(), 50000);
       const r = await fetch(STREAM_API + path, { signal: ctrl.signal });
       clearTimeout(timer);
       if (!r.ok) continue;
@@ -3133,7 +3180,7 @@ async function loadStreamsForCurrent(id) {
       notify('No streams found');
       return;
     }
-    // Always start with the highest-scored (highest quality + English) source
+    // Start with the highest confirmed-quality source; preference is only a tie-breaker.
     playStreamAt(0);
   } catch (err) {
     if (session !== id) return;
@@ -3279,6 +3326,40 @@ video.onloadedmetadata = () => {
   video.playbackRate = user.rate;
   paintTimeline();
 };
+// Decoder dimensions supersede playlist declarations and provider labels. Report
+// them back only for a URL already present in the movies discovery cache.
+video.addEventListener('loadedmetadata', () => {
+  const stream = currentStreams[currentStreamIdx];
+  if (!stream || !video.videoWidth || !video.videoHeight) return;
+  const manifestPixels = stream.confirmedPixels;
+  const manifestWidth = stream.width;
+  const manifestHeight = stream.maxHeight;
+  stream.actualWidth = video.videoWidth;
+  stream.actualHeight = video.videoHeight;
+  stream.confirmedPixels = video.videoWidth * video.videoHeight;
+  stream.qualityEvidence = 'decoded';
+  stream.availabilityStatus = 'Verified';
+  if (manifestPixels && stream.confirmedPixels < manifestPixels * 0.65) {
+    notify(`${stream.provider}: decoded ${video.videoWidth}×${video.videoHeight}, below manifest ${manifestWidth}×${manifestHeight}`);
+  } else {
+    notify(`${stream.provider} · decoded ${video.videoWidth}×${video.videoHeight}`);
+  }
+  stream.width = video.videoWidth;
+  stream.maxHeight = video.videoHeight;
+  fetch(STREAM_API + '/api/stream/observation', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: stream.url, width: video.videoWidth, height: video.videoHeight }),
+  }).then((response) => {
+    if (!response.ok) console.debug('[VANTA quality] Observation not cached:', response.status);
+  }).catch(() => {
+    // Playback and local decoded ranking still work if the cache expired.
+  });
+  if (!options.hidden && (options.dataset.kind === 'servers' || options.dataset.kind === 'quality')) {
+    playerOptions(options.dataset.kind, true);
+  }
+});
+
 video.onwaiting = () => {
   if (video.src) $('buffer').hidden = false;
 };
