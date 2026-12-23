@@ -3011,7 +3011,7 @@ function proxyUrl(rawUrl, headers) {
   if (/^https?:\/\/(localhost|127\.|10\.|192\.168\.)/i.test(rawUrl)) return rawUrl;
   let q = 'url=' + encodeURIComponent(rawUrl);
   if (headers && typeof headers === 'object') {
-    for (const [k, v] of Object.entries(headers)) q += '&h_' + encodeURIComponent(k) + '=' + encodeURIComponent(v);
+    q += '&headers=' + encodeURIComponent(JSON.stringify(headers));
   }
   return STREAM_API + '/api/proxy?' + q;
 }
