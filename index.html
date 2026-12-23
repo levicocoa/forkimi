@@ -7,6 +7,7 @@
 const TMDB_API_KEY = 'c0d467086e3367303c40e0d066ad6ce1';
 const STREAM_API = 'https://movies-production-359442c6.up.railway.app';
 const STREAM_CACHE = new Map();
+const STREAM_PENDING = new Map();
 const CACHE_TTL = 2 * 60 * 1000;
 let currentStreams = [];
 let refreshedStreams = false;
@@ -2719,6 +2720,10 @@ modal.onclick = (e) => {
 };
 async function details(k) {
   let x = library.get(k);
+  const prior = user.history.find((item) => item.key === k);
+  const nextEpisode = prior?.episode || (x.type === 'tv' ? '1x1' : '');
+  // Find streams while the viewer reads the details, sharing work with Play.
+  fetchStreams(x, nextEpisode).catch(() => {});
   show(
     `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${playButton(k)}${listButton(k)}</div></div></section><section class="body stack"><p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
   );
@@ -3045,6 +3050,15 @@ function buildCandidateList(streams) {
 }
 
 async function fetchStreams(item, ep, refresh = false) {
+  const key = (item.type === 'tv' && ep ? `tv:${item.id}:${ep}` : `movie:${item.id}`) + (refresh ? ':refresh' : '');
+  if (STREAM_PENDING.has(key)) return STREAM_PENDING.get(key);
+  const task = fetchStreamsRequest(item, ep, refresh);
+  STREAM_PENDING.set(key, task);
+  try { return await task; }
+  finally { STREAM_PENDING.delete(key); }
+}
+
+async function fetchStreamsRequest(item, ep, refresh = false) {
   const key = item.type === 'tv' && ep ? `tv:${item.id}:${ep}` : `movie:${item.id}`;
   const hit = STREAM_CACHE.get(key);
   if (!refresh && hit && Date.now() - hit.ts < CACHE_TTL) return hit.streams;
