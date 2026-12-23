@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>VANTA — Profiles</title>
 <script>
+// Local experimentation only: this client-side key is publicly visible.
 const TMDB_API_KEY = 'c0d467086e3367303c40e0d066ad6ce1';
 const STREAM_API = 'https://movies-production-359442c6.up.railway.app';
-const PREFERRED_QUALITY = 'highest';
-const PREFER_ENGLISH = true;
 const STREAM_CACHE = new Map();
-const CACHE_TTL = 25 * 60 * 1000;
+const CACHE_TTL = 2 * 60 * 1000;
 let currentStreams = [];
+let refreshedStreams = false;
+let loadAttempt = 0;
 let currentStreamIdx = 0;
 let hls = null;
 let activeBlobUrls = [];
@@ -1712,7 +1713,7 @@ button svg {
 button:hover > svg {
   transform: scale(1.08);
 }
-button:hover > svg:has(path[d^='M5 12h14']) {
+button:not([data-list]):hover > svg:has(path[d^='M5 12h14']) {
   transform: rotate(90deg);
 }
 .row,
@@ -1789,9 +1790,6 @@ button:hover > svg:has(path[d^='M5 12h14']) {
   .nav button {
     font-size: 13px;
   }
-  .nav button:nth-child(5) {
-    display: none;
-  }
   .menu {
     top: 96px;
   }
@@ -1823,6 +1821,45 @@ button:hover > svg:has(path[d^='M5 12h14']) {
     margin: 0;
   }
 }
+
+/* Hero artwork, refined actions and saved appearance themes */
+:root{--panel:#151516;--wash:transparent;--accent:#fff;--ink:#fafafa}
+body[data-theme=midnight]{--bg:#070d19;--panel:#111c2b;--wash:#142947;--accent:#aacaff}
+body[data-theme=indigo]{--bg:#0d0a19;--panel:#1b152b;--wash:#2c1d4d;--accent:#c8b5fa}
+body[data-theme=ember]{--bg:#130b09;--panel:#261713;--wash:#462219;--accent:#f3b49b}
+body[data-theme=forest]{--bg:#08110e;--panel:#12221b;--wash:#183b2c;--accent:#a8d9c3}
+body{background:radial-gradient(ellipse at 50% 0,var(--wash),transparent 75%),var(--bg);transition:background .7s}
+.page{background:radial-gradient(ellipse at 50% 0,var(--wash),transparent 72%)}
+dialog{background:var(--panel)}header.solid{background:color-mix(in srgb,var(--bg) 87%,transparent)}
+.menu{background:color-mix(in srgb,var(--panel) 93%,transparent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(--accent)}
+.feature .actions .btn{border-radius:999px;gap:9px;height:49px;padding:0 24px;transition:transform .35s var(--ease),background .28s,box-shadow .35s}
+.feature .actions .round{width:49px;padding:0}.feature .actions .btn:hover{transform:translateY(-2px);box-shadow:0 5px 22px #0003}
+.feature .actions .btn:not(.primary):hover{background:#ffffff2b}
+.feature h1{min-height:clamp(100px,11.4vw,155px);display:flex;align-items:center;margin-bottom:14px;width:min(470px,100%);font-size:clamp(36px,4vw,68px);line-height:1.08}
+.feature .logo{max-width:min(435px,100%);max-height:clamp(92px,10.5vw,150px);width:auto;height:auto;object-fit:contain;object-position:left center;filter:drop-shadow(0 3px 14px #0005);animation:logoIn .7s var(--ease)}
+@keyframes logoIn{from{opacity:0;transform:scale(.96);filter:blur(6px)}}
+.hero .art{animation:none!important;will-change:transform,opacity}
+.dots .on{position:relative;background:#ffffff4d!important;overflow:hidden;width:27px}
+.dots .on:after{content:'';position:absolute;inset:0;background:var(--accent);transform-origin:left;animation:featureTimer 9s linear forwards}
+.dots.paused .on:after{animation-play-state:paused}
+@keyframes featureTimer{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.card{line-height:0}.caption{border-radius:inherit;line-height:1.3}
+@media(max-width:900px){.feature h1{min-height:clamp(95px,16vw,130px)}.feature .logo{max-height:120px}}
+@media(max-width:620px){.feature h1{min-height:110px;margin-bottom:14px;width:100%}.feature .logo{max-height:105px;object-position:center;margin:auto}.tools .bellButton{display:none}.feature .actions .btn{padding:0 18px}}
+@media(hover:none),(pointer:coarse){.card:hover,.card:focus-visible{transform:none;box-shadow:none}.card:hover img{transform:none}.caption{opacity:1;transform:none;padding:10px;background:linear-gradient(transparent 64%,#000f)}.caption small,.caption .star{display:none}.caption strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}}
+@media(prefers-reduced-motion:reduce){.dots .on:after{animation:none}}
+body.reduce .dots .on:after{animation:none}
+/* Appearance controls */
+#modal.settingsPanel{width:min(540px,94vw)}
+.settingsSection{display:grid;gap:12px}.settingsSection>h3{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#aaa}.settingsSection>label{padding:3px 0}
+.themes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.theme{border:1px solid #ffffff18;border-radius:15px;padding:9px;position:relative;flex-direction:column;align-items:stretch;gap:8px;transition:border-color .25s,background .3s,transform .3s var(--ease)}
+.theme:hover{background:#ffffff0b;transform:translateY(-2px)}.theme.active{border-color:var(--accent);background:#ffffff0c}.theme .swatch{height:47px;border-radius:9px;display:block;border:1px solid #ffffff16;box-shadow:inset 0 -13px 23px #0004}
+.theme small{display:flex;align-items:center;justify-content:space-between;color:#eee;padding:0 3px 2px}.theme.active small svg{color:var(--accent)}
+.themes button:nth-child(5){grid-column:span 2}.settingsFoot{display:flex;gap:14px;justify-content:space-between;align-items:center;padding-top:3px}
+
+.logoWrap{display:contents}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(max-width:620px){.nav{gap:4px;max-width:100%;overflow-x:auto;padding:0 6px}.nav button{font-size:11px;flex-shrink:0}}
 </style>
 </head>
 <body>
@@ -1948,6 +1985,7 @@ function face(n) {
 }
 
 const makeProfile = (name, photo) => ({
+  theme: 'original',
   name,
   photo,
   list: [],
@@ -2170,6 +2208,7 @@ dune.duration = '2h 46m';
 function restore() {
   for (const x of [...user.list, ...user.history]) if (!library.has(x.key)) library.set(x.key, x);
   document.body.classList.toggle('reduce', user.reduce);
+  document.body.dataset.theme = user.theme || 'original';
 }
 if (user) restore();
 const img = (path, size = 'w500') => (path ? 'https://image.tmdb.org/t/p/' + size + path : '');
@@ -2226,9 +2265,7 @@ function toggleList(k) {
   else user.list.unshift(library.get(k));
   save();
   document.querySelectorAll(`[data-list="${k}"]`).forEach((el) => (el.outerHTML = listButton(k)));
-  document
-    .querySelectorAll(`[data-list="${k}"] svg`)
-    .forEach((el) => motion(el, [{ scale: '.4', rotate: '-65deg' }, {}], 340));
+
   if (route === 'list') showList();
   if (!modal.open) notify(saved(k) ? 'Added to My List' : 'Removed from My List');
 }
@@ -2349,7 +2386,7 @@ function navButtons() {
 function header() {
   const old = $('indicator')?.getBoundingClientRect().left;
   $('header').innerHTML =
-    `<button class="brand" onclick="go('home')"><svg width="37" height="34" viewBox="0 0 40 36" fill="white"><path d="M0 3h10l12 23-5 9Z"/><path d="M15 3h10l-5 10Z" opacity=".65"/><path d="M30 3h10L24 32l-4-8Z"/></svg>VANTA</button><nav class="nav">${navButtons()}${tools()}</nav><div class="tools">${ib('search', 'Search', "go('search')", 'icon', 23)}${ib('bell', 'New releases', "dropdown('news')", 'icon', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button>${ib('menu', 'Navigation', "dropdown('nav')", 'icon mobile')}</div>`;
+    `<button class="brand" onclick="go('home')"><svg width="37" height="34" viewBox="0 0 40 36" fill="white"><path d="M0 3h10l12 23-5 9Z"/><path d="M15 3h10l-5 10Z" opacity=".65"/><path d="M30 3h10L24 32l-4-8Z"/></svg>VANTA</button><nav class="nav">${navButtons()}${tools()}</nav><div class="tools">${ib('search', 'Search', "go('search')", 'icon', 23)}${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
   indicate(old);
 }
 function dropdown(kind) {
@@ -2365,7 +2402,6 @@ function dropdown(kind) {
       .sort((a, b) => a[1].localeCompare(b[1]))
       .map(([id, n]) => `<button onclick="genre=${id};go('genre')">${n}</button>`)
       .join('');
-  if (kind === 'nav') menu.innerHTML = navButtons();
   if (kind === 'sort')
     menu.innerHTML =
       '<b>Sort by</b>' +
@@ -2406,17 +2442,53 @@ document.addEventListener('click', (e) => {
 });
 window.addEventListener('scroll', () => $('header').classList.toggle('solid', scrollY > 25), { passive: true });
 const duneLogo = `<span class="dune" aria-label="Dune: Part Two"><svg viewBox="0 0 438 76" fill="none" stroke="white" stroke-width="6.5"><path d="M2 5h34a33 33 0 0 1 0 66H2M123 3v35a33 33 0 0 0 66 0V3M246 73V38a33 33 0 0 1 66 0v35M436 5h-34a33 33 0 0 0 0 66h34"/><circle cx="404" cy="38" r="4.5" stroke="none" fill="white"/></svg><span>PART TWO</span></span>`;
+const titleLogos = new Map();
+let heroTimer;
+function titleArtwork(x) {
+  if (x.key === dune.key) return duneLogo;
+  const logo = titleLogos.get(x.key);
+  return logo ? `<span class="logoWrap"><img class="logo" src="${logo}" alt=""></span><span class="sr-only">${esc(x.title)}</span>` : esc(x.title);
+}
+async function loadTitleLogo(x) {
+  if (titleLogos.has(x.key)) return;
+  try {
+    const data = await api(`${x.type}/${x.id}/images`, { language: '', include_image_language: 'en,null' });
+    const logo = data.logos?.filter(a => a.file_path && ['en',null].includes(a.iso_639_1)).sort((a,b) => (b.iso_639_1==='en')-(a.iso_639_1==='en') || b.vote_average-a.vote_average || b.width-a.width)[0];
+    if (!logo) return;
+    const url = img(logo.file_path,'w500'), image = new Image(); image.src=url; await image.decode();
+    titleLogos.set(x.key,url);
+    if(slides[slide]?.key===x.key && $('hero')) $('hero').querySelector('h1').innerHTML=titleArtwork(x);
+  } catch { /* Readable typography remains when artwork is unavailable. */ }
+}
+function queueHero() {
+  clearTimeout(heroTimer);
+  if(slides.length<2||!$('hero'))return;
+  $('hero').querySelector('.dots')?.classList.toggle('paused',document.hidden);
+  heroTimer=setTimeout(()=>{
+    if(!document.hidden&&!modal.open&&player.hidden&&gate.hidden)hero(slide+1);else queueHero();
+  },9000);
+}
+function pauseHero(){clearTimeout(heroTimer);$('hero')?.querySelector('.dots')?.classList.add('paused')}
+document.addEventListener('visibilitychange',queueHero);
 function hero(n) {
+  clearTimeout(heroTimer);
   slide = (n + slides.length) % slides.length;
-  const x = slides[slide];
-  if (!$('hero') || !x) return;
-  const old = $('hero').querySelector('.art:last-of-type');
-  $('hero').innerHTML =
-    `${image(x, true)}<div class="shade"></div><div class="feature enter"><h1>${x.key === dune.key ? duneLogo : esc(x.title)}</h1>${metadata(x)}<p>${esc(x.key === dune.key ? dune.desc : x.desc || '')}</p><div class="actions">${playButton(x.key)}<button class="btn" onclick="details('${x.key}')">${icon('info', 21)}More Info</button>${listButton(x.key)}</div></div><div class="pager flex">${ib('left', 'Previous feature', 'hero(slide-1)', 'icon', 19)}<div class="dots flex">${slides.map((a, i) => `<button aria-label="Feature ${i + 1}" class="${i === slide ? 'on' : ''}" onclick="hero(${i})"></button>`).join('')}</div>${ib('right', 'Next feature', 'hero(slide+1)', 'icon', 19)}</div>`;
-  if (old) {
-    $('hero').prepend(old);
-    setTimeout(() => old.remove(), 800);
+  const x = slides[slide], root=$('hero');
+  if (!root || !x) return;
+  loadTitleLogo(x);
+  const oldArt = root.querySelector('.art:last-of-type');
+  root.innerHTML = `${image(x, true)}<div class="shade"></div><div class="feature"><h1>${titleArtwork(x)}</h1>${metadata(x)}<p>${esc(x.key === dune.key ? dune.desc : x.desc || '')}</p><div class="actions">${playButton(x.key)}<button class="btn" onclick="details('${x.key}')">${icon('info', 21)}More Info</button>${listButton(x.key)}</div></div><div class="pager flex">${ib('left', 'Previous feature', 'hero(slide-1)', 'icon', 19)}<div class="dots flex">${slides.map((a, i) => `<button aria-label="Feature ${i + 1}" aria-current="${i===slide}" class="${i === slide ? 'on' : ''}" onclick="hero(${i})"></button>`).join('')}</div>${ib('right', 'Next feature', 'hero(slide+1)', 'icon', 19)}</div>`;
+  const art=root.querySelector('.art:last-of-type'),feature=root.querySelector('.feature');
+  root.onpointerenter=pauseHero;root.onpointerleave=queueHero;root.onfocusin=pauseHero;root.onfocusout=queueHero;
+  if(oldArt && !reduced()){root.prepend(oldArt);oldArt.style.zIndex='-3';
+    oldArt.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(1.025)'}],{duration:1350,easing:'ease-out'}).onfinish=()=>oldArt.remove();
   }
+  if(!reduced()){
+    art?.animate([{opacity:0,transform:'scale(1.055)'},{opacity:1,transform:'scale(1)'}],{duration:1500,easing:'cubic-bezier(.24,.65,.28,1)'});
+    motion(feature,[{opacity:0,transform:'translateY(17px)'},{opacity:1,transform:'translateY(0)'}],720,150);
+    feature.querySelectorAll('.meta,p,.actions').forEach((el,i)=>motion(el,[{opacity:0,transform:'translateY(11px)'},{opacity:1,transform:'translateY(0)'}],640,200+i*65));
+  }
+  queueHero();
 }
 function cards(xs, progress = false) {
   return xs
@@ -2482,6 +2554,7 @@ function browse(v) {
   ];
   main.innerHTML = `<section class="hero" id="hero"></section><div id="rows">${ongoing.length ? row('Continue Watching', 'ongoing', ongoing) : ''}${rows.map(([name], i) => row(name, 'rail' + i)).join('')}</div>`;
   hero(0);
+  slides.forEach(loadTitleLogo);
   document.querySelectorAll('.rail').forEach(railState);
   rows.forEach(async ([name, path, t, params], i) => {
     let items;
@@ -2502,6 +2575,7 @@ function browse(v) {
       const featured = items.filter((x) => x.art && x.desc && x.key !== dune.key);
       if (featured.length >= 5) {
         slides = tv ? featured.slice(0, 5) : [dune, ...featured.slice(0, 4)];
+        slides.forEach(loadTitleLogo);
         if (tv && slide === 0) hero(0);
       }
     }
@@ -2543,6 +2617,7 @@ async function search(q = '') {
   }
 }
 function go(id) {
+  pauseHero();
   if (modal.open) modal.close();
   menu.hidden = true;
   clearTimeout(searchTimer);
@@ -2575,7 +2650,7 @@ function go(id) {
     search();
   } else if (sortBy || era || minScore) discover(version);
   else browse(version);
-  motion(main, [{ opacity: 0.35, translate: '0 5px' }, {}], 390);
+  if (!$('hero')) motion(main, [{ opacity: 0.35 }, {}], 250);
 }
 // Modal views
 function show(html, compact = false) {
@@ -2831,11 +2906,21 @@ async function launch(i, el) {
   main.inert = $('header').inert = false;
 }
 
+const themes=[
+ ['original','Original','#242424','#090909'],
+ ['midnight','Midnight','#406a9c','#070d19'],
+ ['indigo','Indigo','#705797','#0d0a19'],
+ ['ember','Ember','#9d5541','#130b09'],
+ ['forest','Forest','#41755d','#08110e'],
+];
+function setTheme(theme){
+ user.theme=theme;document.body.dataset.theme=theme;save();
+ modal.querySelectorAll('.theme').forEach(b=>{const selected=b.dataset.theme===theme;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',selected);b.querySelector('small').innerHTML=themes.find(t=>t[0]===b.dataset.theme)[1]+(selected?icon('check',15):'')});
+ motion(document.querySelector(`[data-theme="${theme}"] .swatch`),[{scale:'.98'},{scale:'1.01',offset:.65},{}],380);
+}
 function settings() {
-  show(
-    `<div class="stack"><h2>Settings</h2><div class="flex">${avatar(user)}${esc(user.name)}</div><label class="spread">Reduce motion<input type="checkbox" ${user.reduce ? 'checked' : ''} onchange="user.reduce=this.checked;restore();save()"></label><label class="spread">Playback speed<select onchange="user.rate=+this.value;save()">${rates()}</select></label><label class="spread">Default volume<input type="range" min="0" max="1" step=".01" value="${user.volume}" oninput="user.volume=+this.value;save()"></label><button class="btn" onclick="profiles(true)">Manage profiles</button><button class="plain" ${user.history.length ? '' : 'disabled'} onclick="user.history=[];save();go(route);notify('Viewing history cleared')">Clear viewing history</button></div>`,
-    true,
-  );
+  show(`<div class="stack"><h2>Settings</h2><section class="settingsSection"><h3>Appearance</h3><div class="themes">${themes.map(([id,name,top,bottom])=>`<button class="theme ${(user.theme||'original')===id?'active':''}" data-theme="${id}" aria-pressed="${(user.theme||'original')===id}" onclick="setTheme('${id}')"><span class="swatch" style="background:radial-gradient(ellipse at 50% 0,${top},transparent 95%),${bottom}"></span><small>${name}${(user.theme||'original')===id?icon('check',15):''}</small></button>`).join('')}</div></section><section class="settingsSection"><h3>Playback & accessibility</h3><label class="spread">Reduce motion<input type="checkbox" ${user.reduce ? 'checked' : ''} onchange="user.reduce=this.checked;restore();save()"></label><label class="spread">Playback speed<select onchange="user.rate=+this.value;save()">${rates()}</select></label><label class="spread">Default volume<input type="range" min="0" max="1" step=".01" value="${user.volume}" oninput="user.volume=+this.value;save()"></label></section><div class="settingsFoot"><button class="btn" onclick="profiles(true)">Manage profiles</button><button class="plain" ${user.history.length ? '' : 'disabled'} onclick="user.history=[];save();go(route);notify('Viewing history cleared')">Clear history</button></div></div>`,true);
+  modal.classList.add('settingsPanel');
 }
 // HTML5 player. Local files are never uploaded or persisted.
 let current,
@@ -2864,6 +2949,8 @@ Object.assign(icons, {
 });
 function resetMedia() {
   session++;
+  loadAttempt++;
+  refreshedStreams = false;
   queue = [];
   nextEpisode = null;
   suppressNext = false;
@@ -2880,118 +2967,26 @@ function resetMedia() {
   currentStreamIdx = 0;
 }
 
-function scoreStream(s) {
-  let score = 0;
-  const name = `${s.providerName || ''} ${s.provider || ''} ${s.name || ''} ${s.quality || ''} ${s.url || ''} ${s.lang || ''} ${s.audio || ''} ${s.title || ''}`.toLowerCase();
-  // explicit resolution
-  let res = 0;
-  const m = name.match(/(2160|1440|1080|720|480|360)\s*p?\b/);
-  if (m) res = +m[1];
-  else if (s.height) res = +s.height;
-  else if (s.maxHeight) res = +s.maxHeight;
-  else if (/\b4k\b|uhd/.test(name)) res = 2160;
-  else if (/\bfhd\b|full\s*hd/.test(name)) res = 1080;
-  else if (/\bhd\b/.test(name)) res = 720;
-  if (res >= 2160) score += 600;
-  else if (res >= 1440) score += 480;
-  else if (res >= 1080) score += 400;
-  else if (res >= 720) score += 260;
-  else if (res >= 480) score += 120;
-  else score += 30;
-  // container / protocol
-  if (s.type === 'hls' || /\.m3u8/i.test(s.url || '')) score += 200;
-  if (/\.mp4(\?|$)/i.test(s.url || '')) score += 60;
-  // English preference
-  if (PREFER_ENGLISH) {
-    if (/\b(eng|english|\ben\b)/.test(name)) score += 240;
-    if (/\b(multi|dual)\b/.test(name)) score += 90;
-    if (/\b(jpn|japanese|spa|spanish|lat|latino|por|portuguese|ger|german|fre|french|ita|italian|kor|korean|chi|chinese|hin|hindi|tha|thai|vie|vietnamese)\b/.test(name) && !/\b(eng|english|\ben\b)/.test(name)) score -= 200;
-  }
-  // soft provider bias
-  if (/vidcloud|upcloud|megacloud|rabbit|filemoon|streamtape|mp4upload|dood/i.test(name)) score += 35;
-  // hard reject obvious junk
-  if (/trailer|cam\b|hdcam|telesync|\bts\b|workprint/i.test(name)) score -= 500;
-  s._resolvedHeight = res;
-  return score;
-}
-
-function streamProviderPreference(stream) {
-  const name = String(stream.providerName || stream.provider || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (/vidfast|vidcore|vidup/.test(name)) return 0;
-  if (/vidlink/.test(name)) return 1;
-  if (/lookmovie/.test(name)) return 2;
-  return 100;
-}
-
-function confirmedStreamHeight(stream) {
-  const confirmed = Number(stream.confirmedHeight) || 0;
-  if (confirmed > 0) return confirmed;
-  // Backward compatibility: verifiedQuality is accepted only with a successful
-  // probe. Plain quality, providerName, filenames and advertised 4K are ignored.
-  if (String(stream.availabilityStatus || '').toLowerCase() !== 'verified') return 0;
-  const match = String(stream.verifiedQuality || '').match(/(\d{3,4})\s*p/i);
-  return match ? Number(match[1]) : 0;
-}
-
 function buildCandidateList(streams) {
-  if (!Array.isArray(streams) || !streams.length) return [];
-  const evidenceRank = (stream) => stream.qualityEvidence === 'decoded' ? 2 : stream.qualityEvidence === 'hls-segment' ? 1 : 0;
-  const availabilityRank = (stream) => String(stream.availabilityStatus || '').toLowerCase() === 'verified' ? 2 :
-    /broken|failed|unavailable/i.test(String(stream.availabilityStatus || '')) ? 0 : 1;
-  return streams.filter((stream) => stream && stream.url).map((stream, index) => {
-    const isHls = stream.type === 'hls' || /\.m3u8/i.test(stream.url || '');
-    const maxHeight = confirmedStreamHeight(stream);
-    const advertisedHeight = Math.max(0, Number(stream.height) || 0, Number(stream.maxHeight) || 0, ...[stream.quality, stream.resolution, stream.videoResolution, stream.title, stream.name, stream.providerName, stream.url].map((value) => { const match = String(value || '').match(/(?:2160|1440|1080|720|576|540|480|360)s*p?|(?:4k|uhd)/i); if (!match) return 0; const label = match[0].toLowerCase(); return label.includes('4k') || label.includes('uhd') ? 2160 : Number.parseInt(label, 10) || 0; }), ...(Array.isArray(stream.hlsVariants) ? stream.hlsVariants.map((variant) => Number(variant.height) || Number(String(variant.quality || '').match(/d{3,4}/)?.[0]) || 0) : []));
-    const workingVariant = Array.isArray(stream.workingHlsVariants) ? stream.workingHlsVariants[0] : null;
-    const width = Number(stream.confirmedWidth) || Number(workingVariant?.width) || 0;
-    const confirmedPixels = Number(stream.confirmedPixels) || (width > 0 && maxHeight > 0 ? width * maxHeight : 0);
-    const provider = stream.providerName || stream.provider || ('Server ' + (index + 1));
-    const languageText = `${provider} ${stream.quality || ''}`.toLowerCase();
-    const english = !/\b(hindi|tamil|telugu|japanese|spanish|latino|portuguese|german|french|italian|korean|chinese|dubbed)\b/i.test(languageText) || /\b(english|eng)\b/i.test(languageText);
-    return {
-      url: stream.url,
-      isHls,
-      width,
-      maxHeight: maxHeight || -1,
-      advertisedHeight,
-      confirmedPixels,
-      actualWidth: Number(stream.decodedWidth) || 0,
-      actualHeight: Number(stream.decodedHeight) || 0,
-      provider,
-      headers: stream.headers || null,
-      // Old rankScore values are accepted only when resolution itself was confirmed.
-      score: maxHeight > 0 ? Number(stream.rankScore) || 0 : 0,
-      bandwidth: maxHeight > 0 ? Number(stream.verifiedBandwidth) || 0 : 0,
-      qualityEvidence: stream.qualityEvidence || (maxHeight > 0 ? 'hls-segment' : 'unverified'),
-      availabilityStatus: stream.availabilityStatus || 'Unverified',
-      priority: streamProviderPreference(stream),
-      english,
-      originalIndex: index,
-    };
-  }).sort((a, b) =>
-    // A confirmed 1080p/4K fallback always beats a preferred 720p source.
-    (b.maxHeight > 0 ? b.maxHeight : 0) - (a.maxHeight > 0 ? a.maxHeight : 0) ||
-    b.advertisedHeight - a.advertisedHeight ||
-    b.confirmedPixels - a.confirmedPixels ||
-    evidenceRank(b) - evidenceRank(a) ||
-    availabilityRank(b) - availabilityRank(a) ||
-    b.score - a.score ||
-    a.priority - b.priority ||
-    Number(b.english && PREFER_ENGLISH) - Number(a.english && PREFER_ENGLISH) ||
-    a.originalIndex - b.originalIndex
-  );
+  return streams.filter((stream) => stream?.url).map((stream, index) => ({
+    ...stream,
+    provider: stream.providerName || stream.provider || 'Server ' + (index + 1),
+    isHls: stream.type === 'hls',
+    maxHeight: Number(stream.confirmedHeight) || 0,
+    width: Number(stream.confirmedWidth) || 0,
+  }));
 }
 
-async function fetchStreams(item, ep) {
+async function fetchStreams(item, ep, refresh = false) {
   const key = item.type === 'tv' && ep ? `tv:${item.id}:${ep}` : `movie:${item.id}`;
   const hit = STREAM_CACHE.get(key);
-  if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.streams;
+  if (!refresh && hit && Date.now() - hit.ts < CACHE_TTL) return hit.streams;
   const paths = [];
   if (item.type === 'tv' && ep) {
     const [s, n] = String(ep).split('x').map(Number);
-    paths.push(`/api/stream/tv/${item.id}/${s}/${n}`);
+    paths.push(`/api/stream/tv/${item.id}/${s}/${n}${refresh ? '?refresh=1' : ''}`);
   } else {
-    paths.push(`/api/stream/movie/${item.id}`);
+    paths.push(`/api/stream/movie/${item.id}${refresh ? '?refresh=1' : ''}`);
   }
   let best = [];
   for (const path of paths) {
@@ -3006,7 +3001,8 @@ async function fetchStreams(item, ep) {
       if (list.length) { best = list; break; }
     } catch {}
   }
-  STREAM_CACHE.set(key, { ts: Date.now(), streams: best });
+  if (best.length) STREAM_CACHE.set(key, { ts: Date.now(), streams: best });
+  else STREAM_CACHE.delete(key);
   return best;
 }
 
@@ -3159,19 +3155,21 @@ function start(k, ep) {
   updateFull();
   wake();
   if (episode) loadQueue(session, +season, +num);
-  loadStreamsForCurrent(session);
+  const id = session;
+  loadStreamsForCurrent(id);
   // OpenSubtitles in parallel (no API key)
   fetchExternalSubs(current, episode).then((tracks) => {
-    if (session) attachSubTracks(tracks);
+    if (session === id) attachSubTracks(tracks);
   });
 }
 
-async function loadStreamsForCurrent(id) {
+async function loadStreamsForCurrent(id, refresh = false) {
+  const attempt = loadAttempt;
   try {
     $('sourceBox').hidden = true;
     $('buffer').hidden = false;
-    const raw = await fetchStreams(current, episode);
-    if (session !== id) return;
+    const raw = await fetchStreams(current, episode, refresh);
+    if (session !== id || loadAttempt !== attempt) return;
     currentStreams = buildCandidateList(raw);
     currentStreamIdx = 0;
     if (!currentStreams.length) {
@@ -3186,7 +3184,7 @@ async function loadStreamsForCurrent(id) {
     // Start with the highest confirmed-quality source; preference is only a tie-breaker.
     playStreamAt(0);
   } catch (err) {
-    if (session !== id) return;
+    if (session !== id || loadAttempt !== attempt) return;
     $('buffer').hidden = true;
     $('still').hidden = false;
     $('sourceBox').hidden = false;
@@ -3200,7 +3198,7 @@ function playStreamAt(idx) {
   if (idx < 0 || idx >= currentStreams.length) { notify('No more servers'); return; }
   currentStreamIdx = idx;
   const src = currentStreams[idx];
-  loadVideo(proxyUrl(src.url, src.headers), !!src.isHls);
+  loadVideo(proxyUrl(src.url, src.headers), src.isHls, src);
 }
 
 async function loadQueue(id, s, n) {
@@ -3258,16 +3256,26 @@ function setHlsLevel(level) {
   wake();
 }
 
-function loadVideo(url, isHls = false) {
+function loadVideo(url, isHls = false, source = null) {
+  const attempt = ++loadAttempt;
+  video.onerror = null;
   $('sourceBox').hidden = true;
   $('still').hidden = true;
   $('buffer').hidden = false;
   if (hls) { try { hls.destroy(); } catch {} hls = null; }
   video.removeAttribute('src');
   video.load();
+  video.onerror = () => {
+    if (video.error) recoverPlayback(attempt, source);
+  };
   const tryPlay = () => {
     video.playbackRate = user.rate;
-    video.play().catch(() => { if (video.readyState) $('buffer').hidden = true; wake(); });
+    video.play().catch((error) => {
+      if (attempt !== loadAttempt) return;
+      if (error.name === 'NotSupportedError') recoverPlayback(attempt, source);
+      else if (video.readyState || error.name === 'NotAllowedError') $('buffer').hidden = true;
+      wake();
+    });
   };
   const canNative = !!(video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL'));
   if (isHls && !canNative && window.Hls && Hls.isSupported()) {
@@ -3282,28 +3290,13 @@ function loadVideo(url, isHls = false) {
     hls.loadSource(url);
     hls.attachMedia(video);
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      if (hls.levels && hls.levels.length) {
-        // HARD pick highest height (then bitrate)
-        let best = 0, bestH = -1, bestBr = -1;
-        hls.levels.forEach((l, i) => {
-          const h = l.height || 0;
-          const br = l.bitrate || 0;
-          if (h > bestH || (h === bestH && br > bestBr)) {
-            bestH = h; bestBr = br; best = i;
-          }
-        });
-        hls.currentLevel = best;
-        hls.loadLevel = best;
-        hls.nextLevel = best;
-        hls.autoLevelEnabled = false;
-      }
+      if (attempt !== loadAttempt) return;
+      const level = hls.levels.findIndex((item) => item.height === source?.maxHeight);
+      if (level >= 0) hls.startLevel = level;
       tryPlay();
     });
     hls.on(Hls.Events.ERROR, (_, data) => {
-      if (data.fatal) {
-        if (currentStreamIdx + 1 < currentStreams.length) playStreamAt(currentStreamIdx + 1);
-        else { $('buffer').hidden = true; notify('Playback failed on all servers'); }
-      }
+      if (data.fatal) recoverPlayback(attempt, source);
     });
   } else {
     video.src = url;
@@ -3333,7 +3326,7 @@ video.onloadedmetadata = () => {
 // them back only for a URL already present in the movies discovery cache.
 video.addEventListener('loadedmetadata', () => {
   const stream = currentStreams[currentStreamIdx];
-  if (!stream || !video.videoWidth || !video.videoHeight) return;
+  if (objectURL === video.src || !stream || !video.videoWidth || !video.videoHeight) return;
   const manifestPixels = stream.confirmedPixels;
   const manifestWidth = stream.width;
   const manifestHeight = stream.maxHeight;
@@ -3367,12 +3360,26 @@ video.onwaiting = () => {
   if (video.src) $('buffer').hidden = false;
 };
 video.oncanplay = video.onplaying = () => ($('buffer').hidden = true);
-video.onerror = () => {
-  if (player.hidden) return;
+function recoverPlayback(attempt, source) {
+  if (player.hidden || attempt !== loadAttempt) return;
+  loadAttempt++;
+  if (video.currentTime > 0) resume = video.currentTime;
+  if (source && currentStreamIdx + 1 < currentStreams.length) {
+    notify(source.provider + ' failed. Trying the next server.');
+    playStreamAt(currentStreamIdx + 1);
+    return;
+  }
+  if (source && !refreshedStreams) {
+    refreshedStreams = true;
+    notify('Refreshing stream links?');
+    loadStreamsForCurrent(session, true);
+    return;
+  }
   $('buffer').hidden = true;
   $('still').hidden = $('sourceBox').hidden = false;
   $('playingTitle').textContent = 'Unable to play this source';
-};
+  $('sourceBox').querySelector('p').textContent = 'Open a video file or try again later.';
+}
 function flash(name) {
   const el = $('feedback');
   el.innerHTML = icon(name, 34);
