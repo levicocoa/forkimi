@@ -6,6 +6,21 @@ const path = require('node:path');
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 const code = html.slice(html.indexOf('async function fetchStreams('), html.indexOf('function proxyUrl('));
 
+function setup(fetch) {
+  const context = vm.createContext({
+    STREAM_PENDING: new Map(), STREAM_CACHE: new Map(), CACHE_TTL: 120000,
+    STREAM_API: '', STREAM_API_FALLBACK: 'https://railway.test',
+    AbortController, setTimeout, clearTimeout, fetch,
+    streamDiscoveryRun: 0, session: 4, player: { hidden: false },
+    options: { hidden: true }, currentStreams: [], currentStreamIdx: 0,
+    buildCandidateList: streams => streams.map(stream => ({ ...stream })),
+  });
+  vm.runInContext(code, context);
+  return context;
+}
+
+const response = (streams, complete = true) => ({ ok: true, json: async () => ({ streams, complete }) });
+
 test('Play reuses the details prefetch, then uses its cached result', async () => {
   let requests = 0;
   let finish;
@@ -27,4 +42,109 @@ test('Play reuses the details prefetch, then uses its cached result', async () =
   assert.equal(await context.fetchStreams(item, '1x1'), streams);
   assert.equal(requests, 1);
   assert.equal(pending.size, 0);
+});
+
+test('partial results append new servers while preserving the active source', async () => {
+  const requests = [];
+  const first = { url: 'first', providerName: 'First' };
+  const second = { url: 'second', providerName: 'Second' };
+  const context = setup(async url => {
+    requests.push(url);
+    return requests.length === 1 ? response([first], false) : response([first, second], true);
+  });
+  const item = { type: 'tv', id: 123 };
+  const initial = await context.fetchStreams(item, '1x2');
+  context.currentStreams = [initial[0]];
+  await context.continueStreamDiscovery(item, '1x2', 4);
+  assert.equal(context.currentStreams[0], initial[0]);
+  assert.deepEqual(context.currentStreams.map(s => s.url), ['first', 'second']);
+  assert.equal(context.currentStreamIdx, 0);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(url => url.includes('fast=1')));
+});
+
+test('leaving playback cancels discovery before its next request', async () => {
+  let requests = 0;
+  const context = setup(async () => { requests++; return response([{ url: 'first' }], false); });
+  const item = { type: 'movie', id: 1 };
+  await context.fetchStreams(item);
+  const discovery = context.continueStreamDiscovery(item, '', 4);
+  context.session++;
+  await discovery;
+  assert.equal(requests, 1);
+});
+
+test('static-only hosting falls back to Railway and reuses it for playback URLs', async () => {
+  const requests = [];
+  const context = setup(async url => {
+    requests.push(url);
+    return url.startsWith('/') ? { ok: true, json: async () => { throw new SyntaxError('HTML response'); } } : response([{ url: 'video' }]);
+  });
+  const streams = await context.fetchStreams({ type: 'movie', id: 1 });
+  assert.equal(streams.length, 1);
+  assert.equal(requests.length, 2);
+  assert.equal(context.STREAM_API, 'https://railway.test');
+});
+
+test('a valid empty response does not trigger another scrape on the fallback', async () => {
+  let requests = 0;
+  const context = setup(async () => { requests++; return response([]); });
+  assert.equal((await context.fetchStreams({ type: 'movie', id: 1 })).length, 0);
+  assert.equal(requests, 1);
+});
+
+test('an empty in-progress response is cached so playback can poll the shared job', async () => {
+  let requests = 0;
+  let selected;
+  const context = setup(async () => {
+    requests++;
+    return requests === 1 ? response([], false) : response([{ url: 'arrived-later' }]);
+  });
+  const item = { type: 'movie', id: 8 };
+  assert.deepEqual(await context.fetchStreams(item), []);
+  assert.equal(context.STREAM_CACHE.get('movie:8').streams.length, 0);
+  assert.equal(context.STREAM_CACHE.get('movie:8').complete, false);
+  context.playStreamAt = index => { selected = index; };
+  await context.continueStreamDiscovery(item, '', 4);
+  assert.equal(selected, 0);
+  assert.equal(context.currentStreams[0].url, 'arrived-later');
+});
+
+test('a transient polling failure preserves partial streams for the next attempt', async () => {
+  const context = setup(async () => { throw new Error('offline'); });
+  context.STREAM_CACHE.set('movie:1', { ts: Date.now(), complete: false, streams: [{ url: 'first' }] });
+  const streams = await context.fetchStreams({ type: 'movie', id: 1 }, '', false, true);
+  assert.equal(streams[0].url, 'first');
+  assert.equal(context.STREAM_CACHE.get('movie:1').complete, false);
+});
+
+test('refresh bypasses cached streams and requests fresh links', async () => {
+  let requested;
+  const context = setup(async url => { requested = url; return response([{ url: 'fresh' }]); });
+  context.STREAM_CACHE.set('movie:1', { ts: Date.now(), complete: true, streams: [{ url: 'expired' }] });
+  const streams = await context.fetchStreams({ type: 'movie', id: 1 }, '', true);
+  assert.ok(requested.includes('fast=1&wait=0&refresh=1'));
+  assert.equal(streams[0].url, 'fresh');
+});
+
+test('an unsupported first source waits for alternatives before refreshing', async () => {
+  const recoveryCode = html.slice(html.indexOf('async function recoverPlayback('), html.indexOf('function flash('));
+  let finish;
+  let selected;
+  const discovery = new Promise(resolve => { finish = resolve; });
+  const context = vm.createContext({
+    player: { hidden: false }, video: { currentTime: 12 },
+    loadAttempt: 1, streamDiscoveryTask: discovery,
+    currentStreamIdx: 0, currentStreams: [{ url: 'unsupported' }],
+    $: () => ({}), notify() {},
+    playStreamAt: index => { selected = index; },
+  });
+  vm.runInContext(recoveryCode, context);
+  const recovery = context.recoverPlayback(1, { provider: 'First' });
+  assert.equal(selected, undefined);
+  context.currentStreams.push({ url: 'supported' });
+  finish();
+  await recovery;
+  assert.equal(selected, 1);
+  assert.equal(context.resume, 12);
 });
