@@ -3464,7 +3464,10 @@ function loadVideo(url, isHls = false, source = null) {
     });
   };
   const canNative = !!(video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL'));
-  if (isHls && !canNative && window.Hls && Hls.isSupported()) {
+  // Prefer MediaSource on desktop, even when native HLS support is advertised.
+  let mediaRetries = 0;
+  let networkRetries = 0;
+  if (isHls && window.Hls && Hls.isSupported()) {
     hls = new Hls({
       enableWorker: true,
       lowLatencyMode: false,
@@ -3492,13 +3495,10 @@ function loadVideo(url, isHls = false, source = null) {
     };
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       if (attempt !== loadAttempt) return;
-      const canHevc =
-        !!(video.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"') ||
-           video.canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"'));
+      const mediaSource = window.MediaSource || window.ManagedMediaSource;
       const levelOk = (item) => {
-        const c = ((item.videoCodec || '') + ',' + (item.codecs || '')).toLowerCase();
-        if (/hvc1|hev1/.test(c)) return canHevc;
-        return true;
+        const codec = item.videoCodec;
+        return !codec || !!mediaSource?.isTypeSupported('video/mp4; codecs="' + codec + '"');
       };
       const pick = (maxH) => {
         let best = -1, bestH = -1, bestBr = -1;
@@ -3517,7 +3517,7 @@ function loadVideo(url, isHls = false, source = null) {
       let level = pick(target);
       if (level < 0) level = pick(0);
       if (level < 0) level = hls.levels.findIndex(levelOk);
-      if (level < 0) level = 0;
+      if (level < 0) { recoverPlayback(attempt, source); return; }
       // Cap auto-quality below HEVC so PC Chrome does not jump to unplayable 4K
       let maxAvc = -1;
       hls.levels.forEach((l, i) => {
@@ -3560,9 +3560,9 @@ function loadVideo(url, isHls = false, source = null) {
       }
     });
     hls.on(Hls.Events.ERROR, (_, data) => {
-      if (!data.fatal) return;
+      if (attempt !== loadAttempt || !data.fatal) return;
       console.warn('[hls fatal]', data.type, data.details, data);
-      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 2) {
         try {
           if (hls.levels && hls.currentLevel > 0) {
             let next = hls.currentLevel - 1;
@@ -3580,7 +3580,7 @@ function loadVideo(url, isHls = false, source = null) {
           return;
         } catch (e) { console.warn(e); }
       }
-      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries++ < 2) {
         try { hls.startLoad(); return; } catch {}
       }
       recoverPlayback(attempt, source);
