@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { CinemaQuality, CinemaSeat } from './types';
+import type { CinemaRenderTier } from './perf';
 import { calibrateSeatSightlines } from './sightlines';
 import {
   createAisleLEDMaterial,
@@ -18,8 +19,7 @@ const ROW_RISE = 0.54;
 const ROW_CURVE = 0.012;
 const SCREEN_Z = -21;
 
-function curvedVideoGeometry() {
-  const segments = 64;
+function curvedVideoGeometry(segments = 64) {
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -159,7 +159,8 @@ function createSpeakers(group: THREE.Group, material: THREE.Material) {
   });
 }
 
-export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THREE.Texture) {
+export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THREE.Texture, tier: CinemaRenderTier = 'full') {
+  const lowPower = tier === 'low';
   RectAreaLightUniformsLib.init();
   const group = new THREE.Group();
   group.name = 'VANTA_Auditorium';
@@ -318,7 +319,9 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
   blankBacking.position.set(0, 7.4, SCREEN_Z + 0.03);
   screenWall.add(blankBacking);
   const screenMaterial = createScreenMaterial(videoTexture);
-  const videoMesh = new THREE.Mesh(curvedVideoGeometry(), screenMaterial);
+  // The curved screen is a barely visible warp; a coarse strip on the low tier
+  // keeps the same silhouette with a quarter of the vertices.
+  const videoMesh = new THREE.Mesh(curvedVideoGeometry(lowPower ? 16 : 64), screenMaterial);
   videoMesh.position.set(0, 7.4, SCREEN_Z + 0.14);
   videoMesh.scale.set(23.47, 13.2, 1);
   videoMesh.name = 'VANTA_ActualMovieScreen';
@@ -351,6 +354,10 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
   const rightSpill = leftSpill.clone();
   rightSpill.position.x = 10;
   group.add(leftSpill, rightSpill);
+  if (lowPower) {
+    leftSpill.visible = false;
+    rightSpill.visible = false;
+  }
 
   // Rear entrance doors, exit signs and projection booth. The entrances sit on
   // the upper concourse created by the stadium seating, not below its top tier.
@@ -400,9 +407,12 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
     screenLight.height = Math.max(3, height * 0.92);
   };
 
-  const setQuality = (quality: CinemaQuality) => {
+  // `shadowCap` lets the renderer force a smaller shadow map on low-power
+  // devices without changing which quality tier the user selected.
+  const setQuality = (quality: CinemaQuality, shadowCap = 0) => {
     shadowLight.castShadow = quality !== 'low';
-    const size = quality === 'high' ? 2048 : 1024;
+    let size = quality === 'high' ? 2048 : 1024;
+    if (shadowCap > 0) size = Math.min(size, shadowCap);
     if (shadowLight.shadow.mapSize.x !== size) {
       shadowLight.shadow.mapSize.set(size, size);
       shadowLight.shadow.map?.dispose();
@@ -416,6 +426,12 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
     screenLight.intensity = (1.6 + luminance * 4.2) * level;
     shadowLight.color.copy(color);
     shadowLight.intensity = (18 + luminance * 65) * level;
+    // The two extra point lights cost a full forward pass on a phone for a
+    // subtle wall glow, so the low tier simply switches them off.
+    if (lowPower) {
+      leftSpill.intensity = rightSpill.intensity = 0;
+      return;
+    }
     leftSpill.color.copy(color);
     rightSpill.color.copy(color);
     leftSpill.intensity = rightSpill.intensity = (1.2 + luminance * 5.5) * level;
@@ -423,7 +439,9 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
 
   const update = (time: number, ambientMotion: boolean) => {
     ledMaterial.uniforms.uTime.value = time;
-    if (ambientMotion) {
+    // The lens pulse moves a shadow caster, so the low tier keeps the projector
+    // still and keeps its cached shadow map valid between discrete changes.
+    if (ambientMotion && !lowPower) {
       projectorLens.scale.setScalar(0.98 + Math.sin(time * 2.1) * 0.02);
     }
   };

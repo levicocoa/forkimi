@@ -3696,6 +3696,38 @@ function hlsLevelHeight(l) {
   if (/\b4k\b|uhd/i.test(bits)) return 2160;
   return 0;
 }
+// Phones and very cheap hardware can hold a 1080p decode but not a 4K one, and
+// the movie is projected into a small texture there anyway. The heuristic
+// mirrors cinema/perf.js resolveRenderTier so both sides agree.
+function isLowPowerDevice() {
+  try {
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const short = Math.min(window.innerWidth || 0, window.innerHeight || 0);
+    if (coarse && short > 0 && short <= 900) return true;
+    const cores = navigator.hardwareConcurrency || 0;
+    if (cores > 0 && cores <= 2) return true;
+    const mem = navigator.deviceMemory || 0;
+    if (mem > 0 && mem <= 2) return true;
+  } catch {}
+  return false;
+}
+// Highest level height the current device should select; 0 means uncapped.
+function hlsMaxLevelHeight() {
+  return isLowPowerDevice() ? 1080 : 0;
+}
+function hlsPickLevelIndex(levels, maxH, levelOk) {
+  let best = -1, bestH = -1, bestBr = -1;
+  levels.forEach((item, i) => {
+    if (levelOk && !levelOk(item)) return;
+    const h = hlsLevelHeight(item);
+    const br = item.bitrate || 0;
+    if (maxH && h > maxH) return;
+    if (h > bestH || (h === bestH && br > bestBr)) {
+      best = i; bestH = h; bestBr = br;
+    }
+  });
+  return best;
+}
 function setHlsLevel(level) {
   if (!hls || !hls.levels || !hls.levels.length) {
     notify('Quality list not ready yet');
@@ -3792,7 +3824,9 @@ function loadVideo(url, isHls = false, source = null) {
       fragLoadingTimeOut: 45000,
       startLevel: -1,
       autoStartLoad: true,
-      capLevelToPlayerSize: false,
+      // Desktop keeps the source level untouched; phones let hls.js shrink the
+      // level to the player size and never pick above 1080p.
+      capLevelToPlayerSize: isLowPowerDevice(),
     };
     // Every hls.js request — master manifest, variant playlists, EXT-X-MAP init
     // segments and media fragments — goes through the configured loader, so the
@@ -3828,20 +3862,7 @@ function loadVideo(url, isHls = false, source = null) {
         const codec = item.videoCodec;
         return !codec || !!mediaSource?.isTypeSupported('video/mp4; codecs="' + codec + '"');
       };
-      const pick = (maxH) => {
-        let best = -1, bestH = -1, bestBr = -1;
-        hls.levels.forEach((item, i) => {
-          if (!levelOk(item)) return;
-          const h = hlsLevelHeight(item);
-          const br = item.bitrate || 0;
-          if (maxH && h > maxH) return;
-          if (h > bestH || (h === bestH && br > bestBr)) {
-            best = i; bestH = h; bestBr = br;
-          }
-        });
-        return best;
-      };
-      const level = pick(0);
+      const level = hlsPickLevelIndex(hls.levels, hlsMaxLevelHeight(), levelOk);
       if (level < 0) { recoverPlayback(attempt, source); return; }
       // HLS.js filters incompatible codecs when parsing the manifest.
 

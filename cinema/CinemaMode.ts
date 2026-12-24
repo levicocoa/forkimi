@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 import { buildAuditorium, Auditorium } from './auditorium';
 import { createCinemaUI } from './CinemaUI';
+import { CINEMA_FOV_MIN, CINEMA_PORTRAIT_PULLBACK, CINEMA_RISER_SLOPE, computeCinemaFraming } from './framing';
+import {
+  FULL_TIER_LIGHT_SAMPLE_MS,
+  FULL_TIER_SAMPLE_STEP,
+  LOW_TIER_LIGHT_SAMPLE_MS,
+  LOW_TIER_SAMPLE_STEP,
+  computeRenderPixelRatio,
+  resolveRenderTier,
+  shadowMapSizeFor,
+} from './perf';
+import type { CinemaRenderTier } from './perf';
 import {
   CinemaMode,
   CinemaModeOptions,
@@ -12,14 +23,107 @@ import {
 } from './types';
 
 class PlaybackOnlyVideoTexture extends THREE.VideoTexture {
+  /**
+   * Set when an external loop already redraws the texture source per presented
+   * video frame (the low-tier downscaler does this), so the legacy
+   * every-animation-frame reupload below must stay out of the way.
+   */
+  frameDriven = false;
+
   override update() {
-    const video = this.image as HTMLVideoElement;
     // With requestVideoFrameCallback VideoTexture updates itself only for actual
-    // new frames. This branch prevents redundant uploads on older WebViews.
-    const supportsFrameCallback = typeof (video as HTMLVideoElement & { requestVideoFrameCallback?: unknown }).requestVideoFrameCallback === 'function';
+    // new frames. This branch prevents redundant uploads on older WebViews. The
+    // same rule applies when the source is the downscaled offscreen canvas.
+    if (this.frameDriven) return;
+    const video = this.image as HTMLVideoElement;
+    const supportsFrameCallback = typeof video.requestVideoFrameCallback === 'function';
     if (!supportsFrameCallback && !video.paused && !video.seeking && video.readyState >= 2) {
       this.needsUpdate = true;
     }
+  }
+}
+
+/** Rear wall bound the portrait camera retreat must stay inside. */
+const REAR_WALL_Z_MARGIN = 19.6;
+/** Largest frame the low tier uploads as a WebGL texture (about 1080p). */
+const LOW_TIER_TEXTURE_MAX_WIDTH = 1920;
+const LOW_TIER_TEXTURE_MAX_HEIGHT = 1080;
+
+/**
+ * Offscreen downscaler for the movie texture. A 4K source uploads ~8.3M pixels
+ * per presented frame, which is unusable on a phone, so the low tier draws the
+ * presented frame into a canvas capped at about 1080p and uses that as the
+ * texture source instead of the video element.
+ */
+class VideoFrameDownscaler {
+  readonly canvas: HTMLCanvasElement;
+  private readonly context: CanvasRenderingContext2D | null;
+  private frameCallbackId = 0;
+  private failed = false;
+
+  constructor(private readonly video: HTMLVideoElement) {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 2;
+    this.canvas.height = 2;
+    this.context = this.canvas.getContext('2d', { alpha: false });
+  }
+
+  /** Resizes the canvas to the capped frame size and reports whether it changed. */
+  syncSize(width: number, height: number) {
+    if (!width || !height) return false;
+    const scale = Math.min(1, LOW_TIER_TEXTURE_MAX_WIDTH / width, LOW_TIER_TEXTURE_MAX_HEIGHT / height);
+    const nextWidth = Math.max(2, Math.round(width * scale));
+    const nextHeight = Math.max(2, Math.round(height * scale));
+    if (this.canvas.width === nextWidth && this.canvas.height === nextHeight) return false;
+    this.canvas.width = nextWidth;
+    this.canvas.height = nextHeight;
+    return true;
+  }
+
+  /** Blits the currently presented video frame into the capped canvas. */
+  draw() {
+    if (!this.context || this.failed) return false;
+    const width = this.video.videoWidth;
+    const height = this.video.videoHeight;
+    if (!width || !height || this.video.readyState < 2) return false;
+    this.syncSize(width, height);
+    try {
+      this.context.drawImage(this.video, 0, 0, this.canvas.width, this.canvas.height);
+      return true;
+    } catch {
+      // A cross-origin movie cannot be drawn into a canvas. Stop retrying every
+      // frame; the screen-light sampler reports the taint through the existing
+      // onTextureUnavailable path and the native fallback stays available.
+      this.failed = true;
+      return false;
+    }
+  }
+
+  /**
+   * Requests one draw per newly presented video frame, mirroring how
+   * PlaybackOnlyVideoTexture avoids redundant uploads. Returns false when the
+   * WebView cannot report presented frames.
+   */
+  trackPresentedFrames(onFrame: () => void) {
+    const video = this.video as HTMLVideoElement & {
+      requestVideoFrameCallback?: (callback: () => void) => number;
+      cancelVideoFrameCallback?: (handle: number) => void;
+    };
+    if (typeof video.requestVideoFrameCallback !== 'function') return false;
+    const step = () => {
+      onFrame();
+      this.frameCallbackId = video.requestVideoFrameCallback!(step);
+    };
+    this.frameCallbackId = video.requestVideoFrameCallback(step);
+    return true;
+  }
+
+  dispose() {
+    const video = this.video as HTMLVideoElement & { cancelVideoFrameCallback?: (handle: number) => void };
+    if (this.frameCallbackId && typeof video.cancelVideoFrameCallback === 'function') {
+      video.cancelVideoFrameCallback(this.frameCallbackId);
+    }
+    this.frameCallbackId = 0;
   }
 }
 
@@ -57,6 +161,18 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   if (!container) throw new Error('VANTA Cinema Mode requires a container element.');
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Low-power rendering tier: see resolveRenderTier for the heuristic. Everything
+  // on the `full` tier behaves exactly as it did before this tier existed.
+  const viewportShortSide = Math.min(window.innerWidth || 0, window.innerHeight || 0);
+  const tier: CinemaRenderTier = resolveRenderTier({
+    coarsePointer: window.matchMedia('(pointer: coarse)').matches,
+    viewportShortSide,
+    hardwareConcurrency: navigator.hardwareConcurrency || 0,
+    deviceMemory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 0,
+  });
+  const lowPower = tier === 'low';
+  const lightSampleInterval = lowPower ? LOW_TIER_LIGHT_SAMPLE_MS : FULL_TIER_LIGHT_SAMPLE_MS;
+  const lightSampleStep = lowPower ? LOW_TIER_SAMPLE_STEP : FULL_TIER_SAMPLE_STEP;
   const settings: CinemaSettings = {
     quality: options.quality || 'balanced',
     screenSpill: options.screenSpill ?? 1,
@@ -82,7 +198,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      // MSAA is the single most expensive thing a phone GPU does here.
+      antialias: !lowPower,
       alpha: false,
       powerPreference: 'high-performance',
       stencil: false,
@@ -100,7 +217,17 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.82;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = lowPower ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  // The auditorium is static apart from the movie screen, which casts no shadow.
+  // The low tier therefore renders the shadow map once per scene change instead
+  // of re-rendering the whole cast list every frame.
+  renderer.shadowMap.autoUpdate = !lowPower;
+  const invalidateShadows = () => {
+    if (lowPower) renderer.shadowMap.needsUpdate = true;
+  };
+  // autoUpdate is off on the low tier, so the cached shadow map must be built at
+  // least once before the first rendered frame.
+  invalidateShadows();
   renderer.domElement.className = 'vanta-cinema-canvas';
   renderer.domElement.setAttribute('aria-label', 'Interactive three-dimensional cinema auditorium. Drag to look around.');
   root.appendChild(renderer.domElement);
@@ -110,14 +237,29 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   scene.fog = new THREE.FogExp2(0x030304, 0.009);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.08, 120);
   camera.rotation.order = 'YXZ';
+  const viewportSize = () => ({
+    width: Math.max(1, container.clientWidth || window.innerWidth || 1),
+    height: Math.max(1, container.clientHeight || window.innerHeight || 1),
+  });
+  // Framing is aspect-correct, so the aspect has to be known before the first
+  // seated fit rather than only after the first resize.
+  {
+    const initial = viewportSize();
+    camera.aspect = initial.width / initial.height;
+  }
 
   const blankTexture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   blankTexture.needsUpdate = true;
-  const auditorium: Auditorium = buildAuditorium(renderer, blankTexture);
+  const auditorium: Auditorium = buildAuditorium(renderer, blankTexture, tier);
   scene.add(auditorium.group);
 
   let video: HTMLVideoElement | null = null;
   let videoTexture: PlaybackOnlyVideoTexture | null = null;
+  // Low tier only: downscales the presented frame before it becomes a texture.
+  let downscaler: VideoFrameDownscaler | null = null;
+  let downscalerDriven = false;
+  let lastDrawnFrameTime = -1;
+  let drawPresentedFrame: () => void = () => {};
   let videoAbort: AbortController | null = null;
   let trackCleanups: Array<() => void> = [];
   let ui: CinemaUIAdapter | null = null;
@@ -153,6 +295,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   const screenTarget = new THREE.Vector3(0, 7.4, -20.4);
   const sampledColor = new THREE.Color(0.55, 0.64, 0.82);
   const targetLightColor = sampledColor.clone();
+  // Neutral wall spill, reused so sampling never allocates a Color per tick.
+  const neutralSpillColor = new THREE.Color(0.55, 0.62, 0.75);
   let sampledLuminance = 0.35;
   let targetLuminance = 0.35;
 
@@ -166,22 +310,54 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   subtitleElement.setAttribute('aria-live', 'off');
   root.appendChild(subtitleElement);
 
-  const setSeatTargets = (immediate = false) => {
+  // `keepLook` re-frames for a new aspect without discarding the viewer's drag
+  // direction, which a mobile URL bar collapsing would otherwise reset.
+  const setSeatTargets = (immediate = false, keepLook = false) => {
     const seat = auditorium.seats[state.seatIndex] || auditorium.seats[0];
     desiredPosition.set(...seat.eye);
-    desiredBaseYaw = seat.yaw;
-    const horizontal = Math.hypot(screenTarget.x - desiredPosition.x, screenTarget.z - desiredPosition.z);
-    desiredBasePitch = Math.atan2(screenTarget.y - desiredPosition.y, horizontal);
-    // Preserve one seated eye perspective while giving close rows enough
-    // vertical field of view for the complete housing and its lower edge.
-    const topAngle = Math.atan2(14.5 - desiredPosition.y, horizontal);
-    const bottomAngle = Math.atan2(0.3 - desiredPosition.y, horizontal);
-    const requiredFov = THREE.MathUtils.radToDeg(topAngle - bottomAngle) + 4;
+    // The framing is aspect-correct, so it is recomputed on every seat,
+    // screen-size and resize change rather than once per seat.
+    // computeCinemaFraming reproduces the original seated fit (a 50-64 degree
+    // vertical housing fit divided by the screen-size zoom) on landscape
+    // viewports. On a portrait phone it additionally retreats the eye towards the
+    // rear rows and floors the lens with the horizontal angle the movie screen
+    // subtends, which is what used to be missing: the vertical field of view
+    // stayed 50-64 degrees while the horizontal coverage collapsed.
+    const sightlineX = screenTarget.x - desiredPosition.x;
+    const sightlineZ = screenTarget.z - desiredPosition.z;
+    const horizontal = Math.hypot(sightlineX, sightlineZ);
+    const unitX = horizontal > 0.001 ? sightlineX / horizontal : 0;
+    const unitZ = horizontal > 0.001 ? sightlineZ / horizontal : 0;
+    // The eye may retreat only as far as the rear wall along its own sightline.
+    const roomBehind = unitZ !== 0 ? (REAR_WALL_Z_MARGIN - desiredPosition.z) / -unitZ : 0;
+    const fit = computeCinemaFraming({
+      eyeY: desiredPosition.y,
+      distance: horizontal,
+      aspect: camera.aspect,
+      maxPullback: roomBehind > 0 ? Math.min(CINEMA_PORTRAIT_PULLBACK, roomBehind) : 0,
+    });
+    if (fit.pullback > 0) {
+      // Portrait framing: retreat along the seated sightline and lift the eye by
+      // the riser slope, exactly as computeCinemaFraming assumed it would.
+      desiredPosition.x -= unitX * fit.pullback;
+      desiredPosition.z -= unitZ * fit.pullback;
+      desiredPosition.y += fit.pullback * CINEMA_RISER_SLOPE;
+    }
     // Screen size zooms the seated view: a larger size narrows the field of view,
-    // so the same screen fills more of the frame without touching the movie source.
-    desiredFov = THREE.MathUtils.clamp(THREE.MathUtils.clamp(requiredFov, 50, 64) / settings.screenSize, 28, 64);
-    targetLookYaw = 0;
-    targetLookPitch = 0;
+    // so the same screen fills more of the frame without touching the movie
+    // source. The zoom is applied to the vertical fit first; the aspect floor
+    // (zero on landscape) then guarantees a portrait phone cannot crop the movie.
+    const zoomedFov = THREE.MathUtils.clamp(fit.verticalFov / settings.screenSize, CINEMA_FOV_MIN, fit.maxFov);
+    desiredFov = THREE.MathUtils.clamp(Math.max(zoomedFov, fit.horizontalFov), CINEMA_FOV_MIN, fit.maxFov);
+    desiredBaseYaw = seat.yaw;
+    desiredBasePitch = Math.atan2(
+      screenTarget.y - desiredPosition.y,
+      Math.hypot(screenTarget.x - desiredPosition.x, screenTarget.z - desiredPosition.z),
+    );
+    if (!keepLook) {
+      targetLookYaw = 0;
+      targetLookPitch = 0;
+    }
     if (immediate || reducedMotion) {
       camera.position.copy(desiredPosition);
       baseYaw = desiredBaseYaw;
@@ -321,6 +497,11 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
       videoTexture.dispose();
       videoTexture = null;
     }
+    downscaler?.dispose();
+    downscaler = null;
+    downscalerDriven = false;
+    lastDrawnFrameTime = -1;
+    drawPresentedFrame = () => {};
     video = nextVideo;
     auditorium.screenMaterial.map = blankTexture;
     auditorium.screenMaterial.needsUpdate = true;
@@ -332,12 +513,25 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
 
     // This is the only movie texture. It reads VANTA's existing element directly,
     // including native HLS, hls.js/MSE, DASH, blob URLs and local file URLs.
-    videoTexture = new PlaybackOnlyVideoTexture(video);
+    // On the low tier the source is instead a canvas the frame is downscaled
+    // into, so a 4K decode never uploads ~8.3M pixels per presented frame.
+    if (lowPower) {
+      downscaler = new VideoFrameDownscaler(video);
+      if (video.videoWidth && video.videoHeight) downscaler.syncSize(video.videoWidth, video.videoHeight);
+    }
+    // The texture source is the capped canvas on the low tier and the movie
+    // element itself everywhere else, so desktop uploads are unchanged. The cast
+    // only satisfies the HTMLVideoElement constructor signature of VideoTexture.
+    const textureSource = downscaler ? (downscaler.canvas as unknown as HTMLVideoElement) : video;
+    videoTexture = new PlaybackOnlyVideoTexture(textureSource);
     videoTexture.colorSpace = THREE.SRGBColorSpace;
     videoTexture.minFilter = THREE.LinearFilter;
     videoTexture.magFilter = THREE.LinearFilter;
     videoTexture.generateMipmaps = false;
     videoTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    // The downscaler drives the upload per presented frame, so the legacy
+    // every-animation-frame branch in update() must stay out of the way.
+    videoTexture.frameDriven = Boolean(downscaler);
     auditorium.screenMaterial.map = videoTexture;
     auditorium.screenMaterial.needsUpdate = true;
     if (video.videoWidth && video.videoHeight) onMetadata();
@@ -346,10 +540,36 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     const signal = videoAbort.signal;
     const events = ['play', 'pause', 'ended', 'timeupdate', 'durationchange', 'volumechange', 'ratechange', 'progress', 'seeking', 'seeked', 'loadeddata', 'canplay', 'emptied'];
     events.forEach((name) => video!.addEventListener(name, pushState, { signal }));
+    // On the low tier the texture source is the downscaled canvas, so the frame
+    // has to be blitted before it is uploaded. One draw per newly presented
+    // video frame mirrors PlaybackOnlyVideoTexture's redundant-upload rule;
+    // WebViews without requestVideoFrameCallback fall back to drawPresentedFrame
+    // being called from the render loop whenever the frame time advances.
+    const drawDownscaledFrame = () => {
+      if (!downscaler || !videoTexture) return false;
+      if (!downscaler.draw()) return false;
+      videoTexture.needsUpdate = true;
+      return true;
+    };
+    drawPresentedFrame = () => {
+      if (!downscalerDriven) drawDownscaledFrame();
+    };
+    if (downscaler) {
+      downscalerDriven = downscaler.trackPresentedFrames(() => {
+        drawDownscaledFrame();
+      });
+    }
     const uploadPresentedFrame = () => {
       // A paused movie still needs one upload after initial data or a seek.
       // Continuous paused uploads remain disabled in PlaybackOnlyVideoTexture.
-      if (video && video.readyState >= 2 && videoTexture) videoTexture.needsUpdate = true;
+      if (!video || video.readyState < 2 || !videoTexture) return;
+      if (downscaler) {
+        // The texture source is the canvas, so re-blit the frame before the
+        // upload is flagged; the callback loop covers continuous playback.
+        drawDownscaledFrame();
+        return;
+      }
+      videoTexture.needsUpdate = true;
     };
     video.addEventListener('loadeddata', uploadPresentedFrame, { signal });
     video.addEventListener('canplay', uploadPresentedFrame, { signal });
@@ -414,7 +634,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   };
 
   const updateScreenLight = (now: number) => {
-    if (video && state.playing && video.readyState >= 2 && now - lastLightSample > 240 && sampleContext && !sampleFailed) {
+    if (video && state.playing && video.readyState >= 2 && now - lastLightSample > lightSampleInterval && sampleContext && !sampleFailed) {
       lastLightSample = now;
       try {
         sampleContext.drawImage(video, 0, 0, sampleCanvas.width, sampleCanvas.height);
@@ -423,7 +643,9 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
         let g = 0;
         let b = 0;
         let count = 0;
-        for (let i = 0; i < pixels.length; i += 32) {
+        // The low tier reads a coarser stride: the spill light is a blurred
+        // ambient approximation, so fewer samples are indistinguishable.
+        for (let i = 0; i < pixels.length; i += lightSampleStep) {
           r += pixels[i];
           g += pixels[i + 1];
           b += pixels[i + 2];
@@ -431,7 +653,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
         }
         if (count) {
           targetLightColor.setRGB(r / count / 255, g / count / 255, b / count / 255, THREE.SRGBColorSpace);
-          targetLightColor.lerp(new THREE.Color(0.55, 0.62, 0.75), 0.24);
+          targetLightColor.lerp(neutralSpillColor, 0.24);
           targetLuminance = Math.min(1, (0.2126 * r + 0.7152 * g + 0.0722 * b) / count / 255);
         }
       } catch {
@@ -494,6 +716,12 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     }
 
     readVideoState();
+    // Fallback for WebViews without requestVideoFrameCallback: downscale the
+    // frame only when the presented time actually advanced.
+    if (downscaler && !downscalerDriven && video && video.currentTime !== lastDrawnFrameTime) {
+      lastDrawnFrameTime = video.currentTime;
+      drawPresentedFrame();
+    }
     updateScreenLight(now);
     auditorium.update(elapsed, settings.ambientMotion);
     positionSubtitle();
@@ -508,19 +736,29 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   };
 
   const resize = () => {
-    const width = Math.max(1, container.clientWidth || window.innerWidth);
-    const height = Math.max(1, container.clientHeight || window.innerHeight);
+    const { width, height } = viewportSize();
     const dpr = window.devicePixelRatio || 1;
-    const ratio = settings.quality === 'high' ? Math.min(dpr, 1.75) : settings.quality === 'balanced' ? Math.min(dpr, 1.3) : Math.min(dpr, 0.85);
+    // The full tier keeps the historical ratios. The low tier additionally caps
+    // the ratio and the total shaded pixels (see computeRenderPixelRatio).
+    const ratio = computeRenderPixelRatio({ quality: settings.quality, tier, dpr, width, height });
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
+    const nextAspect = width / height;
+    if (Math.abs(nextAspect - camera.aspect) > 1e-4) {
+      camera.aspect = nextAspect;
+      camera.updateProjectionMatrix();
+      // The seated lens is aspect-correct, so a rotation or window resize has to
+      // re-evaluate the framing instead of only the projection matrix.
+      setSeatTargets(false, true);
+    }
   };
 
   const setQuality = (quality: CinemaQuality) => {
     settings.quality = quality;
-    auditorium.setQuality(quality);
+    // The low tier caps the shadow map regardless of the selected quality, so a
+    // phone never allocates the 2048x2048 map.
+    auditorium.setQuality(quality, shadowMapSizeFor({ quality, tier }));
+    invalidateShadows();
     resize();
     pushState();
   };
@@ -585,6 +823,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     ui?.setVisible(true);
     setSeatTargets(false);
     resize();
+    invalidateShadows();
     lastFrameTime = performance.now();
     animationFrame = requestAnimationFrame(render);
     window.setTimeout(() => root.classList.remove('is-entering'), reducedMotion ? 20 : 1150);
@@ -781,6 +1020,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
       renderer.domElement.removeEventListener('pointercancel', onPointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       ui?.destroy();
+      downscaler?.dispose();
+      downscaler = null;
       videoTexture?.dispose();
       blankTexture.dispose();
       const geometries = new Set<THREE.BufferGeometry>();
