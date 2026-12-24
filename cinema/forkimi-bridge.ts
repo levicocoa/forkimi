@@ -15,6 +15,8 @@ export interface ForkimiCinemaBindings {
   getCustomSubtitleText: () => string;
   getCustomSubtitleLanguage: () => string;
   getTitle?: () => string;
+  /** Apparent screen size (1 = original framing, default 1.25). */
+  getScreenSize?: () => number;
   onSettingChange?: (enabled: boolean) => void;
 }
 
@@ -24,6 +26,7 @@ export interface ForkimiCinemaInstallation {
   close: () => void;
   toggle: () => void;
   syncTitle: () => void;
+  setScreenSize: (size: number) => void;
   destroy: () => void;
 }
 
@@ -44,6 +47,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
   const style = document.createElement('style');
   style.dataset.vantaCinema = 'forkimi';
   style.textContent = `
+    #vantaCinemaHost .vanta-cinema-ui { display: none !important; visibility: hidden !important; pointer-events: none !important; }
     #player.cinema-active .bar { z-index: 8; }
     #player.cinema-active #playerMenu,
     #player.cinema-active #upNext,
@@ -77,8 +81,11 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
       videoElement: bindings.video,
       container: host,
       title: bindings.getTitle?.() || bindings.player.querySelector('#playerTop b')?.textContent || 'VANTA Cinema',
+      // VANTA's own controls stay authoritative: no second cinema overlay/UI is drawn.
+      controls: false,
       uiMode: 'view',
       keyboardControls: false,
+      screenSize: bindings.getScreenSize?.() ?? 1.25,
       getSubtitleText: bindings.getCustomSubtitleText,
       getSubtitleLanguage: bindings.getCustomSubtitleLanguage,
       onSubtitleRequest: (language) => bindings.captions(language === 'off' ? -1 : 0),
@@ -118,6 +125,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     close,
     toggle: () => (active ? close() : open()),
     syncTitle,
+    setScreenSize: (size: number) => cinema.setSettings({ screenSize: size }),
     destroy: () => {
       document.removeEventListener('keydown', onEscape, true);
       cinema.destroy();

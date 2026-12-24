@@ -31,6 +31,8 @@ function player(supported = true, supportsHevc = false) {
     loadAttempt: 0, hls: null, user: { rate: 1 }, $: () => ({}),
     recoverPlayback: () => recoveries++, wake() {}, notify() {}, console: { warn() {} },
   });
+  // loadVideo relies on the page-level HLS level-height helper.
+  vm.runInContext(html.slice(html.indexOf('function hlsLevelHeight('), html.indexOf('function setHlsLevel(')), context);
   vm.runInContext(code, context);
   context.loadVideo('https://example.test/master.m3u8', true);
   return { context, video, events, recoveries: () => recoveries };

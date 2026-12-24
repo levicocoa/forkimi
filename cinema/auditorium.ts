@@ -307,23 +307,28 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
     group.add(rail);
   });
 
-  // Screen housing, masking and the aspect-correct video surface.
-  addBox(group, materials.velvet, [31.2, 15.2, 0.4], [0, 7.5, SCREEN_Z - 0.4]);
+  // Screen housing, masking and the aspect-correct video surface, built 8% larger
+  // (anchored at the floor so the bottom edge stays put and the top still clears the ceiling).
+  const screenWall = new THREE.Group();
+  screenWall.name = 'VANTA_ScreenWall';
+  screenWall.scale.set(1.08, 1.08, 1);
+  group.add(screenWall);
+  addBox(screenWall, materials.velvet, [31.2, 15.2, 0.4], [0, 7.5, SCREEN_Z - 0.4]);
   const blankBacking = new THREE.Mesh(new THREE.PlaneGeometry(29.4, 13.8), materials.velvet);
   blankBacking.position.set(0, 7.4, SCREEN_Z + 0.03);
-  group.add(blankBacking);
+  screenWall.add(blankBacking);
   const screenMaterial = createScreenMaterial(videoTexture);
   const videoMesh = new THREE.Mesh(curvedVideoGeometry(), screenMaterial);
   videoMesh.position.set(0, 7.4, SCREEN_Z + 0.14);
   videoMesh.scale.set(23.47, 13.2, 1);
   videoMesh.name = 'VANTA_ActualMovieScreen';
-  group.add(videoMesh);
+  screenWall.add(videoMesh);
 
   // Masking frame and subtle timber proscenium.
-  addBox(group, materials.blackMetal, [30.4, 0.32, 0.5], [0, 14.35, SCREEN_Z + 0.28]);
-  addBox(group, materials.blackMetal, [30.4, 0.32, 0.5], [0, 0.45, SCREEN_Z + 0.28]);
-  addBox(group, materials.timber, [0.42, 15.1, 0.55], [-15.45, 7.45, SCREEN_Z + 0.15]);
-  addBox(group, materials.timber, [0.42, 15.1, 0.55], [15.45, 7.45, SCREEN_Z + 0.15]);
+  addBox(screenWall, materials.blackMetal, [30.4, 0.32, 0.5], [0, 14.35, SCREEN_Z + 0.28]);
+  addBox(screenWall, materials.blackMetal, [30.4, 0.32, 0.5], [0, 0.45, SCREEN_Z + 0.28]);
+  addBox(screenWall, materials.timber, [0.42, 15.1, 0.55], [-15.45, 7.45, SCREEN_Z + 0.15]);
+  addBox(screenWall, materials.timber, [0.42, 15.1, 0.55], [15.45, 7.45, SCREEN_Z + 0.15]);
 
   const screenLight = new THREE.RectAreaLight(0xb8c9e8, 3.2, 24, 12);
   screenLight.position.set(0, 7.3, SCREEN_Z + 1.1);
@@ -377,33 +382,6 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
 
   createSpeakers(group, materials.speaker);
 
-  // Barely visible projector haze and drifting dust; disabled with reduced ambient motion.
-  const beamMaterial = new THREE.MeshBasicMaterial({
-    color: 0x7e9bc2,
-    transparent: true,
-    opacity: 0.012,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const beam = new THREE.Mesh(new THREE.ConeGeometry(8.5, 40, 32, 1, true), beamMaterial);
-  beam.position.set(0, 8.6, -0.7);
-  beam.rotation.x = Math.PI / 2;
-  group.add(beam);
-
-  const dustCount = 240;
-  const dustPositions = new Float32Array(dustCount * 3);
-  for (let i = 0; i < dustCount; i += 1) {
-    const t = (i * 0.61803398875) % 1;
-    dustPositions[i * 3] = Math.sin(i * 12.37) * t * 8;
-    dustPositions[i * 3 + 1] = 8.5 + Math.cos(i * 4.17) * t * 4;
-    dustPositions[i * 3 + 2] = 18 - t * 38;
-  }
-  const dustGeometry = new THREE.BufferGeometry();
-  dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
-  const dust = new THREE.Points(dustGeometry, new THREE.PointsMaterial({ color: 0xb5c8e8, size: 0.022, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
-  group.add(dust);
-
   const ambient = new THREE.HemisphereLight(0x34405a, 0x160d08, 0.16);
   group.add(ambient);
 
@@ -430,8 +408,6 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
       shadowLight.shadow.map?.dispose();
       shadowLight.shadow.map = null;
     }
-    dust.visible = quality !== 'low';
-    beam.visible = quality === 'high';
   };
 
   const setScreenIllumination = (color: THREE.Color, luminance: number, playing: boolean, spill: number) => {
@@ -448,8 +424,6 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
   const update = (time: number, ambientMotion: boolean) => {
     ledMaterial.uniforms.uTime.value = time;
     if (ambientMotion) {
-      dust.rotation.y = Math.sin(time * 0.035) * 0.012;
-      dust.position.y = Math.sin(time * 0.17) * 0.055;
       projectorLens.scale.setScalar(0.98 + Math.sin(time * 2.1) * 0.02);
     }
   };
@@ -466,7 +440,6 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
     setScreenIllumination,
     update,
     ledMaterial,
-    dust,
     materials,
   };
 }
