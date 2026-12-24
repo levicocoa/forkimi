@@ -1961,6 +1961,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 .logoWrap{display:contents}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 @media(max-width:620px){.nav{gap:4px;max-width:100%;overflow-x:auto;padding:0 6px}.nav button{font-size:11px;flex-shrink:0}}
 </style>
+<style id="cinemaUiHide">#vantaCinemaHost .vanta-cinema-ui{display:none!important;visibility:hidden!important;pointer-events:none!important}</style>
 </head>
 <body>
 <section id="gate"><div class="brand"></div><div id="panel"></div></section><header id="header"></header><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>VANTA</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span id="status"></span></footer>
@@ -3603,6 +3604,20 @@ function skipIntro() {
   wake();
 }
 
+function hlsLevelHeight(l) {
+  if (!l) return 0;
+  if (l.height) return l.height;
+  const res = l.attrs && l.attrs.RESOLUTION;
+  if (res) {
+    const m = String(res).match(/x(\d+)/i);
+    if (m) return +m[1];
+  }
+  const bits = [l.name, l.url].filter(Boolean).join(' ');
+  const m = bits.match(/(2160|1440|1080|720|480|360)\s*p?\b/i);
+  if (m) return +m[1];
+  if (/\b4k\b|uhd/i.test(bits)) return 2160;
+  return 0;
+}
 function setHlsLevel(level) {
   if (!hls || !hls.levels || !hls.levels.length) {
     notify('Quality list not ready yet');
@@ -3724,7 +3739,7 @@ function loadVideo(url, isHls = false, source = null) {
         let best = -1, bestH = -1, bestBr = -1;
         hls.levels.forEach((item, i) => {
           if (!levelOk(item)) return;
-          const h = item.height || 0;
+          const h = hlsLevelHeight(item);
           const br = item.bitrate || 0;
           if (maxH && h > maxH) return;
           if (h > bestH || (h === bestH && br > bestBr)) {
@@ -3742,11 +3757,7 @@ function loadVideo(url, isHls = false, source = null) {
         hls.currentLevel = level;
         hls.loadLevel = level;
         hls.nextLevel = level;
-        let h = hls.levels[level]?.height || 0;
-        if (!h && hls.levels[level]?.url) {
-          const m = String(hls.levels[level].url).match(/\/(2160|1440|1080|720|480|360)p\//i);
-          if (m) h = +m[1];
-        }
+        let h = hlsLevelHeight(hls.levels[level]);
         h = snapHeight(h) || h;
         if (source && h > 0) {
           source.maxHeight = h;
@@ -3763,7 +3774,7 @@ function loadVideo(url, isHls = false, source = null) {
     });
     hls.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
       const src = currentStreams[currentStreamIdx];
-      const raw = hls.levels[data.level]?.height || 0;
+      const raw = hlsLevelHeight(hls.levels[data.level]);
       if (src && raw) {
         src.maxHeight = snapHeight(raw);
         src.qualityLabel = src.maxHeight + 'p';
@@ -4117,12 +4128,7 @@ function playerOptions(kind, refresh = false) {
     let html = '<b>Quality</b>';
     if (hls && hls.levels && hls.levels.length) {
       const levels = hls.levels.map((l, i) => {
-        let h = l.height || 0;
-        // parse height from level URL path when height missing (some CDNs)
-        if (!h && l.url) {
-          const m = String(l.url).match(/\/(2160|1440|1080|720|480|360)p\//i);
-          if (m) h = +m[1];
-        }
+        const h = hlsLevelHeight(l);
         return { i, h, br: l.bitrate || 0, codec: (l.videoCodec || l.codecs || '') };
       }).sort((a, b) => b.h - a.h || b.br - a.br);
       const locked = hls.currentLevel >= 0 && !hls.autoLevelEnabled;
@@ -4132,6 +4138,14 @@ function playerOptions(kind, refresh = false) {
         const label = (h ? h + 'p' : Math.round(br / 1000) + ' kbps') + (hevc ? ' · HEVC' : '');
         html += item(label, 'setHlsLevel(' + i + ')', locked && hls.currentLevel === i);
       });
+      if (currentStreams.length > 1) {
+        html += '<hr><b>Other servers</b>';
+        currentStreams.forEach((s, i) => {
+          if (i === currentStreamIdx) return;
+          const q = s.maxHeight > 0 ? (' · ' + s.maxHeight + 'p') : '';
+          html += item(s.provider + q, 'playStreamAt(' + i + ');options.hidden=true');
+        });
+      }
     } else if (currentStreams.length) {
       const src = currentStreams[currentStreamIdx];
       html += '<small>Current: ' + esc((src && (src.qualityLabel || (src.maxHeight > 0 ? src.maxHeight + 'p' : ''))) + (src ? ' · ' + src.provider : '')) + '</small>';
