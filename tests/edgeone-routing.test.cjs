@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const origin = "https://movies-production-359442c6.up.railway.app";
+const origin = "https://movies.go.altare.global";
 const getMiddleware = () => import("../middleware.js");
 
 test("EdgeOne rewrites stream requests to the fixed Railway origin", async () => {

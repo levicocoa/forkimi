@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: {
         "/api": {
-          target: env.MOVIES_API_ORIGIN || "https://movies-production-359442c6.up.railway.app",
+          target: env.MOVIES_API_ORIGIN || "https://movies.go.altare.global",
           changeOrigin: true,
           secure: true,
         },

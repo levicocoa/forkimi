@@ -5,7 +5,7 @@
 <script>
 // Local experimentation only: this client-side key is publicly visible.
 const TMDB_API_KEY = 'c0d467086e3367303c40e0d066ad6ce1';
-const STREAM_API_FALLBACK = 'https://movies-production-359442c6.up.railway.app';
+const STREAM_API_FALLBACK = 'https://movies.go.altare.global';
 const bundledDesktop = window.location.hostname === 'tauri.localhost' || window.location.protocol === 'tauri:';
 let STREAM_API = window.VANTA_API_ORIGIN || (bundledDesktop ? STREAM_API_FALLBACK : '');
 const STREAM_CACHE = new Map();
@@ -1032,6 +1032,9 @@ dialog.closing {
   transform: scale(1.065);
   background: #ffffff20;
 }
+#player.cinema-active #cinemaBtn {
+  color: #d6b47a;
+}
 #player .icon[title]:hover:after {
   content: attr(title);
   position: absolute;
@@ -1963,7 +1966,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 <section id="gate"><div class="brand"></div><div id="panel"></div></section><header id="header"></header><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>VANTA</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span id="status"></span></footer>
 <dialog id="modal"></dialog><div id="toast" class="toast" role="status" hidden></div>
 <section id="player" hidden tabindex="-1" aria-label="Video player">
- <img id="still" class="art" alt=""><video id="video" playsinline></video><div id="subOverlay" aria-live="polite"></div>
+ <img id="still" class="art" alt=""><video id="video" playsinline crossorigin="anonymous"></video><div id="subOverlay" aria-live="polite"></div>
  <div id="sourceBox" class="center stack"><h2 id="playingTitle"></h2><p>No streaming source connected. Choose a video from your device to watch here.</p><button class="btn primary" id="openFile">Open video file</button></div>
  <div id="feedback" class="center"></div><div id="buffer" hidden class="center spinner" role="status" aria-label="Buffering"></div>
  <div class="bar flex" id="playerTop"></div>
@@ -2007,6 +2010,7 @@ const icons = {
   mute: '<path d="M3 9h4l5-5v16l-5-5H3Zm13 1 5 5m0-5-5 5"/>',
   full: '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
   cc: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 10a2.5 2.5 0 1 0 0 4m8-4a2.5 2.5 0 1 0 0 4"/>',
+  cinema: '<rect x="2" y="4" width="20" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/>',
   back: '<path d="M20 12H4m7-7-7 7 7 7"/>',
   rew: '<path d="M4 10a9 9 0 1 1 1 7M4 4v6h6"/><text x="7" y="16" font-size="8" fill="white" stroke="none">10</text>',
   fwd: '<path d="M20 10a9 9 0 1 0-1 7m1-13v6h-6"/><text x="7" y="16" font-size="8" fill="white" stroke="none">10</text>',
@@ -3486,7 +3490,7 @@ function start(k, ep) {
   $('controls').innerHTML =
     `<div class="flex"><button class="icon" aria-label="Mute" title="Mute" id="sound" onclick="video.muted=!video.muted"></button><input aria-label="Volume" id="volume" class="volume" type="range" min="0" max="1" step=".01" oninput="volumeTo(+this.value)"></div>
  <div class="transport flex">${ib('rew', 'Back 10 seconds', 'skip(-10)', 'icon', 25)}<button class="icon" aria-label="Play or pause" id="pauseBtn" onclick="togglePlay()">${icon('play', 29)}${icon('pause', 26)}</button>${ib('fwd', 'Forward 10 seconds', 'skip(10)', 'icon', 25)}</div>
- <div class="flex">${episode ? ib('next', 'Next episode', 'advance()') + ib('episodes', 'Episodes', "playerOptions('episodes')") : ''}${ib('cc', 'Audio and subtitles', "playerOptions('tracks')")}${ib('settings', 'Settings', "playerOptions('settings')")}${ib('full', 'Fullscreen', 'full()')}</div>`;
+ <div class="flex">${episode ? ib('next', 'Next episode', 'advance()') + ib('episodes', 'Episodes', "playerOptions('episodes')") : ''}${ib('cc', 'Audio and subtitles', "playerOptions('tracks')")}<button class="icon" id="cinemaBtn" title="Cinema mode" aria-label="Cinema mode" onclick="window.forkimiCinema?.toggle()">${icon('cinema')}</button>${ib('settings', 'Settings', "playerOptions('settings')")}${ib('full', 'Fullscreen', 'full()')}</div>`;
   video.volume = user.volume;
   video.muted = false;
   video.onvolumechange();
@@ -3503,6 +3507,8 @@ function start(k, ep) {
   fetchExternalSubs(current, episode).then((tracks) => {
     if (session === id && subtitleRequest === subtitleChoice) attachSubTracks(tracks);
   });
+  window.forkimiCinema?.syncTitle();
+  if (user.cinemaMode) window.forkimiCinema?.open();
 }
 
 async function loadStreamsForCurrent(id, refresh = false) {
@@ -4141,6 +4147,7 @@ function playerOptions(kind, refresh = false) {
       item('Quality', "playerOptions('quality')") +
       item('Picture size', "playerOptions('fit')") +
       item('Servers', "playerOptions('servers')") +
+      item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
       item('Audio & subtitles', "playerOptions('tracks')") +
       item('Open video file', "options.hidden=true;$('file').click()") +
       '<hr><b>Keyboard</b><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>N · Next episode &nbsp; Esc · Close</small>';
@@ -4180,6 +4187,7 @@ $('subs').onchange = (e) => {
   e.target.value = '';
 };
 function exitPlayer() {
+  window.forkimiCinema?.close();
   record();
   if (document.fullscreenElement) document.exitFullscreen();
   player.hidden = true;
@@ -4394,4 +4402,66 @@ if (invokePresence) {
 }
 
 state.profiles.length ? profiles() : editProfile(-1);
+// Cinema Mode host bindings: the existing player element, helpers and state.
+window.VANTA_PLAYER = {
+  video,
+  player,
+  notify,
+  captions,
+  full,
+  isPlayerOptionsOpen: () => !options.hidden,
+  getCustomSubtitleText: () => $('subOverlay').textContent || '',
+  getCustomSubtitleLanguage: () => (activeSubCues.length ? activeSubLang || 'on' : 'off'),
+  getTitle: () => $('playerTop').querySelector('b')?.textContent || 'VANTA Cinema',
+  setCinemaPreference: (enabled) => {
+    if (!user) return;
+    user.cinemaMode = enabled;
+    save();
+  },
+};
+</script>
+<script type="module">
+  import { installForkimiCinema } from './cinema/forkimi-bridge.ts';
+
+  const bindings = window.VANTA_PLAYER;
+  let cinemaInstallation = null;
+
+  function ensureCinema() {
+    if (cinemaInstallation) return cinemaInstallation;
+    if (!bindings) return null;
+    cinemaInstallation = installForkimiCinema({
+      video: bindings.video,
+      player: bindings.player,
+      notify: bindings.notify,
+      captions: bindings.captions,
+      full: bindings.full,
+      isPlayerOptionsOpen: bindings.isPlayerOptionsOpen,
+      getCustomSubtitleText: bindings.getCustomSubtitleText,
+      getCustomSubtitleLanguage: bindings.getCustomSubtitleLanguage,
+      getTitle: bindings.getTitle,
+      onSettingChange: bindings.setCinemaPreference,
+    });
+    return cinemaInstallation;
+  }
+
+  // Three.js scene construction is lazy: it only happens on the first entry.
+  window.forkimiCinema = {
+    open() {
+      ensureCinema()?.open();
+    },
+    close() {
+      cinemaInstallation?.close();
+    },
+    toggle() {
+      if (cinemaInstallation?.cinema.getState().isOpen) cinemaInstallation.close();
+      else ensureCinema()?.open();
+    },
+    syncTitle() {
+      cinemaInstallation?.syncTitle();
+    },
+    destroy() {
+      cinemaInstallation?.destroy();
+      cinemaInstallation = null;
+    },
+  };
 </script></body></html>

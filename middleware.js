@@ -1,6 +1,6 @@
 // EdgeOne routes API traffic to the existing Bun service without buffering media
 // in a Cloud Function. Keep this origin aligned with the local Vite proxy.
-const MOVIES_API_ORIGIN = "https://movies-production-359442c6.up.railway.app";
+const MOVIES_API_ORIGIN = "https://movies.go.altare.global";
 
 export function middleware(context) {
   const incoming = new URL(context.request.url);
