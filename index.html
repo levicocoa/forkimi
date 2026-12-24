@@ -3715,18 +3715,55 @@ function isLowPowerDevice() {
 function hlsMaxLevelHeight() {
   return isLowPowerDevice() ? 1080 : 0;
 }
+// Does the display composite a wide-gamut HDR signal? Probed once: the media
+// query never changes for the lifetime of a display connection.
+let hdrDisplayCache = null;
+function displaySupportsHdr() {
+  if (hdrDisplayCache !== null) return hdrDisplayCache;
+  let hdr = false;
+  try {
+    const probe = typeof matchMedia === 'function' ? matchMedia : window.matchMedia;
+    hdr = typeof probe === 'function' && !!probe('(dynamic-range: high)').matches;
+  } catch {}
+  hdrDisplayCache = hdr;
+  return hdrDisplayCache;
+}
+// HDR10 (PQ) and HLG levels upload raw frames into the cinema screen texture,
+// which is drawn unlit and untone-mapped, so they read as flat and near-white
+// on an SDR display. Keep them opt-in there.
+function isHdrLevel(level) {
+  if (!level) return false;
+  const attrs = level.attrs || {};
+  const raw = level.videoRange || attrs['VIDEO-RANGE'] || attrs['video-range'];
+  const range = String(raw || '').toUpperCase();
+  return range === 'PQ' || range === 'HLG';
+}
+// An HDR level has to be clearly taller than the best SDR level before it
+// replaces it; at the same ladder step SDR always wins.
+const HDR_LEVEL_MARGIN = 1.15;
 function hlsPickLevelIndex(levels, maxH, levelOk) {
-  let best = -1, bestH = -1, bestBr = -1;
+  const hdrOk = displaySupportsHdr();
+  let sdr = -1, sdrH = -1, sdrBr = -1;
+  let hdr = -1, hdrH = -1, hdrBr = -1;
   levels.forEach((item, i) => {
     if (levelOk && !levelOk(item)) return;
     const h = hlsLevelHeight(item);
     const br = item.bitrate || 0;
     if (maxH && h > maxH) return;
-    if (h > bestH || (h === bestH && br > bestBr)) {
-      best = i; bestH = h; bestBr = br;
+    if (isHdrLevel(item)) {
+      if (!hdrOk) return;
+      if (hdr < 0 || h > hdrH || (h === hdrH && br > hdrBr)) {
+        hdr = i; hdrH = h; hdrBr = br;
+      }
+      return;
+    }
+    if (sdr < 0 || h > sdrH || (h === sdrH && br > sdrBr)) {
+      sdr = i; sdrH = h; sdrBr = br;
     }
   });
-  return best;
+  if (sdr < 0) return hdr;
+  if (hdr >= 0 && sdrH > 0 && hdrH > 0 && hdrH >= sdrH * HDR_LEVEL_MARGIN) return hdr;
+  return sdr;
 }
 function setHlsLevel(level) {
   if (!hls || !hls.levels || !hls.levels.length) {
@@ -3745,13 +3782,20 @@ function setHlsLevel(level) {
     hls.currentLevel = level;
     hls.nextLevel = level;
     hls.loadLevel = level;
-    const h = hls.levels[level]?.height || 0;
+    const picked = hls.levels[level];
+    const h = picked?.height || 0;
     if (src && h) {
       src.maxHeight = h;
       src.qualityLabel = h + 'p';
       src.qualityEvidence = 'hls-level';
     }
-    notify('Quality · ' + (h ? h + 'p' : 'level ' + level));
+    // Respect the explicit pick, but warn: PQ/HLG frames are not tone-mapped
+    // into the cinema texture, so they look washed out on an SDR display.
+    if (isHdrLevel(picked) && !displaySupportsHdr()) {
+      notify('HDR ' + (h ? h + 'p' : 'level') + ' · may look washed out on this display');
+    } else {
+      notify('Quality · ' + (h ? h + 'p' : 'level ' + level));
+    }
   }
   options.hidden = true;
   wake();
@@ -3859,6 +3903,9 @@ function loadVideo(url, isHls = false, source = null) {
       if (attempt !== loadAttempt) return;
       const mediaSource = window.MediaSource || window.ManagedMediaSource;
       const levelOk = (item) => {
+        // SDR displays must not auto-select the HDR10 rendition: the cinema
+        // screen samples raw PQ frames, which look washed out there.
+        if (isHdrLevel(item) && !displaySupportsHdr()) return false;
         const codec = item.videoCodec;
         return !codec || !!mediaSource?.isTypeSupported('video/mp4; codecs="' + codec + '"');
       };
@@ -4243,13 +4290,14 @@ function playerOptions(kind, refresh = false) {
     if (hls && hls.levels && hls.levels.length) {
       const levels = hls.levels.map((l, i) => {
         const h = hlsLevelHeight(l);
-        return { i, h, br: l.bitrate || 0, codec: (l.videoCodec || l.codecs || '') };
+        return { i, h, br: l.bitrate || 0, codec: (l.videoCodec || l.codecs || ''), hdr: isHdrLevel(l) };
       }).sort((a, b) => b.h - a.h || b.br - a.br);
       const locked = hls.currentLevel >= 0 && !hls.autoLevelEnabled;
       html += item('Auto', 'setHlsLevel(-1)', !locked);
-      levels.forEach(({ i, h, br, codec }) => {
+      levels.forEach(({ i, h, br, codec, hdr }) => {
         const hevc = /hvc1|hev1/i.test(codec);
-        const label = (h ? h + 'p' : Math.round(br / 1000) + ' kbps') + (hevc ? ' · HEVC' : '');
+        const label = (h ? h + 'p' : Math.round(br / 1000) + ' kbps') +
+          (hevc ? ' · HEVC' : '') + (hdr ? ' · HDR' : '');
         html += item(label, 'setHlsLevel(' + i + ')', locked && hls.currentLevel === i);
       });
       if (currentStreams.length > 1) {
