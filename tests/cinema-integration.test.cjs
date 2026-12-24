@@ -10,6 +10,7 @@ test('Cinema Mode keeps the existing player element and loads a CORS-clean video
   assert.match(html, /<video id="video"[^>]*crossorigin="anonymous"/);
   const bridge = fs.readFileSync(path.join(root, 'cinema/forkimi-bridge.ts'), 'utf8');
   assert.match(bridge, /videoElement: bindings\.video/);
+  assert.match(bridge, /controls: false/);
   assert.doesNotMatch(bridge, /video\.src\s*=|createElement\(['"]video['"]\)|new Hls/);
 });
 
@@ -25,6 +26,33 @@ test('Starting playback restores the saved preference and exiting closes Cinema 
   const exit = html.slice(html.indexOf('function exitPlayer()'), html.indexOf('document.addEventListener(\'keydown\''));
   assert.match(exit, /window\.forkimiCinema\?\.close\(\);/);
   assert.ok(exit.indexOf('window.forkimiCinema?.close()') < exit.indexOf('resetMedia()'));
+});
+
+test('Cinema screen size is adjustable from Settings and persisted per profile', () => {
+  assert.match(html, /item\('Cinema screen size', "playerOptions\('cinemasize'\)"\)/);
+  assert.match(html, /const cinemaSizes = \[/);
+  assert.match(html, /function setCinemaScreenSize\(size\)[\s\S]*user\.cinemaScreenSize = v;\s*\n\s*save\(\);\s*\n\s*window\.forkimiCinema\?\.setScreenSize\(v\);/);
+  assert.match(html, /getCinemaScreenSize: \(\) => \(user \? cinemaScreenSize\(\) : 1\.25\)/);
+  assert.match(html, /getScreenSize: bindings\.getCinemaScreenSize/);
+  assert.match(html, /setScreenSize\(size\) \{\s*\n\s*cinemaInstallation\?\.setScreenSize\(size\);/);
+  const bridge = fs.readFileSync(path.join(root, 'cinema/forkimi-bridge.ts'), 'utf8');
+  assert.match(bridge, /setScreenSize: \(size: number\) => cinema\.setSettings\(\{ screenSize: size \}\)/);
+  const mode = fs.readFileSync(path.join(root, 'cinema/CinemaMode.ts'), 'utf8');
+  assert.match(mode, /screenSize: 1\.25/);
+  assert.match(mode, /\/ settings\.screenSize/);
+});
+
+test('The cinema auditorium has no drifting dust or projector beam and the screen is larger', () => {
+  const room = fs.readFileSync(path.join(root, 'cinema/auditorium.ts'), 'utf8');
+  assert.doesNotMatch(room, /dustCount|ConeGeometry|PointsMaterial/);
+  assert.match(room, /screenWall\.scale\.set\(1\.08, 1\.08, 1\)/);
+  assert.match(room, /screenWall\.add\(videoMesh\)/);
+});
+
+test('The module overlay UI is hidden while VANTA controls stay in charge', () => {
+  assert.match(html, /#vantaCinemaHost \.vanta-cinema-ui \{\s*\n\s*display: none !important;/);
+  const bridge = fs.readFileSync(path.join(root, 'cinema/forkimi-bridge.ts'), 'utf8');
+  assert.match(bridge, /controls: false/);
 });
 
 test('The module bridge loads lazily and Three.js is a declared dependency', () => {

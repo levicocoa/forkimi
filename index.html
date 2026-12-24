@@ -3632,6 +3632,24 @@ function setHlsLevel(level) {
   wake();
 }
 
+const cinemaSizes = [
+  ['Compact', 1],
+  ['Medium', 1.25],
+  ['Large', 1.5],
+  ['Huge', 1.75],
+];
+function cinemaScreenSize() {
+  const v = Number(user?.cinemaScreenSize);
+  return v >= 1 && v <= 1.8 ? v : 1.25;
+}
+function setCinemaScreenSize(size) {
+  const v = Math.min(1.8, Math.max(1, Number(size) || 1.25));
+  user.cinemaScreenSize = v;
+  save();
+  window.forkimiCinema?.setScreenSize(v);
+  playerOptions('cinemasize', true);
+  notify('Cinema screen ' + v + 'x');
+}
 function setVideoFit(mode) {
   user.fitMode = mode === 'cover' || mode === 'fill' || mode === 'stretch' ? mode : 'contain';
   player.classList.toggle('video-fill', user.fitMode === 'cover' || user.fitMode === 'fill');
@@ -4140,6 +4158,13 @@ function playerOptions(kind, refresh = false) {
       html += '<small>No alternate servers</small>';
     }
     options.innerHTML = html;
+  } else if (kind === 'cinemasize') {
+    const current = cinemaScreenSize();
+    options.innerHTML =
+      '<b>Cinema screen size</b>' +
+      cinemaSizes
+        .map(([label, size]) => item(label + ' (' + size + 'x)', 'setCinemaScreenSize(' + size + ')', Math.abs(current - size) < 0.01))
+        .join('');
   } else
     options.innerHTML =
       '<b>Playback</b>' +
@@ -4148,6 +4173,7 @@ function playerOptions(kind, refresh = false) {
       item('Picture size', "playerOptions('fit')") +
       item('Servers', "playerOptions('servers')") +
       item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
+      item('Cinema screen size', "playerOptions('cinemasize')") +
       item('Audio & subtitles', "playerOptions('tracks')") +
       item('Open video file', "options.hidden=true;$('file').click()") +
       '<hr><b>Keyboard</b><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>N · Next episode &nbsp; Esc · Close</small>';
@@ -4413,6 +4439,7 @@ window.VANTA_PLAYER = {
   getCustomSubtitleText: () => $('subOverlay').textContent || '',
   getCustomSubtitleLanguage: () => (activeSubCues.length ? activeSubLang || 'on' : 'off'),
   getTitle: () => $('playerTop').querySelector('b')?.textContent || 'VANTA Cinema',
+  getCinemaScreenSize: () => (user ? cinemaScreenSize() : 1.25),
   setCinemaPreference: (enabled) => {
     if (!user) return;
     user.cinemaMode = enabled;
@@ -4439,6 +4466,7 @@ window.VANTA_PLAYER = {
       getCustomSubtitleText: bindings.getCustomSubtitleText,
       getCustomSubtitleLanguage: bindings.getCustomSubtitleLanguage,
       getTitle: bindings.getTitle,
+      getScreenSize: bindings.getCinemaScreenSize,
       onSettingChange: bindings.setCinemaPreference,
     });
     return cinemaInstallation;
@@ -4458,6 +4486,9 @@ window.VANTA_PLAYER = {
     },
     syncTitle() {
       cinemaInstallation?.syncTitle();
+    },
+    setScreenSize(size) {
+      cinemaInstallation?.setScreenSize(size);
     },
     destroy() {
       cinemaInstallation?.destroy();
