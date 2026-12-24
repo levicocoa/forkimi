@@ -33,6 +33,8 @@ function player(supported = true, supportsHevc = false) {
   });
   // loadVideo relies on the page-level HLS level-height helper.
   vm.runInContext(html.slice(html.indexOf('function hlsLevelHeight('), html.indexOf('function setHlsLevel(')), context);
+  // ...and on the mixed-content URL rewrite applied to every media request.
+  vm.runInContext(html.slice(html.indexOf('function rewriteMediaRequestUrl('), html.indexOf('function proxyUrl(')), context);
   vm.runInContext(code, context);
   context.loadVideo('https://example.test/master.m3u8', true);
   return { context, video, events, recoveries: () => recoveries };

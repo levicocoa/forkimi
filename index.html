@@ -3302,6 +3302,34 @@ async function continueStreamDiscovery(item, ep, playbackSession) {
   }
 }
 
+// The backend proxy answers with HLS playlists whose nested URLs are absolute
+// plaintext http:// links. Over HTTPS the browser blocks every one of them as
+// mixed content, so collapse the known proxy host back to the same-origin path.
+function rewriteMediaRequestUrl(rawUrl) {
+  try {
+    if (typeof rawUrl !== 'string' || !rawUrl) return rawUrl;
+    // The bundled desktop build loads media from the absolute origin, where
+    // http:// is not mixed content; leave it untouched.
+    if (typeof STREAM_MEDIA_ORIGIN === 'string' && STREAM_MEDIA_ORIGIN) return rawUrl;
+    const match = /^http:\/\/([^/?#]+)(\/api\/proxy)(?=[?#]|$)/i.exec(rawUrl);
+    if (!match) return rawUrl;
+    const host = match[1].toLowerCase();
+    const origins = [
+      typeof STREAM_API_FALLBACK === 'string' ? STREAM_API_FALLBACK : '',
+      typeof window !== 'undefined' && window.VANTA_API_ORIGIN ? String(window.VANTA_API_ORIGIN) : '',
+    ];
+    const proxied = origins.some((origin) => {
+      const m = /^(?:https?:)?\/\/([^/?#]+)/i.exec(String(origin || ''));
+      return !!m && m[1].toLowerCase() === host;
+    });
+    if (!proxied) return rawUrl;
+    // Path and query (including the encoded url/headers params) stay byte-identical.
+    return match[2] + rawUrl.slice(match[0].length);
+  } catch (error) {
+    return rawUrl;
+  }
+}
+
 function proxyUrl(rawUrl, headers) {
   if (!rawUrl) return '';
   if (/^https?:\/\/(localhost|127\.|10\.|192\.168\.)/i.test(rawUrl)) return rawUrl;
@@ -3753,7 +3781,7 @@ function loadVideo(url, isHls = false, source = null) {
   let mediaRetries = 0;
   let networkRetries = 0;
   if (isHls && window.Hls && Hls.isSupported()) {
-    hls = new Hls({
+    const hlsConfig = {
       enableWorker: true,
       lowLatencyMode: false,
       maxBufferLength: 60,
@@ -3765,8 +3793,23 @@ function loadVideo(url, isHls = false, source = null) {
       startLevel: -1,
       autoStartLoad: true,
       capLevelToPlayerSize: false,
-    });
-    hls.loadSource(url);
+    };
+    // Every hls.js request — master manifest, variant playlists, EXT-X-MAP init
+    // segments and media fragments — goes through the configured loader, so the
+    // plaintext proxy URLs the backend emits are rewritten once, before sending.
+    const BaseLoader = Hls.DefaultConfig ? Hls.DefaultConfig.loader : null;
+    if (BaseLoader) {
+      hlsConfig.loader = class extends BaseLoader {
+        load(loaderContext, loaderConfig, callbacks) {
+          if (loaderContext && typeof loaderContext.url === 'string') {
+            loaderContext.url = rewriteMediaRequestUrl(loaderContext.url);
+          }
+          return super.load(loaderContext, loaderConfig, callbacks);
+        }
+      };
+    }
+    hls = new Hls(hlsConfig);
+    hls.loadSource(rewriteMediaRequestUrl(url));
     hls.attachMedia(video);
     const snapHeight = (h) => {
       if (!h) return 0;
@@ -3858,7 +3901,7 @@ function loadVideo(url, isHls = false, source = null) {
       recoverPlayback(attempt, source);
     });
   } else {
-    video.src = url;
+    video.src = rewriteMediaRequestUrl(url);
     tryPlay();
   }
 }
