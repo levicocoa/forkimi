@@ -2107,6 +2107,8 @@ const makeProfile = (name, photo) => ({
   volume: 0.8,
   rate: 1,
   reduce: false,
+  // Cinema theme is per profile and default-off: 'theater' until Moon is picked.
+  cinemaTheme: 'theater',
 });
 let state;
 try {
@@ -3698,14 +3700,15 @@ function hlsLevelHeight(l) {
 }
 // Phones and very cheap hardware can hold a 1080p decode but not a 4K one, and
 // the movie is projected into a small texture there anyway. The heuristic
-// mirrors cinema/perf.js resolveRenderTier so both sides agree.
+// mirrors cinema/perf.js resolveRenderTier so both sides agree: every low-power
+// verdict requires a coarse pointer, because a bare core or memory count is not
+// a phone signal and used to demote ordinary desktops.
 function isLowPowerDevice() {
   try {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (!coarse) return false;
     const short = Math.min(window.innerWidth || 0, window.innerHeight || 0);
-    if (coarse && short > 0 && short <= 900) return true;
-    const cores = navigator.hardwareConcurrency || 0;
-    if (cores > 0 && cores <= 2) return true;
+    if (short > 0 && short <= 900) return true;
     const mem = navigator.deviceMemory || 0;
     if (mem > 0 && mem <= 2) return true;
   } catch {}
@@ -3818,6 +3821,26 @@ function setCinemaScreenSize(size) {
   window.forkimiCinema?.setScreenSize(v);
   playerOptions('cinemasize', true);
   notify('Cinema screen ' + v + 'x');
+}
+// Cinema themes are listed once, here; the Settings menu and the setter both
+// read this single list. The Moon theme is default-off: 'theater' stays in
+// effect until the user picks Moon, then the choice is remembered per profile.
+const cinemaThemes = [
+  ['theater', 'Theater'],
+  ['moon', 'Moon'],
+];
+function cinemaTheme() {
+  const name = user?.cinemaTheme;
+  return cinemaThemes.some(([id]) => id === name) ? name : 'theater';
+}
+function setCinemaTheme(theme) {
+  const next = cinemaThemes.some(([id]) => id === theme) ? theme : 'theater';
+  if (user) user.cinemaTheme = next;
+  save();
+  window.forkimiCinema?.setTheme(next);
+  playerOptions('cinematheme', true);
+  const label = cinemaThemes.find(([id]) => id === next)?.[1] || 'Theater';
+  notify('Cinema theme · ' + label);
 }
 function setVideoFit(mode) {
   user.fitMode = mode === 'cover' || mode === 'fill' || mode === 'stretch' ? mode : 'contain';
@@ -4341,6 +4364,13 @@ function playerOptions(kind, refresh = false) {
       cinemaSizes
         .map(([label, size]) => item(label + ' (' + size + 'x)', 'setCinemaScreenSize(' + size + ')', Math.abs(current - size) < 0.01))
         .join('');
+  } else if (kind === 'cinematheme') {
+    const current = cinemaTheme();
+    options.innerHTML =
+      '<b>Cinema theme</b>' +
+      cinemaThemes
+        .map(([id, label]) => item(label, "setCinemaTheme('" + id + "')", current === id))
+        .join('');
   } else
     options.innerHTML =
       '<b>Playback</b>' +
@@ -4350,6 +4380,7 @@ function playerOptions(kind, refresh = false) {
       item('Servers', "playerOptions('servers')") +
       item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
       item('Cinema screen size', "playerOptions('cinemasize')") +
+      item('Cinema theme', "playerOptions('cinematheme')") +
       item('Audio & subtitles', "playerOptions('tracks')") +
       item('Open video file', "options.hidden=true;$('file').click()") +
       '<hr><b>Keyboard</b><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>N · Next episode &nbsp; Esc · Close</small>';
@@ -4618,6 +4649,7 @@ window.VANTA_PLAYER = {
   getCustomSubtitleLanguage: () => (activeSubCues.length ? activeSubLang || 'on' : 'off'),
   getTitle: () => $('playerTop').querySelector('b')?.textContent || 'VANTA Cinema',
   getCinemaScreenSize: () => (user ? cinemaScreenSize() : 1.25),
+  getCinemaTheme: () => (user ? cinemaTheme() : 'theater'),
   setCinemaPreference: (enabled) => {
     if (!user) return;
     user.cinemaMode = enabled;
@@ -4645,6 +4677,7 @@ window.VANTA_PLAYER = {
       getCustomSubtitleLanguage: bindings.getCustomSubtitleLanguage,
       getTitle: bindings.getTitle,
       getScreenSize: bindings.getCinemaScreenSize,
+      getTheme: bindings.getCinemaTheme,
       onSettingChange: bindings.setCinemaPreference,
     });
     return cinemaInstallation;
@@ -4667,6 +4700,9 @@ window.VANTA_PLAYER = {
     },
     setScreenSize(size) {
       cinemaInstallation?.setScreenSize(size);
+    },
+    setTheme(theme) {
+      cinemaInstallation?.setTheme(theme);
     },
     destroy() {
       cinemaInstallation?.destroy();

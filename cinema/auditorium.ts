@@ -19,7 +19,32 @@ const ROW_RISE = 0.54;
 const ROW_CURVE = 0.012;
 const SCREEN_Z = -21;
 
-function curvedVideoGeometry(segments = 64) {
+/**
+ * Screen-driven illumination ceilings. The sampled frame luminance is compressed
+ * (sqrt) before it reaches the lights, and every intensity is capped: a bright
+ * frame has to tint the room with the film's color, never flood it to white.
+ * Without these caps a bright film pinned the single uncapped key light at its
+ * maximum and the shadows disappeared.
+ */
+export const SCREEN_LIGHT_MAX_INTENSITY = 6.5;
+export const SHADOW_LIGHT_MAX_INTENSITY = 46;
+export const SPILL_LIGHT_MAX_INTENSITY = 9;
+/** Low tier keeps the colored spill lights (a phone still sees the wall) but at half strength. */
+export const LOW_TIER_SPILL_FACTOR = 0.5;
+
+/**
+ * Compresses a 0..1 frame luminance so the lower half of the range keeps its
+ * resolution while highlights roll off instead of saturating the lights.
+ */
+export const compressLuminance = (v: number) => Math.min(1, Math.sqrt(Math.max(0, v)));
+
+/**
+ * Unit screen geometry: local X/Y span -0.5..0.5 so `videoMesh.scale` maps it
+ * onto the real screen size, with a shallow horizontal warp in Z. Exported so
+ * other cinema themes can reuse the exact same screen contract instead of
+ * duplicating it.
+ */
+export function curvedVideoGeometry(segments = 64) {
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -353,11 +378,10 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
   leftSpill.position.set(-10, 6.5, SCREEN_Z + 3);
   const rightSpill = leftSpill.clone();
   rightSpill.position.x = 10;
+  // The two colored spill lights stay visible on both tiers: the low tier keeps
+  // them at half intensity in setScreenIllumination instead of deleting them,
+  // so a phone still sees the film's color on the walls.
   group.add(leftSpill, rightSpill);
-  if (lowPower) {
-    leftSpill.visible = false;
-    rightSpill.visible = false;
-  }
 
   // Rear entrance doors, exit signs and projection booth. The entrances sit on
   // the upper concourse created by the stadium seating, not below its top tier.
@@ -422,19 +446,23 @@ export function buildAuditorium(renderer: THREE.WebGLRenderer, videoTexture: THR
 
   const setScreenIllumination = (color: THREE.Color, luminance: number, playing: boolean, spill: number) => {
     const level = (playing ? 1 : 0.64) * spill;
+    // The raw frame luminance is compressed before it drives the lights, because
+    // a linear ramp let one bright frame saturate the uncapped key light and
+    // wash the whole room to white. Every intensity below is also clamped.
+    const compressed = compressLuminance(luminance);
     screenLight.color.copy(color);
-    screenLight.intensity = (1.6 + luminance * 4.2) * level;
+    screenLight.intensity = Math.min(SCREEN_LIGHT_MAX_INTENSITY, (1.6 + compressed * 4.2) * level);
     shadowLight.color.copy(color);
-    shadowLight.intensity = (18 + luminance * 65) * level;
-    // The two extra point lights cost a full forward pass on a phone for a
-    // subtle wall glow, so the low tier simply switches them off.
-    if (lowPower) {
-      leftSpill.intensity = rightSpill.intensity = 0;
-      return;
-    }
+    shadowLight.intensity = Math.min(SHADOW_LIGHT_MAX_INTENSITY, (18 + compressed * 65) * level);
+    // The low tier keeps both colored spill lights at half strength rather than
+    // switching them off: two extra point lights are affordable, and without
+    // them only the neutral key light is left and the room loses its tint.
     leftSpill.color.copy(color);
     rightSpill.color.copy(color);
-    leftSpill.intensity = rightSpill.intensity = (1.2 + luminance * 5.5) * level;
+    leftSpill.intensity = rightSpill.intensity = Math.min(
+      SPILL_LIGHT_MAX_INTENSITY,
+      (1.2 + compressed * 5.5) * level * (lowPower ? LOW_TIER_SPILL_FACTOR : 1),
+    );
   };
 
   const update = (time: number, ambientMotion: boolean) => {

@@ -23,6 +23,28 @@ This is intentionally a source-fidelity path, not a brightness workaround. The o
 
 The 24×16 `sampleCanvas` reads a tiny frame average at roughly 4 Hz while playing. Its pixel array is used only to choose RectAreaLight/SpotLight/PointLight colors and intensities. That canvas is never assigned to `screenMaterial.map` and no auditorium material writes back to the video element or VideoTexture. When sampling fails because a source is origin-tainted, `onTextureUnavailable` reports the problem once and playback is not reloaded.
 
+### Room light response
+
+The sampled frame luminance is compressed (`compressLuminance`, a square root) before it reaches the lights, and every screen-driven intensity is clamped at a named module ceiling in `auditorium.ts`: `SCREEN_LIGHT_MAX_INTENSITY` for the RectAreaLight, `SHADOW_LIGHT_MAX_INTENSITY` for the SpotLight, `SPILL_LIGHT_MAX_INTENSITY` for the two PointLights. A bright frame therefore tints the room with the film's color instead of flooding it to white; the paused/non-playing base look is unchanged because the ramp is only different at the top end.
+
+The sampled tint is not desaturated. `CinemaMode` only mixes the sampled color toward the neutral spill (`neutralSpillColor`) when the sampled luminance is below `LOW_LUMINANCE_NEUTRAL_MIX` (0.06), so a near-black frame still reads as neutral ambient rather than a black room while a normal frame keeps its full sampled saturation.
+
+### Render tier and the colored spill lights
+
+`resolveRenderTier` requires a coarse pointer for every `low` verdict: either a short viewport edge ≤ 900 CSS px, or ≤ 2 GB `deviceMemory` combined with the coarse pointer. Bare `hardwareConcurrency ≤ 2` or `deviceMemory ≤ 2` no longer demotes a device, because a power-managed or virtualised desktop reporting two cores still has a fine pointer and a real GPU. `index.html`'s `isLowPowerDevice()` applies the identical rule.
+
+On the low tier the two colored spill lights are never hidden or zeroed. They stay visible at half intensity (`LOW_TIER_SPILL_FACTOR = 0.5`), because deleting them left only the neutral key light and washed the room out. The low tier still keeps its cheaper paths: `antialias: false`, `PCFShadowMap`, a 512 px shadow map, shadows updated only on scene change, a 16-segment curved screen, a capped pixel ratio, a ~1080p texture downscaler and coarser light sampling.
+
+### Cinema themes
+
+The theater is the built-in default and has no theme module: `cinema/themes/index.ts` returns `null` from `resolveCinemaTheme`/`resolveCinemaEnvironment` for it, so the renderer keeps `buildAuditorium` plus the historical background (0x020203), fog (FogExp2 0x030304, 0.009), camera planes (0.08/120) and framing values unchanged. Any other theme supplies its own scene builder and a `CinemaThemeEnvironment` carrying background, fog, camera planes, screen target, screen half width, housing top/bottom, rear bound, riser slope and max pullback; Moon is the only such theme today.
+
+Removing a theme means deleting its module, the import line that names it and its entry in `THEME_MODULES` in `cinema/themes/index.ts` - nothing else in the codebase names a theme module. A saved profile that still names the removed theme falls back to `theater` through `normalizeCinemaTheme`.
+
+The movie screen surface keeps the shared `createScreenMaterial` (unlit, `toneMapped: false`) and the unit-mesh `curvedVideoGeometry` contract, so movie pixels are still never tone mapped or lit by a theme.
+
+Moon's own screen-driven light ceilings (`MOON_SCREEN_LIGHT_MAX`, `MOON_SPOT_LIGHT_MAX`, `MOON_SPILL_LIGHT_MAX`) are much lower than the theater's, because open space has almost nothing to bounce off; every intensity is still `Math.min`-capped with the same compressed luminance.
+
 ## Screen visibility and all-seat sightlines
 
 ### Geometry retained

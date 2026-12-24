@@ -111,15 +111,21 @@ test('framing is re-evaluated when the viewport aspect changes', () => {
   assert.match(mode, /document\.addEventListener\('fullscreenchange', onFullscreenChange\)/);
 });
 
-test('the mobile tier is detected from coarse pointer, viewport size and core count', async () => {
+test('the mobile tier is detected from a coarse pointer, viewport size and memory', async () => {
   const { resolveRenderTier, computeRenderPixelRatio, shadowMapSizeFor } = await import(perfUrl.href);
   assert.equal(resolveRenderTier({ coarsePointer: true, viewportShortSide: 430 }), 'low');
   assert.equal(resolveRenderTier({ coarsePointer: true, viewportShortSide: 900 }), 'low');
   assert.equal(resolveRenderTier({ coarsePointer: true, viewportShortSide: 1200 }), 'full');
   assert.equal(resolveRenderTier({ coarsePointer: false, viewportShortSide: 430 }), 'full');
-  assert.equal(resolveRenderTier({ coarsePointer: false, hardwareConcurrency: 2 }), 'low');
-  assert.equal(resolveRenderTier({ coarsePointer: false, deviceMemory: 2 }), 'low');
+  // A bare core or memory count is NOT a low-tier signal: desktops misclassified
+  // that way lost the colored spill lights and washed out. Only a coarse pointer
+  // may combine with low memory to reach the low tier.
+  assert.equal(resolveRenderTier({ coarsePointer: false, hardwareConcurrency: 2 }), 'full');
+  assert.equal(resolveRenderTier({ coarsePointer: false, deviceMemory: 2 }), 'full');
+  assert.equal(resolveRenderTier({ coarsePointer: true, deviceMemory: 2 }), 'low');
+  assert.equal(resolveRenderTier({ coarsePointer: true, deviceMemory: 8 }), 'full');
   assert.equal(resolveRenderTier({ coarsePointer: false, viewportShortSide: 1440, hardwareConcurrency: 8, deviceMemory: 8 }), 'full');
+  assert.equal(resolveRenderTier({ coarsePointer: true, viewportShortSide: 1440, hardwareConcurrency: 8, deviceMemory: 2 }), 'low');
 
   // Desktop ratios are unchanged.
   assert.equal(computeRenderPixelRatio({ quality: 'high', tier: 'full', dpr: 2, width: 1920, height: 1080 }), 1.75);
@@ -174,9 +180,21 @@ test('the low tier downscales the movie frame to ~1080p before upload', () => {
   assert.match(mode, /videoTexture\.frameDriven = Boolean\(downscaler\)/);
 });
 
-test('the low tier skips the spill lights it cannot see', () => {
-  assert.match(room, /if \(lowPower\) \{\s*\n\s*leftSpill\.visible = false;\s*\n\s*rightSpill\.visible = false;/);
-  assert.match(room, /if \(lowPower\) \{\s*\n\s*leftSpill\.intensity = rightSpill\.intensity = 0;/);
+test('the low tier keeps the colored spill lights, simply at half strength', () => {
+  // The spill lights must never be hidden or zeroed: without them only the
+  // neutral key light remains and the room loses the film's tint.
+  assert.doesNotMatch(room, /leftSpill\.visible = false/);
+  assert.doesNotMatch(room, /rightSpill\.visible = false/);
+  assert.doesNotMatch(room, /leftSpill\.intensity = rightSpill\.intensity = 0/);
+  assert.match(room, /LOW_TIER_SPILL_FACTOR = 0\.5/);
+  assert.match(room, /\(lowPower \? LOW_TIER_SPILL_FACTOR : 1\)/);
+  // Every key-light intensity is compressed and capped.
+  assert.match(room, /SCREEN_LIGHT_MAX_INTENSITY = 6\.5/);
+  assert.match(room, /SHADOW_LIGHT_MAX_INTENSITY = 46/);
+  assert.match(room, /SPILL_LIGHT_MAX_INTENSITY = 9/);
+  assert.match(room, /const compressLuminance = \(v: number\) => Math\.min\(1, Math\.sqrt\(Math\.max\(0, v\)\)\);/);
+  assert.match(room, /screenLight\.intensity = Math\.min\(SCREEN_LIGHT_MAX_INTENSITY, \(1\.6 \+ compressed \* 4\.2\) \* level\)/);
+  assert.match(room, /shadowLight\.intensity = Math\.min\(SHADOW_LIGHT_MAX_INTENSITY, \(18 \+ compressed \* 65\) \* level\)/);
   // Desktop keeps the 64-segment curved screen; the low tier uses a coarse strip.
   assert.match(room, /function curvedVideoGeometry\(segments = 64\)/);
   assert.match(room, /curvedVideoGeometry\(lowPower \? 16 : 64\)/);

@@ -1,4 +1,5 @@
 import { initCinemaMode, type CinemaMode } from './index';
+import type { CinemaThemeName } from './types';
 
 /**
  * Bindings for the actual levicocoa/forkimi single-page player.
@@ -17,6 +18,8 @@ export interface ForkimiCinemaBindings {
   getTitle?: () => string;
   /** Apparent screen size (1 = original framing, default 1.25). */
   getScreenSize?: () => number;
+  /** Saved cinema theme name ('theater' by default); unknown names fall back. */
+  getTheme?: () => string;
   onSettingChange?: (enabled: boolean) => void;
 }
 
@@ -27,6 +30,7 @@ export interface ForkimiCinemaInstallation {
   toggle: () => void;
   syncTitle: () => void;
   setScreenSize: (size: number) => void;
+  setTheme: (theme: string) => void;
   destroy: () => void;
 }
 
@@ -86,6 +90,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
       uiMode: 'view',
       keyboardControls: false,
       screenSize: bindings.getScreenSize?.() ?? 1.25,
+      theme: bindings.getTheme?.() ?? 'theater',
       getSubtitleText: bindings.getCustomSubtitleText,
       getSubtitleLanguage: bindings.getCustomSubtitleLanguage,
       onSubtitleRequest: (language) => bindings.captions(language === 'off' ? -1 : 0),
@@ -126,6 +131,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     toggle: () => (active ? close() : open()),
     syncTitle,
     setScreenSize: (size: number) => cinema.setSettings({ screenSize: size }),
+    setTheme: (theme: string) => cinema.setSettings({ theme: theme as CinemaThemeName }),
     destroy: () => {
       document.removeEventListener('keydown', onEscape, true);
       cinema.destroy();

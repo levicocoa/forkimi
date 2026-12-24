@@ -34,9 +34,9 @@ function safeDistance(distance) {
 }
 
 /** Vertical field of view that covers the housing top and bottom edges. */
-export function cinemaHousingVerticalFov(eyeY, distance) {
-  const topAngle = Math.atan2(CINEMA_HOUSING_TOP_Y - eyeY, distance);
-  const bottomAngle = Math.atan2(CINEMA_HOUSING_BOTTOM_Y - eyeY, distance);
+export function cinemaHousingVerticalFov(eyeY, distance, top = CINEMA_HOUSING_TOP_Y, bottom = CINEMA_HOUSING_BOTTOM_Y) {
+  const topAngle = Math.atan2(top - eyeY, distance);
+  const bottomAngle = Math.atan2(bottom - eyeY, distance);
   return (topAngle - bottomAngle) * DEG + 4;
 }
 
@@ -94,10 +94,13 @@ export function computeCinemaFraming({
   aspect,
   maxPullback = CINEMA_PORTRAIT_PULLBACK,
   halfWidth = CINEMA_SCREEN_HALF_WIDTH,
+  housingTop = CINEMA_HOUSING_TOP_Y,
+  housingBottom = CINEMA_HOUSING_BOTTOM_Y,
+  riserSlope = CINEMA_RISER_SLOPE,
 }) {
   const aspectValue = safeAspect(aspect);
   const baseDistance = safeDistance(distance);
-  const seatedVerticalFov = (atEyeY, atDistance) => clamp(cinemaHousingVerticalFov(atEyeY, atDistance), 50, CINEMA_FOV_MAX);
+  const seatedVerticalFov = (atEyeY, atDistance) => clamp(cinemaHousingVerticalFov(atEyeY, atDistance, housingTop, housingBottom), 50, CINEMA_FOV_MAX);
   if (aspectValue >= 1) {
     return {
       aspect: aspectValue,
@@ -111,7 +114,7 @@ export function computeCinemaFraming({
   }
   const pullback = computePortraitPullback({ distance: baseDistance, aspect: aspectValue, maxPullback, halfWidth });
   const retreatedDistance = baseDistance + pullback;
-  const retreatedEyeY = eyeY + pullback * CINEMA_RISER_SLOPE;
+  const retreatedEyeY = eyeY + pullback * riserSlope;
   return {
     aspect: aspectValue,
     verticalFov: seatedVerticalFov(retreatedEyeY, retreatedDistance),

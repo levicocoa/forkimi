@@ -1,7 +1,15 @@
 import * as THREE from 'three';
-import { buildAuditorium, Auditorium } from './auditorium';
+import { buildAuditorium } from './auditorium';
 import { createCinemaUI } from './CinemaUI';
-import { CINEMA_FOV_MIN, CINEMA_PORTRAIT_PULLBACK, CINEMA_RISER_SLOPE, computeCinemaFraming } from './framing';
+import {
+  CINEMA_FOV_MIN,
+  CINEMA_HOUSING_BOTTOM_Y,
+  CINEMA_HOUSING_TOP_Y,
+  CINEMA_PORTRAIT_PULLBACK,
+  CINEMA_RISER_SLOPE,
+  CINEMA_SCREEN_HALF_WIDTH,
+  computeCinemaFraming,
+} from './framing';
 import {
   FULL_TIER_LIGHT_SAMPLE_MS,
   FULL_TIER_SAMPLE_STEP,
@@ -12,13 +20,17 @@ import {
   shadowMapSizeFor,
 } from './perf';
 import type { CinemaRenderTier } from './perf';
+import { CINEMA_THEME_DEFAULT, normalizeCinemaTheme, resolveCinemaEnvironment, resolveCinemaTheme } from './themes';
 import {
   CinemaMode,
   CinemaModeOptions,
   CinemaPlaybackPatch,
   CinemaQuality,
+  CinemaScene,
   CinemaSettings,
   CinemaState,
+  CinemaThemeEnvironment,
+  CinemaThemeName,
   CinemaUIAdapter,
 } from './types';
 
@@ -48,6 +60,11 @@ const REAR_WALL_Z_MARGIN = 19.6;
 /** Largest frame the low tier uploads as a WebGL texture (about 1080p). */
 const LOW_TIER_TEXTURE_MAX_WIDTH = 1920;
 const LOW_TIER_TEXTURE_MAX_HEIGHT = 1080;
+/**
+ * Below this sampled luminance a frame counts as near-black and the sampled
+ * tint is mixed towards the neutral spill. Normal frames keep full saturation.
+ */
+const LOW_LUMINANCE_NEUTRAL_MIX = 0.06;
 
 /**
  * Offscreen downscaler for the movie texture. A 4K source uploads ~8.3M pixels
@@ -146,6 +163,7 @@ const DEFAULT_STATE: CinemaState = {
   lookSensitivity: 1,
   ambientMotion: true,
   screenSize: 1.25,
+  theme: 'theater',
   subtitle: '',
   subtitleLanguage: 'off',
   textureMode: 'none',
@@ -179,6 +197,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     lookSensitivity: options.lookSensitivity ?? 1,
     ambientMotion: options.ambientMotion ?? !reducedMotion,
     screenSize: THREE.MathUtils.clamp(options.screenSize ?? 1.25, 1, 1.8),
+    // Any unknown or missing theme name falls back to 'theater'.
+    theme: normalizeCinemaTheme(options.theme ?? CINEMA_THEME_DEFAULT),
   };
   const state: CinemaState = {
     ...DEFAULT_STATE,
@@ -187,6 +207,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     lookSensitivity: settings.lookSensitivity,
     ambientMotion: settings.ambientMotion,
     screenSize: settings.screenSize,
+    theme: settings.theme,
   };
 
   const root = document.createElement('div');
@@ -233,8 +254,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   root.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x020203);
-  scene.fog = new THREE.FogExp2(0x030304, 0.009);
+  // The camera planes are set by the active theme; the theater keeps 50/1/0.08/120.
   const camera = new THREE.PerspectiveCamera(50, 1, 0.08, 120);
   camera.rotation.order = 'YXZ';
   const viewportSize = () => ({
@@ -250,7 +270,73 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
 
   const blankTexture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   blankTexture.needsUpdate = true;
-  const auditorium: Auditorium = buildAuditorium(renderer, blankTexture, tier);
+
+  /**
+   * Applies a theme's sky, fog and camera planes. A null environment means the
+   * built-in theater, which keeps its exact historical values: background
+   * 0x020203, FogExp2(0x030304, 0.009) and a near/far of 0.08/120.
+   */
+  const applyEnvironment = (environment: CinemaThemeEnvironment | null) => {
+    if (!environment) {
+      scene.background = new THREE.Color(0x020203);
+      scene.fog = new THREE.FogExp2(0x030304, 0.009);
+      camera.near = 0.08;
+      camera.far = 120;
+    } else {
+      scene.background = new THREE.Color(environment.background as number);
+      // `null` fog means the theme has none at all (space has no fog).
+      scene.fog = environment.fog ? new THREE.FogExp2(environment.fog.color, environment.fog.density) : null;
+      camera.near = environment.cameraNear;
+      camera.far = environment.cameraFar;
+    }
+    camera.updateProjectionMatrix();
+  };
+
+  /**
+   * Builds one theme's scene. The built-in theater path is unchanged; an extra
+   * theme supplies its own builder through the registry.
+   */
+  const buildThemeScene = (theme: CinemaThemeName): CinemaScene => {
+    const builder = resolveCinemaTheme(theme);
+    if (builder) return builder(renderer, blankTexture, tier);
+    return buildAuditorium(renderer, blankTexture, tier);
+  };
+
+  /**
+   * Releases every geometry, material and texture a scene group owns. Used both
+   * by a theme switch and by destroy(), so switching themes cannot leak. The
+   * movie texture and the shared blank texture are owned by CinemaMode itself
+   * and are never disposed here.
+   */
+  const disposeSceneContent = (target: CinemaScene) => {
+    // Themes that own resources beyond the traversed scene release them here.
+    target.dispose?.();
+    const shared = new Set<THREE.Texture>([blankTexture]);
+    if (videoTexture) shared.add(videoTexture);
+    const geometries = new Set<THREE.BufferGeometry>();
+    const sceneMaterials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    target.group.traverse((object) => {
+      const owner = object as unknown as { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
+      if (owner.geometry) geometries.add(owner.geometry);
+      const list = owner.material ? (Array.isArray(owner.material) ? owner.material : [owner.material]) : [];
+      list.forEach((material) => sceneMaterials.add(material));
+    });
+    Object.values(target.materials?.textures || {}).forEach((texture) => textures.add(texture));
+    geometries.forEach((geometry) => geometry.dispose());
+    sceneMaterials.forEach((material) => {
+      Object.values(material as unknown as Record<string, unknown>).forEach((value) => {
+        if (value instanceof THREE.Texture) textures.add(value);
+      });
+      material.dispose();
+    });
+    textures.forEach((texture) => {
+      if (!shared.has(texture)) texture.dispose();
+    });
+  };
+
+  let auditorium: CinemaScene = buildThemeScene(settings.theme);
+  applyEnvironment(resolveCinemaEnvironment(settings.theme));
   scene.add(auditorium.group);
 
   let video: HTMLVideoElement | null = null;
@@ -293,6 +379,30 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
 
   const desiredPosition = new THREE.Vector3();
   const screenTarget = new THREE.Vector3(0, 7.4, -20.4);
+  /**
+   * Framing data of the active theme. The theater keeps the historical values:
+   * screen target 0/7.4/-20.4, 15.12 half width, 14.5/0.3 housing, riser slope
+  0.54/2.12, rear margin 19.6 and a 32-unit pullback. A theme supplies its own
+   * through resolveCinemaEnvironment. `screenTarget` is copied in place so the
+   * vector identity never changes.
+   */
+  const framingForTheme = (environment: CinemaThemeEnvironment | null) => ({
+    screenTarget: environment ? (environment.screenTarget as [number, number, number]) : ([0, 7.4, -20.4] as [number, number, number]),
+    screenHalfWidth: environment ? environment.screenHalfWidth : CINEMA_SCREEN_HALF_WIDTH,
+    housingTop: environment ? environment.housingTop : CINEMA_HOUSING_TOP_Y,
+    housingBottom: environment ? environment.housingBottom : CINEMA_HOUSING_BOTTOM_Y,
+    riserSlope: environment ? environment.riserSlope : CINEMA_RISER_SLOPE,
+    rearBound: environment ? environment.rearBound : REAR_WALL_Z_MARGIN,
+    maxPullback: environment ? environment.maxPullback : CINEMA_PORTRAIT_PULLBACK,
+  });
+  let framing = framingForTheme(resolveCinemaEnvironment(settings.theme));
+  screenTarget.set(...framing.screenTarget);
+  // Adopts a theme's screen target and framing geometry. Called once at start
+  // and again after a theme switch.
+  const applyThemeFraming = (theme: CinemaThemeName) => {
+    framing = framingForTheme(resolveCinemaEnvironment(theme));
+    screenTarget.set(...framing.screenTarget);
+  };
   const sampledColor = new THREE.Color(0.55, 0.64, 0.82);
   const targetLightColor = sampledColor.clone();
   // Neutral wall spill, reused so sampling never allocates a Color per tick.
@@ -328,20 +438,25 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     const horizontal = Math.hypot(sightlineX, sightlineZ);
     const unitX = horizontal > 0.001 ? sightlineX / horizontal : 0;
     const unitZ = horizontal > 0.001 ? sightlineZ / horizontal : 0;
-    // The eye may retreat only as far as the rear wall along its own sightline.
-    const roomBehind = unitZ !== 0 ? (REAR_WALL_Z_MARGIN - desiredPosition.z) / -unitZ : 0;
+    // The eye may retreat only as far as the theme's rear bound along its own
+    // sightline (the theater's rear wall, an open site's own horizon).
+    const roomBehind = unitZ !== 0 ? (framing.rearBound - desiredPosition.z) / -unitZ : 0;
     const fit = computeCinemaFraming({
       eyeY: desiredPosition.y,
       distance: horizontal,
       aspect: camera.aspect,
-      maxPullback: roomBehind > 0 ? Math.min(CINEMA_PORTRAIT_PULLBACK, roomBehind) : 0,
+      maxPullback: roomBehind > 0 ? Math.min(framing.maxPullback, roomBehind) : 0,
+      halfWidth: framing.screenHalfWidth,
+      housingTop: framing.housingTop,
+      housingBottom: framing.housingBottom,
+      riserSlope: framing.riserSlope,
     });
     if (fit.pullback > 0) {
       // Portrait framing: retreat along the seated sightline and lift the eye by
       // the riser slope, exactly as computeCinemaFraming assumed it would.
       desiredPosition.x -= unitX * fit.pullback;
       desiredPosition.z -= unitZ * fit.pullback;
-      desiredPosition.y += fit.pullback * CINEMA_RISER_SLOPE;
+      desiredPosition.y += fit.pullback * framing.riserSlope;
     }
     // Screen size zooms the seated view: a larger size narrows the field of view,
     // so the same screen fills more of the frame without touching the movie
@@ -415,6 +530,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     state.lookSensitivity = settings.lookSensitivity;
     state.ambientMotion = settings.ambientMotion;
     state.screenSize = settings.screenSize;
+    state.theme = settings.theme;
     const fullscreenElement = document.fullscreenElement;
     state.fullscreen = nativeFullscreen || fullscreenElement === container || fullscreenElement === root || Boolean(fullscreenElement?.contains(container));
     ui?.update(state);
@@ -653,8 +769,15 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
         }
         if (count) {
           targetLightColor.setRGB(r / count / 255, g / count / 255, b / count / 255, THREE.SRGBColorSpace);
-          targetLightColor.lerp(neutralSpillColor, 0.24);
-          targetLuminance = Math.min(1, (0.2126 * r + 0.7152 * g + 0.0722 * b) / count / 255);
+          // Only a near-black frame is pulled towards the neutral ambient: an
+          // unconditional 0.24 desaturation washed every sampled tint towards
+          // blue-grey and was part of why a bright film turned the room white.
+          // A normal frame keeps its full sampled saturation.
+          const sampleLuminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / count / 255;
+          if (sampleLuminance < LOW_LUMINANCE_NEUTRAL_MIX) {
+            targetLightColor.lerp(neutralSpillColor, 0.24);
+          }
+          targetLuminance = Math.min(1, sampleLuminance);
         }
       } catch {
         // A cross-origin movie without CORS cannot be sampled. Never retry every
@@ -768,6 +891,40 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     state.seatIndex = safeIndex;
     state.seatLabel = auditorium.seats[safeIndex].label;
     setSeatTargets(immediate);
+    pushState();
+  };
+
+  /**
+   * Tears down the current theme scene and builds the requested one. Everything
+   * the renderer or the host holds per scene is re-applied afterwards: the video
+   * texture map, the aspect, the quality/shadow cap, the pixel ratio and the
+   * seat framing, and the disposed scene's resources are released so a switch
+   * cannot leak geometries, materials or textures.
+   */
+  const applyTheme = (theme: CinemaThemeName, immediate = false) => {
+    const next = normalizeCinemaTheme(theme);
+    if (next === settings.theme) return;
+    settings.theme = next;
+    state.theme = next;
+    const previous = auditorium;
+    scene.remove(previous.group);
+    disposeSceneContent(previous);
+    applyEnvironment(resolveCinemaEnvironment(next));
+    applyThemeFraming(next);
+    auditorium = buildThemeScene(next);
+    scene.add(auditorium.group);
+    // Re-bind the movie surface, if a movie is attached, and re-apply the
+    // sizing/quality the host had already chosen.
+    auditorium.screenMaterial.map = videoTexture || blankTexture;
+    auditorium.screenMaterial.needsUpdate = true;
+    if (video && video.videoWidth && video.videoHeight) {
+      auditorium.setVideoAspect(video.videoWidth / video.videoHeight);
+    }
+    setQuality(settings.quality);
+    // The old seat index belongs to the old scene: clamp to the new seat list.
+    setSeat(Math.min(state.seatIndex, auditorium.seats.length - 1), immediate);
+    invalidateShadows();
+    resize();
     pushState();
   };
 
@@ -984,6 +1141,12 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
         settings.screenSize = THREE.MathUtils.clamp(patch.screenSize, 1, 1.8);
         setSeatTargets();
       }
+      if (patch.theme !== undefined) {
+        // The theme name is clamped to a known theme with a 'theater' fallback.
+        // An unchanged name is a no-op; a new one rebuilds the scene.
+        const next = normalizeCinemaTheme(patch.theme);
+        if (next !== settings.theme) applyTheme(next);
+      }
       pushState();
     },
     setSubtitleTrack: (language) => {
@@ -1023,25 +1186,11 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
       downscaler?.dispose();
       downscaler = null;
       videoTexture?.dispose();
+      // The theme scene releases its own resources (a theme may expose dispose(),
+      // which is called defensively so a scene object without one still works),
+      // then the shared textures go.
+      disposeSceneContent(auditorium);
       blankTexture.dispose();
-      const geometries = new Set<THREE.BufferGeometry>();
-      const materials = new Set<THREE.Material>();
-      auditorium.group.traverse((object) => {
-        if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
-          geometries.add(object.geometry);
-          const objectMaterials = Array.isArray(object.material) ? object.material : [object.material];
-          objectMaterials.forEach((material) => materials.add(material));
-        }
-      });
-      geometries.forEach((geometry) => geometry.dispose());
-      const textures = new Set<THREE.Texture>(Object.values(auditorium.materials.textures));
-      materials.forEach((material) => {
-        Object.values(material).forEach((value) => {
-          if (value instanceof THREE.Texture) textures.add(value);
-        });
-        material.dispose();
-      });
-      textures.forEach((texture) => texture.dispose());
       renderer.dispose();
       renderer.forceContextLoss();
       root.remove();

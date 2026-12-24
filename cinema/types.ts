@@ -1,4 +1,12 @@
+import type * as THREE from 'three';
+
 export type CinemaQuality = 'low' | 'balanced' | 'high';
+
+/**
+ * Theme name accepted by the cinema settings. The list itself lives in
+ * `cinema/themes/index.ts`; this is only the type used by settings and state.
+ */
+export type CinemaThemeName = 'theater' | 'moon';
 
 export interface CinemaSeat {
   index: number;
@@ -24,6 +32,57 @@ export interface CinemaSettings {
   screenSpill: number;
   lookSensitivity: number;
   ambientMotion: boolean;
+  /** Apparent screen size: 1 = original framing, higher = larger movie screen. */
+  screenSize: number;
+  /** Which cinema theme builds the scene. Unknown names fall back to 'theater'. */
+  theme: CinemaThemeName;
+}
+
+/**
+ * Everything a theme supplies for its scene. `background`, `fog` and the camera
+ * near/far planes are theme data, so a theme can be as different from the
+ * theater as open space is from a room. `fog: null` means the theme has no fog
+ * at all (space has none). The framing fields describe where the seated camera
+ * looks and how far it may retreat, so both themes share the same aspect-correct
+ * framing maths without sharing geometry.
+ */
+export interface CinemaThemeEnvironment {
+  background: number | THREE.Color | THREE.Texture | null;
+  fog: { color: number; density: number } | null;
+  cameraNear: number;
+  cameraFar: number;
+  /** Point the seated camera aims at, in world units. */
+  screenTarget: [number, number, number];
+  /** Half-width of the widest screen, used by the portrait framing floor. */
+  screenHalfWidth: number;
+  /** Top and bottom of the screen housing, used for the seated vertical fit. */
+  housingTop: number;
+  housingBottom: number;
+  /** Furthest z the camera may retreat to behind the seats. */
+  rearBound: number;
+  /** Eye lift per unit of portrait pullback. */
+  riserSlope: number;
+  /** Hard cap on the portrait pullback. */
+  maxPullback: number;
+}
+
+/** One scenery object a theme builds. The theater's auditorium matches it. */
+export interface CinemaScene {
+  group: THREE.Group;
+  seats: CinemaSeat[];
+  sightlineReport: import('./sightlines').SightlineReport;
+  /** Unit-sized screen mesh whose local X/Y span +-0.5 so `scale` maps it to the real size. */
+  videoMesh: THREE.Mesh;
+  screenMaterial: THREE.MeshBasicMaterial;
+  screenLight: THREE.RectAreaLight;
+  setVideoAspect: (aspect: number) => void;
+  setQuality: (quality: CinemaQuality, shadowCap?: number) => void;
+  setScreenIllumination: (color: THREE.Color, luminance: number, playing: boolean, spill: number) => void;
+  update: (time: number, ambientMotion: boolean) => void;
+  ledMaterial: THREE.ShaderMaterial;
+  materials: { textures: Record<string, THREE.Texture> };
+  /** Optional: themes that own extra resources release them here. */
+  dispose?: () => void;
 }
 
 export interface CinemaState {
@@ -46,6 +105,8 @@ export interface CinemaState {
   ambientMotion: boolean;
   /** Apparent screen size: 1 = original framing, higher = larger movie screen. */
   screenSize: number;
+  /** Active cinema theme. */
+  theme: CinemaThemeName;
   subtitle: string;
   subtitleLanguage: string;
   textureMode: 'video' | 'native-fallback' | 'none';
@@ -76,6 +137,8 @@ export interface CinemaModeOptions {
   ambientMotion?: boolean;
   /** Initial apparent screen size (1 = original framing, default 1.25). */
   screenSize?: number;
+  /** Initial cinema theme; unknown values fall back to 'theater'. */
+  theme?: string;
   onExit?: () => void;
   onState?: (state: CinemaState) => void;
   onError?: (error: Error) => void;
@@ -95,7 +158,7 @@ export interface CinemaMode {
   updatePlaybackState: (patch: CinemaPlaybackPatch) => void;
   setSeat: (seatIndex: number, immediate?: boolean) => void;
   setQuality: (quality: CinemaQuality) => void;
-  setSettings: (settings: Partial<Omit<CinemaSettings, 'quality'>>) => void;
+  setSettings: (settings: Partial<Omit<CinemaSettings, 'quality' | 'theme'>> & { theme?: string }) => void;
   setSubtitleTrack: (language: string) => void;
   resize: () => void;
   requestFullscreen: () => Promise<void>;

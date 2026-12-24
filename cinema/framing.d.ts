@@ -23,7 +23,7 @@ export interface CinemaFraming {
   distance: number;
 }
 
-export declare function cinemaHousingVerticalFov(eyeY: number, distance: number): number;
+export declare function cinemaHousingVerticalFov(eyeY: number, distance: number, top?: number, bottom?: number): number;
 export declare function cinemaScreenHorizontalFov(distance: number, aspect: number, halfWidth?: number): number;
 
 export declare function cinemaFitDistance(input: {
@@ -46,4 +46,7 @@ export declare function computeCinemaFraming(input: {
   aspect: number;
   maxPullback?: number;
   halfWidth?: number;
+  housingTop?: number;
+  housingBottom?: number;
+  riserSlope?: number;
 }): CinemaFraming;

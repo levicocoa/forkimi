@@ -15,19 +15,27 @@ export const FULL_TIER_SAMPLE_STEP = 32;
 export const LOW_TIER_SAMPLE_STEP = 96;
 
 /**
- * Rendering tier heuristic:
+ * Rendering tier heuristic. Every `low` verdict requires a coarse pointer:
  *
  * - `low` for a coarse-pointer (touch-first) device whose short viewport edge is
  *   at most 900 CSS pixels, which covers every phone and most tablets while
  *   leaving touch laptops and desktop windows alone,
- * - `low` for hardware that reports at most two CPU cores or two gigabytes of
- *   device memory, where the full scene is hopeless regardless of input type,
+ * - `low` for a coarse-pointer device that also reports at most two gigabytes of
+ *   device memory, where the full scene is hopeless even on a large tablet,
  * - `full` for everything else, which is the unchanged desktop/Tauri path.
+ *
+ * Bare CPU-core or device-memory counts are deliberately NOT a low-tier signal:
+ * a virtualised or power-managed desktop reporting two cores or two gigabytes
+ * still has a fine pointer and a real GPU, and demoting it hid the auditorium's
+ * colored spill lights and flattened the whole room to a single white key light.
+ * `hardwareConcurrency` stays in the signature so the call site and the tests
+ * keep passing it, but it no longer decides the tier on its own.
  */
 export function resolveRenderTier({ coarsePointer = false, viewportShortSide = 0, hardwareConcurrency = 0, deviceMemory = 0 } = {}) {
-  if (coarsePointer && viewportShortSide > 0 && viewportShortSide <= LOW_TIER_MAX_SHORT_SIDE) return 'low';
-  if (hardwareConcurrency > 0 && hardwareConcurrency <= LOW_TIER_MAX_CORES) return 'low';
+  if (!coarsePointer) return 'full';
+  if (viewportShortSide > 0 && viewportShortSide <= LOW_TIER_MAX_SHORT_SIDE) return 'low';
   if (deviceMemory > 0 && deviceMemory <= LOW_TIER_MAX_MEMORY_GB) return 'low';
+  // `hardwareConcurrency` is intentionally not consulted; see the comment above.
   return 'full';
 }
 
