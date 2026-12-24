@@ -334,6 +334,30 @@ header.solid {
   max-height: 80dvh;
   overflow: auto;
 }
+.menu.discovery{width:min(460px,94vw)}
+.discoverGroup{display:grid;gap:9px;padding:10px 12px}
+.discoverGroup>b{padding:0;font-size:12px;color:#aaa;letter-spacing:.1em;text-transform:uppercase}
+.discoverGenres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.discoverGenres button{width:auto;padding:9px 10px;font-size:12px;border-radius:9px;background:#ffffff08}
+.discoverControls{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.discoverControls label{display:grid;gap:5px;color:#aaa;font-size:12px}
+.discoverControls label:first-child{grid-column:span 2}
+.discoverControls select{width:100%;padding:9px 10px;border-radius:9px}
+.discoverActions{display:flex;gap:8px;padding:9px 12px 5px}
+.discoverActions button{justify-content:center;padding:10px 12px}
+.menu.releases{width:min(390px,94vw);padding:12px}
+.releaseHead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 5px 12px}
+.releaseHead b,.releaseHead small{display:block}
+.releaseHead b{font-size:16px;padding:0}
+.releaseHead small{margin-top:3px;color:#aaa}
+.releaseHead button{width:34px;height:34px;justify-content:center;padding:0;flex:none}
+.releaseList{display:grid;gap:5px}
+.menu .releaseItem{display:grid;grid-template-columns:42px minmax(0,1fr) 16px;align-items:center;gap:11px;padding:7px;border-radius:11px}
+.releaseItem img{width:42px;height:60px;border-radius:7px;object-fit:cover}
+.releaseCopy{display:grid;min-width:0;gap:5px;text-align:left}
+.releaseCopy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.releaseCopy small{color:#aaa;font-size:11px}
+.releaseItem>svg{color:#888}
 .menu button,
 .option {
   justify-content: flex-start;
@@ -711,16 +735,41 @@ dialog.closing {
   padding: 100px 5% 25px;
   display: flex;
   align-items: flex-end;
+  overflow: hidden;
 }
 .detailHero:after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 1;
   background: linear-gradient(transparent, #151516), linear-gradient(90deg, #0006, transparent);
 }
 .detailHero h1 {
   font-size: clamp(30px, 4vw, 50px);
+}
+.detailHero > .stack {
+  position: relative;
+  z-index: 2;
+}
+.trailerPreview {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 420ms ease;
+}
+.trailerPreview.ready {
+  opacity: 1;
+}
+.trailerPreview iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
 }
 .body {
   padding: 10px 5% 35px;
@@ -1159,6 +1208,14 @@ dialog.closing {
 }
 #upNext .btn {
   height: 40px;
+}
+#skipIntro {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(145px + 4vh);
+}
+#skipIntro .btn {
+  height: 42px;
 }
 @media (max-width: 800px) {
   #controls .flex {
@@ -1814,7 +1871,7 @@ button:not([data-list]):hover > svg:has(path[d^='M5 12h14']) {
     transform 0.65s var(--ease);
 }
 .card img:not(.loaded),
-.detailHero img:not(.loaded) {
+.detailHero > img:not(.loaded) {
   opacity: 0;
 }
 @media (max-width: 900px) {
@@ -1914,7 +1971,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
   <div class="time flex"><span id="elapsed">0:00</span><div id="scrub"><input aria-label="Seek" id="seek" type="range" min="0" max="100" step="0.05" value="0"><output hidden id="cue"></output></div><span id="total">0:00</span></div>
   <div id="controls"></div>
  </div>
- <aside id="upNext" hidden></aside><div class="menu" hidden id="playerMenu"></div>
+ <aside id="upNext" hidden></aside><aside id="skipIntro" hidden><button class="btn" onclick="skipIntro()">Skip intro</button></aside><div class="menu" hidden id="playerMenu"></div>
  <input hidden id="file" type="file" accept="video/*"><input hidden id="subs" type="file" accept=".vtt">
 </section>
 <script>
@@ -1956,7 +2013,7 @@ const icons = {
 };
 const icon = (key, size = 22) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg>`;
-const vantaLogo = '<svg width="34" height="34" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true"><path d="M3 6h8l9 20 9-20h8L23 35h-6Z"/></svg>';
+const vantaLogo = '<svg width="37" height="34" viewBox="0 0 40 36" fill="currentColor" aria-hidden="true"><path d="M0 3h10l12 23-5 9Z"/><path d="M15 3h10l-5 10Z" opacity=".65"/><path d="M30 3h10L24 32l-4-8Z"/></svg>';
 const ib = (i, label, action, cls = 'icon', size = 22) =>
   `<button class="${cls}" title="${label}" aria-label="${label}" onclick="${action}">${icon(i, size)}</button>`;
 let toastTimer;
@@ -2332,11 +2389,7 @@ Object.assign(icons, {
     '<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.3"/><circle cx="15" cy="17" r="2.3"/>',
 });
 function tools() {
-  return (
-    ib('sort', 'Sort', "dropdown('sort')", sortBy ? 'marked' : '', 19) +
-    ib('filters', 'Filters', "dropdown('filters')", minScore || era ? 'marked' : '', 19) +
-    '<i id="indicator"></i>'
-  );
+  return '<i id="indicator"></i>';
 }
 function indicate(old) {
   const tab = document.querySelector('.nav .active'),
@@ -2418,16 +2471,17 @@ async function discover(v) {
 }
 function navButtons() {
   return Object.entries(navNames)
+    .filter(([id]) => id !== 'genre')
     .map(
       ([id, label]) =>
-        `<button class="${id === route ? 'active' : ''}" onclick="${id === 'genre' ? "dropdown('genres')" : `go('${id}')`}">${id === 'home' ? 'All' : label}${id === 'genre' ? icon('down', 15) : ''}</button>`,
+        `<button class="${id === route ? 'active' : ''}" onclick="go('${id}')">${id === 'home' ? 'All' : label}</button>`,
     )
     .join('');
 }
 function header() {
   const old = $('indicator')?.getBoundingClientRect().left;
   $('header').innerHTML =
-    `<button class="brand" onclick="go('home')">${vantaLogo}VANTA</button><nav class="nav">${navButtons()}${tools()}</nav><div class="tools">${ib('search', 'Search', "go('search')", 'icon', 23)}${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
+    `<button class="brand" onclick="go('home')">${vantaLogo}VANTA</button><nav class="nav">${navButtons()}<button class="browseTab" onclick="dropdown('discovery')">Browse${icon('down', 15)}</button>${tools()}</nav><div class="tools">${ib('search', 'Search', "go('search')", 'icon', 23)}${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
   indicate(old);
 }
 function dropdown(kind) {
@@ -2438,6 +2492,19 @@ function dropdown(kind) {
   menu.dataset.kind = kind;
   menu.className = 'menu ' + (kind === 'genres' ? 'genres' : '');
   menu.hidden = false;
+  if (kind === 'discovery') {
+    menu.className = 'menu discovery';
+    menu.innerHTML =
+      '<div class="discoverGroup"><b>Genres</b><div class="discoverGenres">' +
+      Object.entries(genres).sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([id, name]) => `<button onclick="genre=${id};go('genre')">${name}</button>`).join('') +
+      '</div></div><div class="discoverGroup"><b>Discovery</b><div class="discoverControls">' +
+      `<label>Sort<select onchange="refine(+this.value)">${sorts.map((name, i) => `<option value="${i}" ${i === sortBy ? 'selected' : ''}>${name}</option>`).join('')}</select></label>` +
+      `<label>Rating<select id="rating"><option value="0">Any rating</option>${[5, 6, 7, 8, 9].map((x) => `<option value="${x}" ${x === minScore ? 'selected' : ''}>${x}+</option>`).join('')}</select></label>` +
+      `<label>Decade<select id="decade"><option value="0">Any year</option>${[2020, 2010, 2000, 1990, 1980, 1970, 1960].map((x) => `<option value="${x}" ${x === era ? 'selected' : ''}>${x}s</option>`).join('')}</select></label>` +
+      '</div></div><div class="discoverActions"><button class="btn primary" onclick="refine(sortBy,+$(\'rating\').value,+$(\'decade\').value)">Apply</button><button onclick="refine(0,0,0)">Reset</button></div>';
+    return;
+  }
   if (kind === 'genres')
     menu.innerHTML = Object.entries(genres)
       .sort((a, b) => a[1].localeCompare(b[1]))
@@ -2457,19 +2524,20 @@ function dropdown(kind) {
   if (kind === 'user')
     menu.innerHTML = `<b>${esc(user.name)}</b><hr><button onclick="profiles()">Switch profile</button><button onclick="profiles(true)">Manage profiles</button><button onclick="settings()">${icon('settings', 18)}Settings</button>`;
   if (kind === 'news') {
-    menu.innerHTML = '<b>Now playing in theaters</b><div class="skeleton" style="height:130px"></div>';
+    menu.className = 'menu releases';
+    menu.innerHTML = '<div class="releaseHead"><div><b>New releases</b><small>Now playing in theaters</small></div>' + ib('close', 'Close', 'menu.hidden=true', 'icon', 17) + '</div><div class="releaseList"><div class="skeleton" style="height:60px"></div><div class="skeleton" style="height:60px"></div></div>';
     fetchItems('movie/now_playing', 'movie')
       .then((xs) => {
         if (menu.dataset.kind === 'news')
           menu.innerHTML =
-            '<b>Now playing in theaters</b>' +
+            '<div class="releaseHead"><div><b>New releases</b><small>Now playing in theaters</small></div>' + ib('close', 'Close', 'menu.hidden=true', 'icon', 17) + '</div><div class="releaseList">' +
             xs
               .slice(0, 5)
               .map(
                 (x) =>
-                  `<button style="max-width:300px" onclick="details('${x.key}')"><img width="36" height="54" src="${img(x.poster, 'w185')}" alt="">${esc(x.title)}</button>`,
+                  `<button class="releaseItem" onclick="details('${x.key}')"><img src="${img(x.poster, 'w185')}" alt=""><span class="releaseCopy"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'} · ${rate(x)}</small></span>${icon('right', 16)}</button>`,
               )
-              .join('');
+              .join('') + '</div>';
       })
       .catch(() => {
         if (menu.dataset.kind === 'news')
@@ -2749,6 +2817,32 @@ modal.onclick = (e) => {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dismiss();
   }
 };
+async function loadTrailer(x, id) {
+  try {
+    const data = await api(`${x.type}/${x.id}/videos`, { language: 'en-US' });
+    const trailer = (data.results || [])
+      .filter((item) => item.site === 'YouTube' && item.key && item.type === 'Trailer')
+      .sort((a, b) => Number(b.official) - Number(a.official))[0];
+    if (!trailer || id !== detailId || !modal.open) return;
+    const preview = document.createElement('div');
+    preview.className = 'trailerPreview';
+    const frame = document.createElement('iframe');
+    frame.title = '';
+    frame.loading = 'lazy';
+  frame.allow = 'autoplay';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailer.key)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&modestbranding=1&playsinline=1&rel=0`;
+    preview.append(frame);
+    const hero = modal.querySelector('.detailHero');
+    if (!hero || id !== detailId) return;
+    hero.prepend(preview);
+    const reveal = () => preview.classList.add('ready');
+    frame.addEventListener('load', reveal, { once: true });
+    setTimeout(() => {
+      if (!preview.classList.contains('ready')) preview.remove();
+    }, 3500);
+  } catch {}
+}
 async function details(k) {
   let x = library.get(k);
   const prior = user.history.find((item) => item.key === k);
@@ -2761,6 +2855,7 @@ async function details(k) {
     x.title,
   );
   const id = detailId;
+  loadTrailer(x, id);
   try {
     const d = await api(`${x.type}/${x.id}`, { append_to_response: 'credits,recommendations,similar' });
     if (id !== detailId) return;
@@ -3019,7 +3114,8 @@ function rates() {
 }
 const seek = $('seek'),
   options = $('playerMenu'),
-  nextBox = $('upNext');
+  nextBox = $('upNext'),
+  skipBox = $('skipIntro');
 let queue = [],
   nextEpisode,
   session = 0,
@@ -3038,7 +3134,7 @@ function resetMedia() {
   queue = [];
   nextEpisode = null;
   suppressNext = false;
-  options.hidden = nextBox.hidden = $('buffer').hidden = true;
+  options.hidden = nextBox.hidden = skipBox.hidden = $('buffer').hidden = true;
   video.pause();
   if (hls) { try { hls.destroy(); } catch {} hls = null; }
   video.removeAttribute('src');
@@ -3495,6 +3591,11 @@ function advance() {
   if (nextEpisode) start(current.key, nextEpisode.code);
   else playerOptions('episodes', true);
 }
+function skipIntro() {
+  if (Number.isFinite(video.duration)) video.currentTime = Math.min(video.duration - 1, 90);
+  skipBox.hidden = true;
+  wake();
+}
 
 function setHlsLevel(level) {
   if (!hls || !hls.levels || !hls.levels.length) {
@@ -3865,6 +3966,8 @@ function paintTimeline() {
   if (show && nextBox.hidden)
     nextBox.innerHTML = `<small>UP NEXT · ${nextEpisode.code}</small><b>${esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="advance()">${icon('play', 17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
   nextBox.hidden = !show;
+  const intro = Boolean(episode && d > 100 && t < 82 && !video.paused && options.hidden && nextBox.hidden);
+  skipBox.hidden = !intro;
 }
 video.ontimeupdate = () => {
   if (player.hidden) return;
