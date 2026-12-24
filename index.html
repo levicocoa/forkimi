@@ -1961,7 +1961,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 .logoWrap{display:contents}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 @media(max-width:620px){.nav{gap:4px;max-width:100%;overflow-x:auto;padding:0 6px}.nav button{font-size:11px;flex-shrink:0}}
 </style>
-<style id="cinemaUiHide">#vantaCinemaHost .vanta-cinema-ui{display:none!important;visibility:hidden!important;pointer-events:none!important}</style>
+<style id="cinemaUiHide">
+/* Cinema Mode keeps VANTA's own player controls: never draw a second overlay UI. */
+#vantaCinemaHost .vanta-cinema-ui {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+</style>
 </head>
 <body>
 <section id="gate"><div class="brand"></div><div id="panel"></div></section><header id="header"></header><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>VANTA</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span id="status"></span></footer>

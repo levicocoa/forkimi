@@ -44,6 +44,8 @@ export interface CinemaState {
   screenSpill: number;
   lookSensitivity: number;
   ambientMotion: boolean;
+  /** Apparent screen size: 1 = original framing, higher = larger movie screen. */
+  screenSize: number;
   subtitle: string;
   subtitleLanguage: string;
   textureMode: 'video' | 'native-fallback' | 'none';
@@ -72,6 +74,8 @@ export interface CinemaModeOptions {
   screenSpill?: number;
   lookSensitivity?: number;
   ambientMotion?: boolean;
+  /** Initial apparent screen size (1 = original framing, default 1.25). */
+  screenSize?: number;
   onExit?: () => void;
   onState?: (state: CinemaState) => void;
   onError?: (error: Error) => void;

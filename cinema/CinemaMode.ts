@@ -41,6 +41,7 @@ const DEFAULT_STATE: CinemaState = {
   screenSpill: 1,
   lookSensitivity: 1,
   ambientMotion: true,
+  screenSize: 1.25,
   subtitle: '',
   subtitleLanguage: 'off',
   textureMode: 'none',
@@ -61,6 +62,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     screenSpill: options.screenSpill ?? 1,
     lookSensitivity: options.lookSensitivity ?? 1,
     ambientMotion: options.ambientMotion ?? !reducedMotion,
+    screenSize: THREE.MathUtils.clamp(options.screenSize ?? 1.25, 1, 1.8),
   };
   const state: CinemaState = {
     ...DEFAULT_STATE,
@@ -68,6 +70,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     screenSpill: settings.screenSpill,
     lookSensitivity: settings.lookSensitivity,
     ambientMotion: settings.ambientMotion,
+    screenSize: settings.screenSize,
   };
 
   const root = document.createElement('div');
@@ -174,7 +177,9 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     const topAngle = Math.atan2(14.5 - desiredPosition.y, horizontal);
     const bottomAngle = Math.atan2(0.3 - desiredPosition.y, horizontal);
     const requiredFov = THREE.MathUtils.radToDeg(topAngle - bottomAngle) + 4;
-    desiredFov = THREE.MathUtils.clamp(requiredFov, 50, 64);
+    // Screen size zooms the seated view: a larger size narrows the field of view,
+    // so the same screen fills more of the frame without touching the movie source.
+    desiredFov = THREE.MathUtils.clamp(THREE.MathUtils.clamp(requiredFov, 50, 64) / settings.screenSize, 28, 64);
     targetLookYaw = 0;
     targetLookPitch = 0;
     if (immediate || reducedMotion) {
@@ -233,6 +238,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     state.screenSpill = settings.screenSpill;
     state.lookSensitivity = settings.lookSensitivity;
     state.ambientMotion = settings.ambientMotion;
+    state.screenSize = settings.screenSize;
     const fullscreenElement = document.fullscreenElement;
     state.fullscreen = nativeFullscreen || fullscreenElement === container || fullscreenElement === root || Boolean(fullscreenElement?.contains(container));
     ui?.update(state);
@@ -735,6 +741,10 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
       if (patch.screenSpill !== undefined) settings.screenSpill = THREE.MathUtils.clamp(patch.screenSpill, 0, 1.5);
       if (patch.lookSensitivity !== undefined) settings.lookSensitivity = THREE.MathUtils.clamp(patch.lookSensitivity, 0.3, 2);
       if (patch.ambientMotion !== undefined) settings.ambientMotion = patch.ambientMotion;
+      if (patch.screenSize !== undefined) {
+        settings.screenSize = THREE.MathUtils.clamp(patch.screenSize, 1, 1.8);
+        setSeatTargets();
+      }
       pushState();
     },
     setSubtitleTrack: (language) => {
