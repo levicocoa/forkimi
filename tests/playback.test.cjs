@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(require('node:path').join(__dirname, '../index.html'), 'utf8');
 const code = html.slice(html.indexOf('function loadVideo('), html.indexOf("$('openFile').onclick"));
 
-function player(supported = true) {
+function player(supported = true, supportsHevc = false) {
   const events = {};
   let recoveries = 0;
   class Hls {
@@ -27,7 +27,7 @@ function player(supported = true) {
   }
   const video = { canPlayType: () => 'maybe', removeAttribute() {}, load() {}, play: () => Promise.resolve() };
   const context = vm.createContext({
-    video, Hls, window: { Hls, MediaSource: { isTypeSupported: type => type.includes('avc1') } },
+    video, Hls, window: { Hls, MediaSource: { isTypeSupported: type => supportsHevc || type.includes('avc1') } },
     loadAttempt: 0, hls: null, user: { rate: 1 }, $: () => ({}),
     recoverPlayback: () => recoveries++, wake() {}, notify() {}, console: { warn() {} },
   });
@@ -47,6 +47,12 @@ test('native mobile playback remains available without MSE', () => {
   const p = player(false);
   assert.equal(p.context.hls, null);
   assert.equal(p.video.src, 'https://example.test/master.m3u8');
+});
+
+test('an unlabeled source selects 4K when the WebView supports the manifest codec', () => {
+  const p = player(true, true);
+  p.events.manifest();
+  assert.equal(p.context.hls.currentLevel, 1);
 });
 
 for (const type of ['media', 'network']) {

@@ -5,8 +5,9 @@
 <script>
 // Local experimentation only: this client-side key is publicly visible.
 const TMDB_API_KEY = 'c0d467086e3367303c40e0d066ad6ce1';
-let STREAM_API = window.VANTA_API_ORIGIN || '';
 const STREAM_API_FALLBACK = 'https://movies-production-359442c6.up.railway.app';
+const bundledDesktop = window.location.hostname === 'tauri.localhost' || window.location.protocol === 'tauri:';
+let STREAM_API = window.VANTA_API_ORIGIN || (bundledDesktop ? STREAM_API_FALLBACK : '');
 const STREAM_CACHE = new Map();
 const STREAM_PENDING = new Map();
 let streamDiscoveryRun = 0;
@@ -1882,17 +1883,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 .feature h1{min-height:clamp(100px,11.4vw,155px);display:flex;align-items:center;margin-bottom:14px;width:min(470px,100%);font-size:clamp(36px,4vw,68px);line-height:1.08}
 .feature .logo{max-width:min(435px,100%);max-height:clamp(92px,10.5vw,150px);width:auto;height:auto;object-fit:contain;object-position:left center;filter:drop-shadow(0 3px 14px #0005);animation:logoIn .7s var(--ease)}
 @keyframes logoIn{from{opacity:0;transform:scale(.96);filter:blur(6px)}}
-.hero .art{animation:none!important;will-change:transform,opacity}
-.dots .on{position:relative;background:#ffffff4d!important;overflow:hidden;width:27px}
-.dots .on:after{content:'';position:absolute;inset:0;background:var(--accent);transform-origin:left;animation:featureTimer 9s linear forwards}
-.dots.paused .on:after{animation-play-state:paused}
-@keyframes featureTimer{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.hero .art{animation:none}
+.dots button.on:after{background:var(--accent)}
+.rank{position:absolute;left:8px;top:8px;padding:4px 8px;background:#090909e8;border-radius:6px;color:white;font-size:16px;font-weight:800;line-height:1.2}
 .card{line-height:0}.caption{border-radius:inherit;line-height:1.3}
 @media(max-width:900px){.feature h1{min-height:clamp(95px,16vw,130px)}.feature .logo{max-height:120px}}
 @media(max-width:620px){.feature h1{min-height:110px;margin-bottom:14px;width:100%}.feature .logo{max-height:105px;object-position:center;margin:auto}.tools .bellButton{display:none}.feature .actions .btn{padding:0 18px}}
 @media(hover:none),(pointer:coarse){.card:hover,.card:focus-visible{transform:none;box-shadow:none}.card:hover img{transform:none}.caption{opacity:1;transform:none;padding:10px;background:linear-gradient(transparent 64%,#000f)}.caption small,.caption .star{display:none}.caption strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}}
-@media(prefers-reduced-motion:reduce){.dots .on:after{animation:none}}
-body.reduce .dots .on:after{animation:none}
 /* Appearance controls */
 #modal.settingsPanel{width:min(540px,94vw)}
 .settingsSection{display:grid;gap:12px}.settingsSection>h3{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#aaa}.settingsSection>label{padding:3px 0}
@@ -1959,6 +1956,7 @@ const icons = {
 };
 const icon = (key, size = 22) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg>`;
+const vantaLogo = '<svg width="34" height="34" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true"><path d="M3 6h8l9 20 9-20h8L23 35h-6Z"/></svg>';
 const ib = (i, label, action, cls = 'icon', size = 22) =>
   `<button class="${cls}" title="${label}" aria-label="${label}" onclick="${action}">${icon(i, size)}</button>`;
 let toastTimer;
@@ -2429,7 +2427,7 @@ function navButtons() {
 function header() {
   const old = $('indicator')?.getBoundingClientRect().left;
   $('header').innerHTML =
-    `<button class="brand" onclick="go('home')"><svg width="37" height="34" viewBox="0 0 40 36" fill="white"><path d="M0 3h10l12 23-5 9Z"/><path d="M15 3h10l-5 10Z" opacity=".65"/><path d="M30 3h10L24 32l-4-8Z"/></svg>VANTA</button><nav class="nav">${navButtons()}${tools()}</nav><div class="tools">${ib('search', 'Search', "go('search')", 'icon', 23)}${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
+    `<button class="brand" onclick="go('home')">${vantaLogo}VANTA</button><nav class="nav">${navButtons()}${tools()}</nav><div class="tools">${ib('search', 'Search', "go('search')", 'icon', 23)}${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
   indicate(old);
 }
 function dropdown(kind) {
@@ -2486,7 +2484,7 @@ document.addEventListener('click', (e) => {
 window.addEventListener('scroll', () => $('header').classList.toggle('solid', scrollY > 25), { passive: true });
 const duneLogo = `<span class="dune" aria-label="Dune: Part Two"><svg viewBox="0 0 438 76" fill="none" stroke="white" stroke-width="6.5"><path d="M2 5h34a33 33 0 0 1 0 66H2M123 3v35a33 33 0 0 0 66 0V3M246 73V38a33 33 0 0 1 66 0v35M436 5h-34a33 33 0 0 0 0 66h34"/><circle cx="404" cy="38" r="4.5" stroke="none" fill="white"/></svg><span>PART TWO</span></span>`;
 const titleLogos = new Map();
-let heroTimer;
+let heroTimer, heroVersion = 0;
 function titleArtwork(x) {
   if (x.key === dune.key) return duneLogo;
   const logo = titleLogos.get(x.key);
@@ -2500,44 +2498,64 @@ async function loadTitleLogo(x) {
     if (!logo) return;
     const url = img(logo.file_path,'w500'), image = new Image(); image.src=url; await image.decode();
     titleLogos.set(x.key,url);
-    if(slides[slide]?.key===x.key && $('hero')) $('hero').querySelector('h1').innerHTML=titleArtwork(x);
+    const root = $('hero');
+    if (root?.dataset.title === x.key) root.querySelector('h1').innerHTML = titleArtwork(x);
   } catch { /* Readable typography remains when artwork is unavailable. */ }
 }
 function queueHero() {
   clearTimeout(heroTimer);
-  if(slides.length<2||!$('hero'))return;
-  $('hero').querySelector('.dots')?.classList.toggle('paused',document.hidden);
-  heroTimer=setTimeout(()=>{
-    if(!document.hidden&&!modal.open&&player.hidden&&gate.hidden)hero(slide+1);else queueHero();
-  },9000);
+  if (reduced() || slides.length < 2 || !$('hero') || document.hidden) return;
+  heroTimer = setTimeout(() => {
+    if (!modal.open && player.hidden && gate.hidden) hero(slide + 1);
+    else queueHero();
+  }, 9000);
 }
-function pauseHero(){clearTimeout(heroTimer);$('hero')?.querySelector('.dots')?.classList.add('paused')}
+function pauseHero() { clearTimeout(heroTimer); }
 document.addEventListener('visibilitychange',queueHero);
-function hero(n) {
+async function hero(n) {
   clearTimeout(heroTimer);
+  const request = ++heroVersion;
   slide = (n + slides.length) % slides.length;
   const x = slides[slide], root=$('hero');
   if (!root || !x) return;
   loadTitleLogo(x);
-  const oldArt = root.querySelector('.art:last-of-type');
-  root.innerHTML = `${image(x, true)}<div class="shade"></div><div class="feature"><h1>${titleArtwork(x)}</h1>${metadata(x)}<p>${esc(x.key === dune.key ? dune.desc : x.desc || '')}</p><div class="actions">${playButton(x.key)}<button class="btn" onclick="details('${x.key}')">${icon('info', 21)}More Info</button>${listButton(x.key)}</div></div><div class="pager flex">${ib('left', 'Previous feature', 'hero(slide-1)', 'icon', 19)}<div class="dots flex">${slides.map((a, i) => `<button aria-label="Feature ${i + 1}" aria-current="${i===slide}" class="${i === slide ? 'on' : ''}" onclick="hero(${i})"></button>`).join('')}</div>${ib('right', 'Next feature', 'hero(slide+1)', 'icon', 19)}</div>`;
-  const art=root.querySelector('.art:last-of-type'),feature=root.querySelector('.feature');
-  root.onpointerenter=pauseHero;root.onpointerleave=queueHero;root.onfocusin=pauseHero;root.onfocusout=queueHero;
-  if(oldArt && !reduced()){root.prepend(oldArt);oldArt.style.zIndex='-3';
-    oldArt.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(1.025)'}],{duration:1350,easing:'ease-out'}).onfinish=()=>oldArt.remove();
+  const previous = root.querySelector('.art:last-of-type');
+  const backdrop = new Image();
+  backdrop.className = 'art';
+  backdrop.alt = '';
+  backdrop.fetchPriority = 'high';
+  const path = img(x.art, 'w1280') || img(x.poster);
+  let ready = Boolean(path);
+  if (path) {
+    backdrop.src = path;
+    if (previous) {
+      try { await backdrop.decode(); } catch { ready = false; }
+    }
   }
-  if(!reduced()){
-    art?.animate([{opacity:0,transform:'scale(1.055)'},{opacity:1,transform:'scale(1)'}],{duration:1500,easing:'cubic-bezier(.24,.65,.28,1)'});
-    motion(feature,[{opacity:0,transform:'translateY(17px)'},{opacity:1,transform:'translateY(0)'}],720,150);
-    feature.querySelectorAll('.meta,p,.actions').forEach((el,i)=>motion(el,[{opacity:0,transform:'translateY(11px)'},{opacity:1,transform:'translateY(0)'}],640,200+i*65));
+  if (request !== heroVersion || root !== $('hero')) return;
+  root.dataset.title = x.key;
+  root.innerHTML = `<div class="shade"></div><div class="feature"><h1>${titleArtwork(x)}</h1>${metadata(x)}<p>${esc(x.key === dune.key ? dune.desc : x.desc || '')}</p><div class="actions">${playButton(x.key)}<button class="btn" onclick="details('${x.key}')">${icon('info', 21)}More Info</button>${listButton(x.key)}</div></div><div class="pager flex">${ib('left', 'Previous feature', 'hero(slide-1)', 'icon', 19)}<div class="dots flex">${slides.map((a, i) => `<button aria-label="Feature ${i + 1}" aria-current="${i===slide}" class="${i === slide ? 'on' : ''}" onclick="hero(${i})"></button>`).join('')}</div>${ib('right', 'Next feature', 'hero(slide+1)', 'icon', 19)}</div>`;
+
+  root.onpointerenter = pauseHero;
+  root.onpointerleave = queueHero;
+  root.onfocusin = pauseHero;
+  root.onfocusout = queueHero;
+  if (ready) {
+    backdrop.onerror = () => backdrop.remove();
+    root.prepend(backdrop);
+  }
+  if (ready && previous && previous.complete && previous.naturalWidth && !reduced()) {
+    root.prepend(previous);
+    previous.style.zIndex = '-3';
+    backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320 }).onfinish = () => previous.remove();
   }
   queueHero();
 }
-function cards(xs, progress = false) {
+function cards(xs, progress = false, ranked = false) {
   return xs
     .map(
-      (x) =>
-        `<button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${esc(x.title)}" onclick="${progress ? 'start' : 'details'}('${x.key}')">${x.poster ? image(x) : ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span>${progress ? `<span class="progress"><i style="width:${(x.time / x.total) * 100}%"></i></span>` : ''}</button>`,
+      (x, index) =>
+      `<button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${ranked ? (index + 1) + '. ' : ''}${esc(x.title)}" onclick="${progress ? 'start' : 'details'}('${x.key}')">${x.poster ? image(x) : ''}${ranked ? `<span class="rank" aria-hidden="true">${index + 1}</span>` : ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span>${progress ? `<span class="progress"><i style="width:${(x.time / x.total) * 100}%"></i></span>` : ''}</button>`,
     )
     .join('');
 }
@@ -2571,7 +2589,7 @@ function browse(v) {
   const seed = [...user.history, ...user.list].find((x) => home || x.type === type),
     ongoing = user.history.filter((x) => home || x.type === type);
   const rows = [
-    ['Trending Now', `trending/${type}/week`, type],
+    ['Top 10 Trending Now', `trending/${type}/day`, type],
     ...(tv ? [] : [['Popular Movies', 'movie/popular', 'movie']]),
     ...(home || tv ? [['Popular TV Shows', 'tv/popular', 'tv']] : []),
     [
@@ -2612,7 +2630,7 @@ function browse(v) {
     }
     if (v !== version) return;
     const rail = $('rail' + i);
-    rail.innerHTML = cards(items);
+    rail.innerHTML = i === 0 ? cards(items.slice(0, 10), false, true) : cards(items);
     railState(rail);
     if (i === 0) {
       const featured = items.filter((x) => x.art && x.desc && x.key !== dune.key);
@@ -2804,7 +2822,7 @@ async function episodes(k, s) {
 }
 // Profile gate and launch choreography
 $('gate').querySelector('.brand').innerHTML =
-  `<svg width="37" height="34" viewBox="0 0 40 36" fill="white"><path d="M0 3h10l12 23-5 9Z"/><path d="M15 3h10l-5 10Z" opacity=".65"/><path d="M30 3h10L24 32l-4-8Z"/></svg>VANTA`;
+  `${vantaLogo}VANTA`;
 const panel = $('panel'),
   gate = $('gate');
 const reduced = () => user?.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -3478,7 +3496,6 @@ function setHlsLevel(level) {
   }
   const src = currentStreams[currentStreamIdx];
   if (level < 0) {
-    // Auto within non-HEVC cap when possible
     hls.currentLevel = -1;
     hls.nextLevel = -1;
     hls.loadLevel = -1;
@@ -3584,18 +3601,9 @@ function loadVideo(url, isHls = false, source = null) {
         });
         return best;
       };
-      const target = source?.maxHeight > 0 ? source.maxHeight : 1080;
-      let level = pick(target);
-      if (level < 0) level = pick(0);
-      if (level < 0) level = hls.levels.findIndex(levelOk);
+      const level = pick(0);
       if (level < 0) { recoverPlayback(attempt, source); return; }
-      // Cap auto-quality below HEVC so PC Chrome does not jump to unplayable 4K
-      let maxAvc = -1;
-      hls.levels.forEach((l, i) => {
-        const c = ((l.videoCodec || '') + (l.codecs || '')).toLowerCase();
-        if (!/hvc1|hev1/.test(c)) maxAvc = i;
-      });
-      if (maxAvc >= 0) hls.autoLevelCapping = maxAvc;
+      // HLS.js filters incompatible codecs when parsing the manifest.
 
       if (level >= 0 && hls.levels.length) {
         hls.startLevel = level;
@@ -4129,7 +4137,7 @@ async function loadFeature() {
   try {
     const data = await api('movie/693134', { append_to_response: 'credits,recommendations,similar' });
     if (!data.backdrop_path) return;
-    const source = img(data.backdrop_path, 'original');
+    const source = img(data.backdrop_path, 'w1280');
     const preload = new Image();
     preload.src = source;
     await preload.decode();
@@ -4137,7 +4145,7 @@ async function loadFeature() {
     dune.poster = data.poster_path || dune.poster;
     library.set(dune.key, dune);
     const art = $('hero')?.querySelector('.art:last-of-type');
-    if (slides[slide]?.key === dune.key && art?.src !== source) {
+    if ($('hero')?.dataset.title === dune.key && art?.src !== source) {
       preload.className = 'art';
       preload.alt = '';
       if (art) art.replaceWith(preload);
