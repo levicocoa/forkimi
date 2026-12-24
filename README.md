@@ -5,10 +5,10 @@ VANTA runs as a static web app and as a Tauri v2 desktop app with Discord Rich P
 ## Discord setup
 
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and select **New Application**. Name it **VANTA**.
-2. Copy **Application ID** from **General Information**. Set it as `DISCORD_CLIENT_ID` in the shell that launches or builds VANTA.
+2. Copy **Application ID** from **General Information**. VANTA's default application ID is configured in `src-tauri/src/discord.rs`. To override it, set `DISCORD_CLIENT_ID` in the shell that launches or builds VANTA.
 3. Open the Discord desktop client and enable activity sharing under **User Settings → Activity Privacy**.
 
-When set at build time, the ID is included in the binary so installed copies can connect without environment setup. A runtime value overrides it. Leaving the ID unset disables Rich Presence. Playback presence can share the title or local filename, playback state, progress, and TMDB poster with Discord.
+The default ID is included in the binary so installed copies can connect without environment setup. A runtime environment value overrides it. Playback presence can share the title or local filename, playback state, progress, and TMDB poster with Discord.
 
 ## Desktop development and builds
 

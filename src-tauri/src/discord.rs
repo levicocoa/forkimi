@@ -5,7 +5,7 @@ use discord_rich_presence::{
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
-const BUILD_CLIENT_ID: Option<&str> = option_env!("DISCORD_CLIENT_ID");
+const BUILD_CLIENT_ID: Option<&str> = Some("1585646241750982719");
 
 pub struct PresenceState {
     client_id: Option<String>,
