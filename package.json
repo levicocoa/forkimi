@@ -10,6 +10,9 @@
     "preview": "vite preview",
     "tauri": "tauri"
   },
+  "engines": {
+    "node": ">=22.17.1"
+  },
   "dependencies": {
     "clsx": "2.1.1",
     "react": "19.2.6",
