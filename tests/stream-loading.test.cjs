@@ -5,6 +5,8 @@ const vm = require('node:vm');
 const path = require('node:path');
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 const code = html.slice(html.indexOf('async function fetchStreams('), html.indexOf('function proxyUrl('));
+const proxyCode = html.slice(html.indexOf('function proxyUrl('), html.indexOf('function srtToVtt('));
+const originCode = html.slice(html.indexOf('const STREAM_API_FALLBACK'), html.indexOf('const STREAM_CACHE = new Map();'));
 
 function setup(fetch) {
   const context = vm.createContext({
@@ -84,6 +86,38 @@ test('static-only hosting falls back to Railway and reuses it for playback URLs'
   assert.equal(streams.length, 1);
   assert.equal(requests.length, 2);
   assert.equal(context.STREAM_API, 'https://railway.test');
+});
+
+test('web media stays same-origin after a cross-origin discovery fallback', async () => {
+  const context = setup(async url => {
+    return url.startsWith('/') ? { ok: true, json: async () => { throw new SyntaxError('HTML response'); } } : response([{ url: 'video' }]);
+  });
+  context.STREAM_MEDIA_ORIGIN = '';
+  vm.runInContext(proxyCode, context);
+  await context.fetchStreams({ type: 'movie', id: 1 });
+  // Discovery stored the absolute origin, but the proxy must not follow it.
+  assert.equal(context.STREAM_API, 'https://railway.test');
+  const proxied = context.proxyUrl('https://media.example/master.m3u8?token=a', { Referer: 'https://player.example/' });
+  assert.equal(proxied.startsWith('http'), false);
+  assert.ok(proxied.startsWith('/api/proxy?url='));
+  assert.ok(proxied.includes('&headers='));
+  assert.equal(context.proxyUrl('http://192.168.1.5/local.mp4'), 'http://192.168.1.5/local.mp4');
+});
+
+test('the web build never derives an absolute media origin', () => {
+  const web = vm.createContext({
+    window: { location: { hostname: 'site.edgeone.app', protocol: 'https:' } },
+  });
+  vm.runInContext(originCode, web);
+  // Top-level const/let stay lexical in the context, so read them by expression.
+  assert.equal(vm.runInContext('STREAM_MEDIA_ORIGIN', web), '');
+  assert.equal(vm.runInContext('STREAM_API', web), '');
+  const desktop = vm.createContext({
+    window: { location: { hostname: 'tauri.localhost', protocol: 'http:' } },
+  });
+  vm.runInContext(originCode, desktop);
+  assert.equal(vm.runInContext('STREAM_MEDIA_ORIGIN', desktop), 'https://movies.go.altare.global');
+  assert.equal(vm.runInContext('STREAM_API', desktop), 'https://movies.go.altare.global');
 });
 
 test('a valid empty response does not trigger another scrape on the fallback', async () => {

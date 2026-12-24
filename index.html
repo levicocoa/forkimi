@@ -7,7 +7,11 @@
 const TMDB_API_KEY = 'c0d467086e3367303c40e0d066ad6ce1';
 const STREAM_API_FALLBACK = 'https://movies.go.altare.global';
 const bundledDesktop = window.location.hostname === 'tauri.localhost' || window.location.protocol === 'tauri:';
+// Discovery may fall back to the absolute origin on the web build. Media requests
+// must never follow it: they stay same-origin so hls.js XHR is not blocked by CORS.
 let STREAM_API = window.VANTA_API_ORIGIN || (bundledDesktop ? STREAM_API_FALLBACK : '');
+const STREAM_MEDIA_ORIGIN = bundledDesktop ? (window.VANTA_API_ORIGIN || STREAM_API_FALLBACK) : '';
+const streamApiProbe = { checked: false, sameOriginJson: null, reason: '' };
 const STREAM_CACHE = new Map();
 const STREAM_PENDING = new Map();
 let streamDiscoveryRun = 0;
@@ -3200,6 +3204,38 @@ function buildCandidateList(streams) {
     .sort((a, b) => (b.maxHeight || 0) - (a.maxHeight || 0));
 }
 
+// One-shot probe: a static deploy without the /api rewrite answers HTML, not JSON.
+// Fire-and-forget so startup never waits, and it must never throw.
+function probeStreamApi() {
+  if (streamApiProbe.checked) return;
+  streamApiProbe.checked = true;
+  try {
+    fetch('/api/sources', { cache: 'no-store' }).then(async (r) => {
+      const type = r.headers.get('content-type') || '';
+      if (!r.ok) { streamApiProbe.sameOriginJson = false; streamApiProbe.reason = 'HTTP ' + r.status; return; }
+      if (type.includes('text/html')) {
+        streamApiProbe.sameOriginJson = false;
+        streamApiProbe.reason = '/api answered with HTML — the rewrite is not active on this deployment';
+        return;
+      }
+      try {
+        const data = await r.json();
+        streamApiProbe.sameOriginJson = !!data && typeof data === 'object' && !Array.isArray(data);
+        if (!streamApiProbe.sameOriginJson) streamApiProbe.reason = '/api/sources returned an unexpected JSON shape';
+      } catch {
+        streamApiProbe.sameOriginJson = false;
+        streamApiProbe.reason = '/api/sources did not return JSON';
+      }
+    }).catch(() => {
+      streamApiProbe.sameOriginJson = false;
+      streamApiProbe.reason = '/api/sources is unreachable from the browser';
+    });
+  } catch {
+    streamApiProbe.sameOriginJson = false;
+    streamApiProbe.reason = 'probe could not start';
+  }
+}
+
 async function fetchStreams(item, ep, refresh = false, poll = false) {
   const key = (item.type === 'tv' && ep ? `tv:${item.id}:${ep}` : `movie:${item.id}`) + (refresh ? ':refresh' : '');
   if (STREAM_PENDING.has(key)) return STREAM_PENDING.get(key);
@@ -3273,7 +3309,8 @@ function proxyUrl(rawUrl, headers) {
   if (headers && typeof headers === 'object') {
     q += '&headers=' + encodeURIComponent(JSON.stringify(headers));
   }
-  return STREAM_API + '/api/proxy?' + q;
+  // Always prefix with the media origin, never the discovery origin.
+  return STREAM_MEDIA_ORIGIN + '/api/proxy?' + q;
 }
 
 function srtToVtt(srt) {
@@ -3364,7 +3401,7 @@ async function fetchExternalSubs(item, ep) {
         const tryUrls = [s.url];
         // OpenSubtitles file hosts often block browser CORS — use our API proxy
         if (s.url && !/localhost|127\.0/.test(s.url)) {
-          tryUrls.push(STREAM_API + '/api/proxy?url=' + encodeURIComponent(s.url));
+          tryUrls.push(STREAM_MEDIA_ORIGIN + '/api/proxy?url=' + encodeURIComponent(s.url));
         }
         let body = null;
         for (const u of tryUrls) {
@@ -3553,8 +3590,14 @@ async function loadStreamsForCurrent(id, refresh = false) {
     $('still').hidden = false;
     $('sourceBox').hidden = false;
     const p = $('sourceBox').querySelector('p');
-    if (p) p.textContent = 'Could not reach the stream server. You can open a local video file instead.';
-    notify('Stream fetch failed');
+    const sameOriginBroken = streamApiProbe.sameOriginJson === false;
+    if (p) {
+      p.textContent = sameOriginBroken
+        ? 'This deployment is not serving the stream API at /api (' + (streamApiProbe.reason || 'rewrite inactive') +
+          '). Media stays same-origin, so playback needs the /api rewrite. You can open a local video file instead.'
+        : 'Could not reach the stream server. You can open a local video file instead.';
+    }
+    notify(sameOriginBroken ? 'Stream API unavailable' : 'Stream fetch failed');
   }
 }
 
@@ -4449,6 +4492,8 @@ if (invokePresence) {
 }
 
 state.profiles.length ? profiles() : editProfile(-1);
+// Non-blocking: a static-only deploy reports its /api state for the error UI.
+probeStreamApi();
 // Cinema Mode host bindings: the existing player element, helpers and state.
 window.VANTA_PLAYER = {
   video,

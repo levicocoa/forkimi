@@ -37,6 +37,26 @@ backend, copy `.env.example` to `.env.local` and change `MOVIES_API_ORIGIN`.
 The browser requests `fast=1` to receive the first validated stream and polls
 while `complete:false` to append alternatives without restarting playback.
 
+## Web origin contract for media
+
+The page uses two origins, and only the first one may leave the site origin:
+
+- `STREAM_API` is the **discovery** origin for `/api/stream/...`. On the web build
+  it starts empty and may fall back to the absolute Railway origin when the
+  same-origin route does not answer with JSON.
+- `STREAM_MEDIA_ORIGIN` is the **media/proxy** origin used by `proxyUrl()` and by
+  subtitle fetches. On the web build it is always `''`, so every playlist, segment
+  and subtitle request stays same-origin `/api/proxy?url=...`. Only the bundled
+  desktop build (`tauri.localhost` / `tauri:`) prefixes the absolute origin.
+
+Do not make the media origin follow the discovery fallback: a cross-origin
+`/api/proxy` URL makes hls.js XHR fail CORS and playback breaks on the web only.
+
+Post-deploy check: open `/api/sources` on the deployed site. It must return JSON
+listing sources (`cinesrc`, `vidlink`), not the website HTML. A one-shot
+`/api/sources` probe runs at startup and surfaces that state in the player error
+message, so an HTML answer means the root `middleware.js` was not deployed.
+
 ## Why the API stays on Railway
 
 EdgeOne lists 4 cores and 6 GB for its standard **build machine**. These resources
