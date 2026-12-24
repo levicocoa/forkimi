@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Discord presence commands for the local VANTA window",
+  "windows": ["main"],
+  "permissions": ["allow-set-presence", "allow-clear-presence"]
+}

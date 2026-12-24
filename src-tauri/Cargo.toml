@@ -1,0 +1,12 @@
+[package]
+name = "vanta"
+version = "0.1.0"
+description = "VANTA desktop app"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+discord-rich-presence = "1.2"
+tauri = { version = "2", features = [] }

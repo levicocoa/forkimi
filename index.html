@@ -20,7 +20,7 @@ let hls = null;
 let activeBlobUrls = [];
 let preferredSubLang = 'en';
 </script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.15/hls.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.15/hls.min.js" integrity="sha384-oJR5PTkR0gvqJ/UnX1IkFQgxg6BByX7jPWmgSSY5dz0+Yc7O3mloo717zZpF/xpb" crossorigin="anonymous"></script>
 <link rel="preconnect" href="https://image.tmdb.org"><link rel="preconnect" href="https://api.themoviedb.org">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <style>
@@ -2665,6 +2665,7 @@ function go(id) {
   menu.hidden = true;
   clearTimeout(searchTimer);
   route = id;
+  queuePresence();
   version++;
   queryVersion++;
   header();
@@ -2696,13 +2697,15 @@ function go(id) {
   if (!$('hero')) motion(main, [{ opacity: 0.35 }, {}], 250);
 }
 // Modal views
-function show(html, compact = false) {
+function show(html, compact = false, title = null) {
   menu.hidden = true;
   detailId++;
   modal.className = compact ? 'compact' : '';
   modal.innerHTML = ib('close', 'Close', 'dismiss()', 'icon close') + html;
   modal.scrollTop = 0;
   if (!modal.open) modal.showModal();
+  presenceDetail = title;
+  queuePresence();
 }
 function dismiss() {
   modal.classList.add('closing');
@@ -2729,6 +2732,8 @@ async function details(k) {
   fetchStreams(x, nextEpisode).catch(() => {});
   show(
     `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${playButton(k)}${listButton(k)}</div></div></section><section class="body stack"><p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
+    false,
+    x.title,
   );
   const id = detailId;
   try {
@@ -2811,6 +2816,7 @@ function present(html) {
   modal.close();
   menu.hidden = true;
   gate.hidden = false;
+  queuePresence();
   gate.scrollTop = 0;
   document.title = 'VANTA — Profiles';
   main.inert = $('header').inert = true;
@@ -2948,6 +2954,7 @@ async function launch(i, el) {
     motion(dest, [{ boxShadow: '0 0 22px white' }, {}]);
   }
   gate.hidden = true;
+  queuePresence();
   gate.inert = false;
   gate.getAnimations().forEach((a) => a.cancel());
   panel.getAnimations().forEach((a) => a.cancel());
@@ -2977,6 +2984,7 @@ let current,
   resume,
   autoHide,
   objectURL,
+  localFilename,
   captionURL,
   lastWrite = 0,
   returnTo;
@@ -3013,6 +3021,7 @@ function resetMedia() {
   video.load();
   for (const u of [captionURL, objectURL, ...activeBlobUrls]) if (u) URL.revokeObjectURL(u);
   captionURL = objectURL = null;
+  localFilename = null;
   activeBlobUrls = [];
   currentStreams = [];
   currentStreamIdx = 0;
@@ -3331,6 +3340,7 @@ function start(k, ep) {
   resume = prior?.episode === episode ? prior.time : 0;
   const [season, num] = episode.split('x');
   player.hidden = false;
+  queuePresence();
   document.body.style.overflow = 'hidden';
   try {
     const m = user.fitMode || 'contain';
@@ -3658,7 +3668,9 @@ $('file').onchange = (e) => {
   if (f) {
     if (objectURL) URL.revokeObjectURL(objectURL);
     objectURL = URL.createObjectURL(f);
+    localFilename = f.name;
     loadVideo(objectURL);
+    queuePresence();
   }
   e.target.value = '';
 };
@@ -4053,6 +4065,7 @@ function exitPlayer() {
   record();
   if (document.fullscreenElement) document.exitFullscreen();
   player.hidden = true;
+  queuePresence();
   resetMedia();
   document.body.style.overflow = '';
   main.inert = $('header').inert = false;
@@ -4173,5 +4186,87 @@ document.addEventListener(
   },
   true,
 );
+// Desktop Rich Presence uses the same view and media state as the browser UI.
+const invokePresence = window.__TAURI__?.core?.invoke;
+window.vantaRPC = {
+  async updatePresence(data) {
+    try {
+      await invokePresence?.('set_presence', data);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  async clearPresence() {
+    try {
+      await invokePresence?.('clear_presence');
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+let presenceDetail, presenceTimer, presencePending = false, presenceSending = false;
+
+function presenceData() {
+  if (!gate.hidden) return { details: 'Setting up profile', state: 'VANTA' };
+  const section = route === 'home' ? 'All' : navNames[route] || 'Search';
+  if (player.hidden || !current) {
+    return modal.open && presenceDetail
+      ? { details: 'Viewing ' + presenceDetail, state: section }
+      : { details: 'Browsing VANTA', state: section };
+  }
+
+  const paused = video.paused || video.ended;
+  const isLocal = localFilename && video.src === objectURL;
+  const data = {
+    details: isLocal ? localFilename : current.title,
+    state: paused ? 'Paused' : 'Playing',
+    activity_type: 3, // Watching
+  };
+  const poster = isLocal ? '' : img(current.poster);
+  if (poster) {
+    data.large_image = poster;
+    data.large_text = current.title;
+  }
+  const { currentTime, duration, playbackRate } = video;
+  if (!paused && !video.seeking && video.readyState >= 3 && Number.isFinite(duration)
+      && Number.isFinite(currentTime) && currentTime < duration && playbackRate > 0) {
+    const now = Date.now();
+    data.start_timestamp = Math.round(now - 1000 * currentTime / playbackRate);
+    data.end_timestamp = Math.round(now + 1000 * (duration - currentTime) / playbackRate);
+  }
+  return data;
+}
+
+function queuePresence() {
+  if (!invokePresence) return;
+  clearTimeout(presenceTimer);
+  presenceTimer = setTimeout(() => {
+    presencePending = true;
+    void sendPresence();
+  }, 250);
+}
+
+async function sendPresence() {
+  if (presenceSending) return;
+  presenceSending = true;
+  while (presencePending) {
+    presencePending = false;
+    await window.vantaRPC.updatePresence(presenceData());
+  }
+  presenceSending = false;
+}
+
+if (invokePresence) {
+  modal.addEventListener('close', queuePresence);
+  for (const event of ['playing', 'pause', 'ended', 'emptied', 'waiting',
+    'loadedmetadata', 'durationchange', 'seeked', 'ratechange']) {
+    video.addEventListener(event, queuePresence);
+  }
+  // Refresh even when idle so a Discord client opened or restarted later picks up the activity.
+  setInterval(queuePresence, 30_000);
+}
+
 state.profiles.length ? profiles() : editProfile(-1);
 </script></body></html>
