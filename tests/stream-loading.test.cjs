@@ -14,6 +14,7 @@ function setup(fetch) {
     streamDiscoveryRun: 0, session: 4, player: { hidden: false },
     options: { hidden: true }, currentStreams: [], currentStreamIdx: 0,
     buildCandidateList: streams => streams.map(stream => ({ ...stream })),
+    compareServers: (a, b) => (b.maxHeight || 0) - (a.maxHeight || 0),
   });
   vm.runInContext(code, context);
   return context;
@@ -106,7 +107,8 @@ test('an empty in-progress response is cached so playback can poll the shared jo
   assert.equal(context.STREAM_CACHE.get('movie:8').complete, false);
   context.playStreamAt = index => { selected = index; };
   await context.continueStreamDiscovery(item, '', 4);
-  assert.equal(selected, 0);
+  // discovery only collects; the player starts the best candidate after it finishes
+  assert.equal(selected, undefined);
   assert.equal(context.currentStreams[0].url, 'arrived-later');
 });
 
@@ -147,4 +149,21 @@ test('an unsupported first source waits for alternatives before refreshing', asy
   await recovery;
   assert.equal(selected, 1);
   assert.equal(context.resume, 12);
+});
+
+test('preferred servers rank first, then highest quality', () => {
+  const listCode = html.slice(html.indexOf('function parseAdvertisedHeight('), html.indexOf('async function fetchStreams('));
+  const context = vm.createContext({});
+  vm.runInContext(listCode, context);
+  const list = context.buildCandidateList([
+    { url: 'a.m3u8', type: 'hls', providerName: 'VidSrc', quality: '2160p' },
+    { url: 'b.m3u8', type: 'hls', providerName: 'Videasy Phoenix', quality: '1080p' },
+    { url: 'c.m3u8', type: 'hls', providerName: 'CineSrc Nebula', quality: '1080p' },
+    { url: 'd.m3u8', type: 'hls', providerName: 'CineSrc Light', quality: '2160p' },
+    { url: 'e.m3u8', type: 'hls', providerName: 'VidNest Beta', quality: '1080p' },
+    { url: 'f.m3u8', type: 'hls', providerName: 'VidFast HD', quality: '720p' },
+  ]);
+  assert.deepEqual(list.map(s => s.provider), [
+    'VidNest Beta', 'CineSrc Light', 'CineSrc Nebula', 'VidFast HD', 'Videasy Phoenix', 'VidSrc',
+  ]);
 });

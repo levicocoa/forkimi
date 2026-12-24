@@ -3183,6 +3183,22 @@ function parseAdvertisedHeight(stream) {
   return 0;
 }
 
+// Servers the app always prefers, in this order. Within the same rank the
+// highest advertised quality wins.
+const SERVER_PREFERENCE = [
+  /^vidnest\s*beta\b/i,
+  /^cinesrc\s*(light|nebula)\b/i,
+  /^vidfast\b/i,
+  /^videasy\b/i,
+];
+function serverPreference(name) {
+  const i = SERVER_PREFERENCE.findIndex((re) => re.test(String(name || '')));
+  return i < 0 ? SERVER_PREFERENCE.length : i;
+}
+function compareServers(a, b) {
+  return serverPreference(a.provider) - serverPreference(b.provider) || (b.maxHeight || 0) - (a.maxHeight || 0);
+}
+
 function buildCandidateList(streams) {
   return streams
     .filter((stream) => stream?.url)
@@ -3197,7 +3213,7 @@ function buildCandidateList(streams) {
         qualityLabel: maxHeight ? maxHeight + 'p' : (stream.quality || ''),
       };
     })
-    .sort((a, b) => (b.maxHeight || 0) - (a.maxHeight || 0));
+    .sort(compareServers);
 }
 
 async function fetchStreams(item, ep, refresh = false, poll = false) {
@@ -3251,19 +3267,23 @@ async function fetchStreamsRequest(item, ep, refresh = false, poll = false) {
 async function continueStreamDiscovery(item, ep, playbackSession) {
   const run = ++streamDiscoveryRun;
   const key = item.type === 'tv' && ep ? `tv:${item.id}:${ep}` : `movie:${item.id}`;
-  const deadline = Date.now() + 195000;
-  // Start playback with the first result, then append alternatives without reloading it.
+  const deadline = Date.now() + 30000;
+  // Let every server finish loading before anything plays; the merged list stays
+  // ordered by server preference, then highest quality.
   while (Date.now() < deadline && STREAM_CACHE.get(key)?.complete === false) {
     await new Promise(resolve => setTimeout(resolve, 1000));
-    if (run !== streamDiscoveryRun || session !== playbackSession || player.hidden) return;
+    if (run !== streamDiscoveryRun || session !== playbackSession || player.hidden) return false;
     const streams = await fetchStreams(item, ep, false, true);
-    if (run !== streamDiscoveryRun || session !== playbackSession || player.hidden) return;
+    if (run !== streamDiscoveryRun || session !== playbackSession || player.hidden) return false;
     const seen = new Set(currentStreams.map(stream => stream.url));
     const additions = buildCandidateList(streams).filter(stream => !seen.has(stream.url) && seen.add(stream.url));
-    currentStreams.push(...additions);
-    if (additions.length && currentStreams.length === additions.length) playStreamAt(0);
-    else if (additions.length && !options.hidden && options.dataset.kind === 'servers') playerOptions('servers', true);
+    if (additions.length) {
+      currentStreams.push(...additions);
+      currentStreams.sort(compareServers);
+      if (!options.hidden && (options.dataset.kind === 'servers' || options.dataset.kind === 'quality')) playerOptions(options.dataset.kind, true);
+    }
   }
+  return true;
 }
 
 function proxyUrl(rawUrl, headers) {
@@ -3528,14 +3548,12 @@ async function loadStreamsForCurrent(id, refresh = false) {
     if (session !== id || loadAttempt !== attempt) return;
     currentStreams = buildCandidateList(raw);
     currentStreamIdx = 0;
+    // Wait for every server to report, then start the best one: preferred servers
+    // always win, and the highest advertised quality plays within that server.
+    streamDiscoveryTask = continueStreamDiscovery(current, episode, id).catch(() => {});
+    await streamDiscoveryTask;
+    if (session !== id || loadAttempt !== attempt) return;
     if (!currentStreams.length) {
-      const cacheKey = current.type === 'tv' && episode ? `tv:${current.id}:${episode}` : `movie:${current.id}`;
-      if (STREAM_CACHE.get(cacheKey)?.complete === false) {
-        streamDiscoveryTask = continueStreamDiscovery(current, episode, id).catch(() => {});
-        await streamDiscoveryTask;
-        if (session !== id || loadAttempt !== attempt) return;
-        if (currentStreams.length) return;
-      }
       $('buffer').hidden = true;
       $('still').hidden = false;
       $('sourceBox').hidden = false;
@@ -3544,8 +3562,6 @@ async function loadStreamsForCurrent(id, refresh = false) {
       notify('No streams found');
       return;
     }
-    // Start with the highest confirmed-quality source; preference is only a tie-breaker.
-    streamDiscoveryTask = continueStreamDiscovery(current, episode, id).catch(() => {});
     playStreamAt(0);
   } catch (err) {
     if (session !== id || loadAttempt !== attempt) return;
