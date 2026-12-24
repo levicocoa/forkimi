@@ -2613,11 +2613,18 @@ function browse(v) {
       { with_genres: tv ? 10765 : 878 },
     ],
   ];
-  main.innerHTML = `<section class="hero" id="hero"></section><div id="rows">${ongoing.length ? row('Continue Watching', 'ongoing', ongoing) : ''}${rows.map(([name], i) => row(name, 'rail' + i)).join('')}</div>`;
+  if (ongoing.length) rows.splice(2, 0, ['Continue Watching', 'ongoing', 'all']);
+  main.innerHTML = `<section class="hero" id="hero"></section><div id="rows">${rows.map(([name, path], i) => row(name, path === 'ongoing' ? 'ongoing' : 'rail' + i)).join('')}</div>`;
   hero(0);
   slides.forEach(loadTitleLogo);
   document.querySelectorAll('.rail').forEach(railState);
   rows.forEach(async ([name, path, t, params], i) => {
+    if (path === 'ongoing') {
+      const rail = $('ongoing');
+      rail.innerHTML = cards(ongoing, true);
+      railState(rail);
+      return;
+    }
     let items;
     try {
       items = (await fetchItems(path, t, params)).filter((x) => x.poster);
@@ -2629,7 +2636,7 @@ function browse(v) {
       items = items.slice(i + 1).concat(items.slice(0, i + 1));
     }
     if (v !== version) return;
-    const rail = $('rail' + i);
+    const rail = $('rail' + (ongoing.length && i > 1 ? i - 1 : i));
     rail.innerHTML = i === 0 ? cards(items.slice(0, 10), false, true) : cards(items);
     railState(rail);
     if (i === 0) {
@@ -4080,10 +4087,17 @@ function exitPlayer() {
   if ($('rows')) {
     const anchor = $('rail0').getBoundingClientRect().top;
     const ongoing = user.history.filter((x) => route === 'home' || x.type === route);
-    $('ongoing')?.parentElement.remove();
+    let ongoingRail = $('ongoing');
     if (ongoing.length) {
-      $('rows').insertAdjacentHTML('afterbegin', row('Continue Watching', 'ongoing', ongoing));
-      railState($('ongoing'));
+      if (!ongoingRail) {
+        $('rail1').parentElement.insertAdjacentHTML('afterend', row('Continue Watching', 'ongoing', ongoing));
+        ongoingRail = $('ongoing');
+      } else {
+        ongoingRail.innerHTML = cards(ongoing, true);
+      }
+      railState(ongoingRail);
+    } else {
+      ongoingRail?.parentElement.remove();
     }
     if (anchor < window.innerHeight / 2) window.scrollBy(0, $('rail0').getBoundingClientRect().top - anchor);
     const button = $('hero').querySelector('.primary');
