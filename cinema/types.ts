@@ -24,6 +24,8 @@ export interface CinemaSettings {
   screenSpill: number;
   lookSensitivity: number;
   ambientMotion: boolean;
+  /** Apparent screen size: 1 = original framing, 1.25 = default, higher = larger screen. */
+  screenSize: number;
 }
 
 export interface CinemaState {

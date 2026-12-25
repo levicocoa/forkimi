@@ -3688,6 +3688,18 @@ function setCinemaScreenSize(size) {
   playerOptions('cinemasize', true);
   notify('Cinema screen ' + v + 'x');
 }
+// Which auditorium Cinema Mode builds: the new IMAX 3D scene (default) or the classic one.
+function cinemaScene() {
+  return user && user.cinemaScene === 'classic' ? 'classic' : 'imax';
+}
+function setCinemaScene(scene) {
+  const v = scene === 'classic' ? 'classic' : 'imax';
+  user.cinemaScene = v;
+  save();
+  window.forkimiCinema?.setScene(v);
+  playerOptions('cinemascene', true);
+  notify('Cinema scene · ' + (v === 'imax' ? 'IMAX 3D' : 'Classic'));
+}
 function setVideoFit(mode) {
   user.fitMode = mode === 'cover' || mode === 'fill' || mode === 'stretch' ? mode : 'contain';
   player.classList.toggle('video-fill', user.fitMode === 'cover' || user.fitMode === 'fill');
@@ -4195,6 +4207,12 @@ function playerOptions(kind, refresh = false) {
       html += '<small>No alternate servers</small>';
     }
     options.innerHTML = html;
+  } else if (kind === 'cinemascene') {
+    const current = cinemaScene();
+    options.innerHTML =
+      '<b>Cinema scene</b>' +
+      item('IMAX 3D auditorium', "setCinemaScene('imax')", current === 'imax') +
+      item('Classic auditorium', "setCinemaScene('classic')", current === 'classic');
   } else if (kind === 'cinemasize') {
     const current = cinemaScreenSize();
     options.innerHTML =
@@ -4210,6 +4228,7 @@ function playerOptions(kind, refresh = false) {
       item('Picture size', "playerOptions('fit')") +
       item('Servers', "playerOptions('servers')") +
       item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
+      item('Cinema scene · ' + (cinemaScene() === 'imax' ? 'IMAX 3D' : 'Classic'), "playerOptions('cinemascene')") +
       item('Cinema screen size', "playerOptions('cinemasize')") +
       item('Audio & subtitles', "playerOptions('tracks')") +
       item('Open video file', "options.hidden=true;$('file').click()") +
@@ -4477,6 +4496,7 @@ window.VANTA_PLAYER = {
   getCustomSubtitleLanguage: () => (activeSubCues.length ? activeSubLang || 'on' : 'off'),
   getTitle: () => $('playerTop').querySelector('b')?.textContent || 'VANTA Cinema',
   getCinemaScreenSize: () => (user ? cinemaScreenSize() : 1.25),
+  getCinemaScene: () => (user ? cinemaScene() : 'imax'),
   setCinemaPreference: (enabled) => {
     if (!user) return;
     user.cinemaMode = enabled;
@@ -4504,6 +4524,7 @@ window.VANTA_PLAYER = {
       getCustomSubtitleLanguage: bindings.getCustomSubtitleLanguage,
       getTitle: bindings.getTitle,
       getScreenSize: bindings.getCinemaScreenSize,
+      getScene: bindings.getCinemaScene,
       onSettingChange: bindings.setCinemaPreference,
     });
     return cinemaInstallation;
@@ -4526,6 +4547,9 @@ window.VANTA_PLAYER = {
     },
     setScreenSize(size) {
       cinemaInstallation?.setScreenSize(size);
+    },
+    setScene(scene) {
+      cinemaInstallation?.setScene(scene === 'classic' ? 'classic' : 'imax');
     },
     destroy() {
       cinemaInstallation?.destroy();
