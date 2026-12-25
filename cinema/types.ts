@@ -6,7 +6,7 @@ export type CinemaQuality = 'low' | 'balanced' | 'high';
  * Theme name accepted by the cinema settings. The list itself lives in
  * `cinema/themes/index.ts`; this is only the type used by settings and state.
  */
-export type CinemaThemeName = 'theater' | 'moon';
+export type CinemaThemeName = 'theater' | 'moon' | 'imax';
 
 export interface CinemaSeat {
   index: number;

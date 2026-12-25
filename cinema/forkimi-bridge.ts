@@ -1,5 +1,11 @@
-import { initCinemaMode, type CinemaMode } from './index';
-import type { CinemaThemeName } from './types';
+import { initCinemaMode, type CinemaMode, type CinemaModeOptions } from './index';
+import { initImaxCinema } from './imax/imax-cinema';
+import { resolveRenderTier } from './perf';
+import { CINEMA_THEME_DEFAULT, normalizeCinemaTheme, sceneThemeFor } from './themes';
+import type { CinemaQuality, CinemaThemeName } from './types';
+
+/** Which engine builds Cinema Mode: the IMAX scene or the theme-driven auditorium. */
+type CinemaEngine = 'imax' | 'scene';
 
 /**
  * Bindings for the actual levicocoa/forkimi single-page player.
@@ -30,11 +36,26 @@ export interface ForkimiCinemaInstallation {
   toggle: () => void;
   syncTitle: () => void;
   setScreenSize: (size: number) => void;
+  /** Swap the theme while running; an open Cinema Mode reopens in the new engine. */
   setTheme: (theme: string) => void;
   destroy: () => void;
 }
 
 const installations = new WeakMap<HTMLElement, ForkimiCinemaInstallation>();
+
+/**
+ * The render tier the same way CinemaMode resolves it. A low-tier device gets
+ * the 'low' quality, which is the cheap scene build for the IMAX engine too.
+ */
+function sceneQuality(): CinemaQuality {
+  const tier = resolveRenderTier({
+    coarsePointer: window.matchMedia('(pointer: coarse)').matches,
+    viewportShortSide: Math.min(window.innerWidth || 0, window.innerHeight || 0),
+    hardwareConcurrency: navigator.hardwareConcurrency || 0,
+    deviceMemory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 0,
+  });
+  return tier === 'low' ? 'low' : 'balanced';
+}
 
 export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCinemaInstallation | null {
   const existing = installations.get(bindings.player);
@@ -45,9 +66,10 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
   host.style.cssText = 'position:absolute;inset:0;z-index:5;pointer-events:none';
   bindings.player.append(host);
 
-  // Keep the real VANTA controls/menus above the WebGL layer. The existing
-  // custom subtitle DOM stays readable by getCustomSubtitleText but is hidden
-  // to avoid drawing the same cue both flat and projected on the screen.
+  // Keep the real VANTA controls/menus above the WebGL layer. On the scene path
+  // (theater and Moon) the module projects the cue onto its own screen, so the
+  // flat custom subtitle DOM is hidden; the IMAX engine has no subtitle element
+  // of its own, so VANTA's #subOverlay simply stays visible over it.
   const style = document.createElement('style');
   style.dataset.vantaCinema = 'forkimi';
   style.textContent = `
@@ -56,20 +78,36 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     #player.cinema-active #playerMenu,
     #player.cinema-active #upNext,
     #player.cinema-active .center { z-index: 9; }
-    #player.cinema-active #subOverlay { visibility: hidden; }
+    #player.cinema-active.cinema-classic #subOverlay { visibility: hidden; }
   `;
   document.head.append(style);
 
   let active = false;
+  let cinema!: CinemaMode;
+  let hasScene = false;
+
+  /** The saved theme, clamped to a theme that exists. */
+  const themeName = (): CinemaThemeName => normalizeCinemaTheme(bindings.getTheme?.() ?? CINEMA_THEME_DEFAULT);
+  /** The engine a theme needs. Only IMAX ships its own renderer. */
+  const engineFor = (theme: CinemaThemeName): CinemaEngine => (theme === 'imax' ? 'imax' : 'scene');
+  let currentTheme: CinemaThemeName = themeName();
+
+  const paintSceneClasses = () => {
+    const imax = engineFor(currentTheme) === 'imax';
+    bindings.player.classList.toggle('cinema-classic', active && !imax);
+    bindings.player.classList.toggle('cinema-imax', active && imax);
+  };
   const setActive = (enabled: boolean) => {
     if (active === enabled) return;
     active = enabled;
     bindings.player.classList.toggle('cinema-active', enabled);
+    paintSceneClasses();
     bindings.onSettingChange?.(enabled);
   };
 
-  let cinema: CinemaMode;
-  const close = () => cinema?.close();
+  const close = () => {
+    if (hasScene) cinema.close();
+  };
   const onEscape = (event: KeyboardEvent) => {
     if (!active || event.key !== 'Escape' || bindings.isPlayerOptionsOpen()) return;
     // The repository's document keydown handler otherwise calls exitPlayer(),
@@ -80,61 +118,107 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     close();
   };
 
-  try {
-    cinema = initCinemaMode({
-      videoElement: bindings.video,
-      container: host,
-      title: bindings.getTitle?.() || bindings.player.querySelector('#playerTop b')?.textContent || 'VANTA Cinema',
-      // VANTA's own controls stay authoritative: no second cinema overlay/UI is drawn.
-      controls: false,
-      uiMode: 'view',
-      keyboardControls: false,
-      screenSize: bindings.getScreenSize?.() ?? 1.25,
-      theme: bindings.getTheme?.() ?? 'theater',
-      getSubtitleText: bindings.getCustomSubtitleText,
-      getSubtitleLanguage: bindings.getCustomSubtitleLanguage,
-      onSubtitleRequest: (language) => bindings.captions(language === 'off' ? -1 : 0),
-      onExit: () => setActive(false),
-      onError: (error) => bindings.notify(`Cinema Mode: ${error.message}`),
-      onTextureUnavailable: () => {
-        bindings.notify('This source cannot be shown as a video texture. Continuing in the normal player.');
-        close();
-      },
-      onFullscreenRequest: async (desired) => {
-        if (Boolean(document.fullscreenElement) !== desired) await bindings.full();
-        return true;
-      },
-    });
-  } catch (error) {
-    host.remove();
-    style.remove();
-    bindings.notify(error instanceof Error ? error.message : String(error));
-    return null;
-  }
+  const sceneOptions = (): CinemaModeOptions => ({
+    videoElement: bindings.video,
+    container: host,
+    title: bindings.getTitle?.() || bindings.player.querySelector('#playerTop b')?.textContent || 'VANTA Cinema',
+    // VANTA's own controls stay authoritative: no second cinema overlay/UI is drawn.
+    controls: false,
+    uiMode: 'view',
+    keyboardControls: false,
+    // Low-tier phones get the cheap build; the full tier keeps the balanced default.
+    quality: sceneQuality(),
+    screenSize: bindings.getScreenSize?.() ?? 1.25,
+    getSubtitleText: bindings.getCustomSubtitleText,
+    getSubtitleLanguage: bindings.getCustomSubtitleLanguage,
+    onSubtitleRequest: (language) => bindings.captions(language === 'off' ? -1 : 0),
+    onExit: () => setActive(false),
+    onError: (error) => bindings.notify(`Cinema Mode: ${error.message}`),
+    onTextureUnavailable: () => {
+      bindings.notify('This source cannot be shown as a video texture. Continuing in the normal player.');
+      close();
+    },
+    onFullscreenRequest: async (desired) => {
+      if (Boolean(document.fullscreenElement) !== desired) await bindings.full();
+      return true;
+    },
+  });
+
+  // Three.js scene construction is lazy: it only happens on the first entry (or when
+  // the theme switches engine). Both engines share the same host and contract.
+  const createScene = (theme: CinemaThemeName = themeName()): CinemaMode => {
+    currentTheme = theme;
+    const built =
+      engineFor(theme) === 'imax'
+        ? initImaxCinema(sceneOptions())
+        : initCinemaMode({ ...sceneOptions(), theme: sceneThemeFor(theme) });
+    paintSceneClasses();
+    return built;
+  };
 
   const syncTitle = () => {
-    cinema.setTitle(bindings.getTitle?.() || bindings.player.querySelector('#playerTop b')?.textContent || 'VANTA Cinema');
+    if (hasScene)
+      cinema.setTitle(bindings.getTitle?.() || bindings.player.querySelector('#playerTop b')?.textContent || 'VANTA Cinema');
   };
   const open = () => {
     if (bindings.player.hidden) {
       bindings.notify('Start a movie before entering Cinema Mode');
       return;
     }
+    if (!hasScene) {
+      try {
+        cinema = createScene();
+        hasScene = true;
+      } catch (error) {
+        bindings.notify(error instanceof Error ? error.message : String(error));
+        return;
+      }
+    }
     syncTitle();
     setActive(true);
     cinema.open();
   };
+  const setTheme = (theme: string) => {
+    const next = normalizeCinemaTheme(theme);
+    if (next === currentTheme) return;
+    const engineChanged = engineFor(next) !== engineFor(currentTheme);
+    if (!engineChanged) {
+      // Same engine (theater <-> Moon): CinemaMode rebuilds its own scene live.
+      currentTheme = next;
+      if (hasScene) cinema.setSettings({ theme: next });
+      return;
+    }
+    const wasOpen = active && hasScene && cinema.getState().isOpen;
+    if (hasScene) {
+      cinema.destroy();
+      hasScene = false;
+    }
+    currentTheme = next;
+    paintSceneClasses();
+    if (!wasOpen) return; // rebuilt lazily on the next open
+    try {
+      cinema = createScene(next);
+      hasScene = true;
+      cinema.open();
+    } catch (error) {
+      setActive(false);
+      bindings.notify(error instanceof Error ? error.message : String(error));
+    }
+  };
   const installation: ForkimiCinemaInstallation = {
-    cinema,
+    get cinema() {
+      return cinema;
+    },
     open,
     close,
     toggle: () => (active ? close() : open()),
     syncTitle,
     setScreenSize: (size: number) => cinema.setSettings({ screenSize: size }),
-    setTheme: (theme: string) => cinema.setSettings({ theme: theme as CinemaThemeName }),
+    setTheme,
     destroy: () => {
       document.removeEventListener('keydown', onEscape, true);
-      cinema.destroy();
+      if (hasScene) cinema.destroy();
+      hasScene = false;
       installations.delete(bindings.player);
       host.remove();
       style.remove();

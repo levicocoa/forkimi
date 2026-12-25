@@ -1,0 +1,52 @@
+/* IMAX 3D auditorium layer. Sits inside #vantaCinemaHost (z-index 5), so VANTA's own
+   control bar (z-index 8) and subtitles (z-index 6) stay above it. */
+.vanta-imax {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: #030303;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 380ms cubic-bezier(.22, .7, .2, 1), visibility 380ms;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.vanta-imax.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.vanta-imax.is-closing {
+  opacity: 0;
+}
+
+.vanta-imax canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+
+/* Cut-to-black used when the camera passes through the projection-booth wall. */
+.vanta-imax-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 380ms ease;
+}
+
+.vanta-imax-fade.is-dark {
+  opacity: 1;
+  transition-duration: 180ms;
+}

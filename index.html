@@ -3823,10 +3823,12 @@ function setCinemaScreenSize(size) {
   notify('Cinema screen ' + v + 'x');
 }
 // Cinema themes are listed once, here; the Settings menu and the setter both
-// read this single list. The Moon theme is default-off: 'theater' stays in
-// effect until the user picks Moon, then the choice is remembered per profile.
+// read this single list. The IMAX and Moon themes are default-off: 'theater'
+// stays in effect until the user picks another theme, then the choice is
+// remembered per profile. IMAX ships its own engine under cinema/imax/.
 const cinemaThemes = [
   ['theater', 'Theater'],
+  ['imax', 'IMAX'],
   ['moon', 'Moon'],
 ];
 function cinemaTheme() {

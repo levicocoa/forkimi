@@ -11,11 +11,18 @@ import { MOON_ENVIRONMENT, buildMoonScene } from './moon';
  * the historical theater values", so the default path is unchanged.
  *
  * Adding a theme means one exported environment + builder and one entry below.
- * Removing a theme means deleting its module, the one import line at the top of
- * this file and its entry in THEME_MODULES - all inside this file plus the
- * module itself. Nothing else in the codebase names a theme module, so the build
- * stays clean and the theater keeps working; a saved profile that still says
- * `moon` simply falls back to `theater`.
+ * A theme that ships its own engine (its own renderer/canvas, selected by the
+ * bridge instead of by `CinemaMode`) is listed in EXTERNAL_THEMES instead.
+ *
+ * Removing a theme:
+ *  - module theme: delete its module, the one import line at the top of this
+ *    file and its entry in THEME_MODULES;
+ *  - external theme: delete its engine directory (e.g. `cinema/imax/`), its
+ *    entry in EXTERNAL_THEMES, the bridge's engine branch and the
+ *    `cinemaThemes` row in index.html.
+ * Nothing else in the codebase names a theme module, so the build stays clean
+ * and the theater keeps working; a saved profile that still names a removed
+ * theme simply falls back to `theater`.
  */
 export type CinemaSceneBuilder = (
   renderer: THREE.WebGLRenderer,
@@ -32,6 +39,13 @@ const THEME_MODULES: Record<string, { environment: CinemaThemeEnvironment; build
 };
 
 /**
+ * Themes `CinemaMode` cannot build itself. The IMAX scene ships its own engine
+ * (own renderer/canvas) in `cinema/imax/` and the forkimi bridge picks it by
+ * theme name, so it is a valid selectable theme with no module here.
+ */
+export const EXTERNAL_THEMES: readonly CinemaThemeName[] = ['imax'];
+
+/**
  * Clamps any incoming name to a theme that actually exists. An unknown or
  * missing name falls back to the built-in theater, so a stale saved value from
  * an older profile can never break the scene.
@@ -39,17 +53,31 @@ const THEME_MODULES: Record<string, { environment: CinemaThemeEnvironment; build
 export function normalizeCinemaTheme(theme: unknown): CinemaThemeName {
   const name = typeof theme === 'string' ? theme : '';
   if (name === CINEMA_THEME_DEFAULT) return CINEMA_THEME_DEFAULT;
+  if (EXTERNAL_THEMES.includes(name as CinemaThemeName)) return name as CinemaThemeName;
   return Object.prototype.hasOwnProperty.call(THEME_MODULES, name) ? (name as CinemaThemeName) : CINEMA_THEME_DEFAULT;
 }
 
-/** Every selectable theme name, theater first. Used by the app's theme list. */
+/** Every selectable theme name, theater first, with no duplicates. */
 export function cinemaThemeNames(): CinemaThemeName[] {
-  return [CINEMA_THEME_DEFAULT, ...(Object.keys(THEME_MODULES) as CinemaThemeName[])];
+  const names: CinemaThemeName[] = [CINEMA_THEME_DEFAULT];
+  for (const name of [...(Object.keys(THEME_MODULES) as CinemaThemeName[]), ...EXTERNAL_THEMES]) {
+    if (!names.includes(name)) names.push(name);
+  }
+  return names;
 }
 
 /**
- * The builder for a modular theme, or `null` for the built-in theater, which the
- * renderer builds with `buildAuditorium` and its unchanged historical values.
+ * The theme `CinemaMode` should build for a selectable theme. Themes with no
+ * module of their own (the built-in theater and the external engines) fall back
+ * to 'theater', so `CinemaMode` is never handed a scene it cannot build.
+ */
+export function sceneThemeFor(theme: CinemaThemeName): CinemaThemeName {
+  return Object.prototype.hasOwnProperty.call(THEME_MODULES, theme) ? theme : CINEMA_THEME_DEFAULT;
+}
+
+/**
+ * The builder for a modular theme, or `null` for the built-in theater and for
+ * external themes, which ship their own engine outside `CinemaMode`.
  */
 export function resolveCinemaTheme(theme: CinemaThemeName): CinemaSceneBuilder | null {
   const entry = THEME_MODULES[theme];
@@ -58,7 +86,8 @@ export function resolveCinemaTheme(theme: CinemaThemeName): CinemaSceneBuilder |
 
 /**
  * The scene environment (background, fog, lens planes, framing) for a theme, or
- * `null` for the theater, meaning "keep the exact historical values".
+ * `null` for the theater and external themes, meaning "keep the exact
+ * historical values".
  */
 export function resolveCinemaEnvironment(theme: CinemaThemeName): CinemaThemeEnvironment | null {
   const entry = THEME_MODULES[theme];

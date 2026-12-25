@@ -47,8 +47,10 @@ test('switching themes rebuilds the scene and re-binds the movie texture', () =>
   assert.match(mode, /auditorium\.screenMaterial\.map = videoTexture \|\| blankTexture;/);
   assert.match(mode, /if \(video && video\.videoWidth && video\.videoHeight\) \{\s*\n\s*auditorium\.setVideoAspect/);
   // The theme name is clamped on the way in, and an unknown value is a no-op.
-  assert.match(mode, /const next = normalizeCinemaTheme\(patch\.theme\);/);
-  assert.match(mode, /theme: normalizeCinemaTheme\(options\.theme \?\? CINEMA_THEME_DEFAULT\)/);
+  // An external theme (its own engine outside this module) builds the theater
+  // scene here, so this module never receives a theme it cannot build.
+  assert.match(mode, /const next = sceneThemeFor\(normalizeCinemaTheme\(patch\.theme\)\);/);
+  assert.match(mode, /theme: sceneThemeFor\(normalizeCinemaTheme\(options\.theme \?\? CINEMA_THEME_DEFAULT\)\)/);
   // A theme that owns resources outside the scene graph releases them here.
   assert.match(mode, /target\.dispose\?\.\(\);/);
   assert.match(mode, /disposeSceneContent\(auditorium\);/);
@@ -103,14 +105,29 @@ test('every Moon light intensity is compressed and capped', () => {
 
 test('the Moon theme is default-off and remembered once chosen', () => {
   assert.match(html, /cinemaTheme: 'theater',/);
-  assert.match(html, /const cinemaThemes = \[\s*\n\s*\['theater', 'Theater'\],\s*\n\s*\['moon', 'Moon'\],\s*\n\];/);
+  assert.match(html, /const cinemaThemes = \[\s*\n\s*\['theater', 'Theater'\],\s*\n\s*\['imax', 'IMAX'\],\s*\n\s*\['moon', 'Moon'\],\s*\n\];/);
   assert.match(html, /function cinemaTheme\(\) \{\s*\n\s*const name = user\?\.cinemaTheme;\s*\n\s*return cinemaThemes\.some\(\(\[id\]\) => id === name\) \? name : 'theater';/);
   assert.match(html, /function setCinemaTheme\(theme\) \{\s*\n\s*const next = cinemaThemes\.some\(\(\[id\]\) => id === theme\) \? theme : 'theater';\s*\n\s*if \(user\) user\.cinemaTheme = next;\s*\n\s*save\(\);/);
   assert.match(html, /item\('Cinema theme', "playerOptions\('cinematheme'\)"\)/);
   assert.match(html, /getCinemaTheme: \(\) => \(user \? cinemaTheme\(\) : 'theater'\)/);
   assert.match(html, /getTheme: bindings\.getCinemaTheme/);
-  assert.match(bridge, /theme: bindings\.getTheme\?\.\(\) \?\? 'theater',/);
-  assert.match(bridge, /setTheme: \(theme: string\) => cinema\.setSettings\(\{ theme: theme as CinemaThemeName \}\)/);
+  assert.match(bridge, /const themeName = \(\): CinemaThemeName => normalizeCinemaTheme\(bindings\.getTheme\?\.\(\) \?\? CINEMA_THEME_DEFAULT\);/);
+  assert.match(bridge, /setTheme,/);
+});
+
+test('IMAX is a third selectable theme that ships its own engine', () => {
+  // The name is part of the settings type, and index.html offers it as a row.
+  assert.match(types, /export type CinemaThemeName = 'theater' \| 'moon' \| 'imax';/);
+  assert.match(html, /\['imax', 'IMAX'\],/);
+  // The registry accepts it without a module: the bridge picks its engine.
+  assert.match(registry, /export const EXTERNAL_THEMES: readonly CinemaThemeName\[\] = \['imax'\];/);
+  assert.match(registry, /if \(EXTERNAL_THEMES\.includes\(name as CinemaThemeName\)\) return name as CinemaThemeName;/);
+  assert.match(registry, /export function sceneThemeFor\(theme: CinemaThemeName\): CinemaThemeName/);
+  // sceneThemeFor keeps CinemaMode on a scene it can build, and the default stays.
+  assert.match(registry, /return Object\.prototype\.hasOwnProperty\.call\(THEME_MODULES, theme\) \? theme : CINEMA_THEME_DEFAULT;/);
+  assert.match(registry, /export const CINEMA_THEME_DEFAULT: CinemaThemeName = 'theater';/);
+  // An external theme has no module, so it resolves to the built-in theater path.
+  assert.match(mode, /theme: sceneThemeFor\(normalizeCinemaTheme\(options\.theme \?\? CINEMA_THEME_DEFAULT\)\)/);
 });
 
 test('the Moon scene keeps its detail but honours the render tier', () => {

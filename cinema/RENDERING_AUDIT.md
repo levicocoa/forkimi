@@ -45,6 +45,12 @@ The movie screen surface keeps the shared `createScreenMaterial` (unlit, `toneMa
 
 Moon's own screen-driven light ceilings (`MOON_SCREEN_LIGHT_MAX`, `MOON_SPOT_LIGHT_MAX`, `MOON_SPILL_LIGHT_MAX`) are much lower than the theater's, because open space has almost nothing to bounce off; every intensity is still `Math.min`-capped with the same compressed luminance.
 
+### IMAX theme
+
+IMAX is the third selectable theme ('theater' is still the default). It lives in `cinema/imax/` and ships its own engine: its own renderer and canvas inside the same `#vantaCinemaHost`, its own seat layout and a screen measured from the generated mesh. `CinemaMode` cannot build it, so the theme name is accepted by `cinema/themes/index.ts` through `EXTERNAL_THEMES` (never through `THEME_MODULES`) and the forkimi bridge picks the engine by theme name: `initImaxCinema` for `'imax'`, `initCinemaMode({ ...options, theme })` otherwise. `sceneThemeFor()` maps an external theme to `'theater'`, so `CinemaMode` is never handed a theme it cannot build.
+
+Removing IMAX means deleting `cinema/imax/`, dropping `'imax'` from `EXTERNAL_THEMES`, deleting the bridge's engine branch (`engineFor`/`initImaxCinema`) and the `cinemaThemes` row in `index.html`; the saved profile then falls back to `theater` through `normalizeCinemaTheme`.
+
 ## Screen visibility and all-seat sightlines
 
 ### Geometry retained

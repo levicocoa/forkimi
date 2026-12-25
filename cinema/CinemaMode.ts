@@ -20,7 +20,7 @@ import {
   shadowMapSizeFor,
 } from './perf';
 import type { CinemaRenderTier } from './perf';
-import { CINEMA_THEME_DEFAULT, normalizeCinemaTheme, resolveCinemaEnvironment, resolveCinemaTheme } from './themes';
+import { CINEMA_THEME_DEFAULT, normalizeCinemaTheme, resolveCinemaEnvironment, resolveCinemaTheme, sceneThemeFor } from './themes';
 import {
   CinemaMode,
   CinemaModeOptions,
@@ -197,8 +197,9 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     lookSensitivity: options.lookSensitivity ?? 1,
     ambientMotion: options.ambientMotion ?? !reducedMotion,
     screenSize: THREE.MathUtils.clamp(options.screenSize ?? 1.25, 1, 1.8),
-    // Any unknown or missing theme name falls back to 'theater'.
-    theme: normalizeCinemaTheme(options.theme ?? CINEMA_THEME_DEFAULT),
+    // Any unknown or missing theme name falls back to 'theater'; external themes
+    // (their own engine outside this module) build the theater scene here.
+    theme: sceneThemeFor(normalizeCinemaTheme(options.theme ?? CINEMA_THEME_DEFAULT)),
   };
   const state: CinemaState = {
     ...DEFAULT_STATE,
@@ -902,7 +903,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
    * cannot leak geometries, materials or textures.
    */
   const applyTheme = (theme: CinemaThemeName, immediate = false) => {
-    const next = normalizeCinemaTheme(theme);
+    const next = sceneThemeFor(normalizeCinemaTheme(theme));
     if (next === settings.theme) return;
     settings.theme = next;
     state.theme = next;
@@ -1142,9 +1143,10 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
         setSeatTargets();
       }
       if (patch.theme !== undefined) {
-        // The theme name is clamped to a known theme with a 'theater' fallback.
-        // An unchanged name is a no-op; a new one rebuilds the scene.
-        const next = normalizeCinemaTheme(patch.theme);
+        // The theme name is clamped to a known theme with a 'theater' fallback,
+        // then routed to a scene this module can build. An unchanged name is a
+        // no-op; a new one rebuilds the scene.
+        const next = sceneThemeFor(normalizeCinemaTheme(patch.theme));
         if (next !== settings.theme) applyTheme(next);
       }
       pushState();
