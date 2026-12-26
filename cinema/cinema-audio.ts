@@ -24,6 +24,7 @@ export type CinemaAudioPreset = ReverbPresetName;
 export interface CinemaAudio {
   /** Fade the theatre reverb to a preset, or to null for plain (dry) audio. */
   setPreset: (preset: CinemaAudioPreset | null) => void;
+  setMix: (scale: number) => void;
   /** Call from a user gesture: starts/resumes the AudioContext. */
   unlock: () => void;
   /** Current AudioContext state, 'none' before creation, 'unavailable' without Web Audio. */
@@ -43,17 +44,29 @@ function audioContextCtor(): AudioContextCtor | null {
 const FADE_IN_SECONDS = 0.25;
 const FADE_OUT_SECONDS = 0.09;
 
+// Browsers only allow one source per element, even across bridge reinstalls.
+const graphs = new WeakMap<HTMLVideoElement, {
+  ctx: AudioContext;
+  source: MediaElementAudioSourceNode;
+  master: GainNode;
+}>();
+
 export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (message: string) => void): CinemaAudio {
   const Ctor = audioContextCtor();
-  let ctx: AudioContext | null = null;
-  let source: MediaElementAudioSourceNode | null = null;
-  let convolver: ConvolverNode | null = null;
-  let wet: GainNode | null = null;
-  let sendLow: BiquadFilterNode | null = null;
-  let sendHigh: BiquadFilterNode | null = null;
-  let wetWarmth: BiquadFilterNode | null = null;
+  const existing = graphs.get(video);
+  let ctx = existing?.ctx ?? null;
+  let source = existing?.source ?? null;
+  let masterBus = existing?.master ?? null;
   let wanted: CinemaAudioPreset | null = null;
-  let loaded: CinemaAudioPreset | null = null;
+  let mix = 1;
+  let seeking = false;
+  const buffers = new Map<CinemaAudioPreset, AudioBuffer>();
+  type Room = { name: CinemaAudioPreset; wet: GainNode; input: BiquadFilterNode };
+  let room: Room | null = null;
+  let retiring: Room | null = null;
+  let cleanup = 0;
+  let canReuse = false;
+
   let unavailable = !Ctor;
   let notified = false;
   let disposed = false;
@@ -68,99 +81,139 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
   const ramp = (param: AudioParam, value: number, seconds: number) => {
     if (!ctx) return;
     const now = ctx.currentTime;
-    param.cancelScheduledValues(now);
+    if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(now);
+    else param.cancelScheduledValues(now);
     param.setTargetAtTime(value, now, seconds);
   };
 
-  /** Build the impulse response for a preset at the context's own sample rate. */
-  const loadImpulse = (name: CinemaAudioPreset) => {
-    if (!ctx || !convolver) return;
-    const preset = REVERB_PRESETS[name];
-    const ir = createImpulseResponse(preset, { sampleRate: ctx.sampleRate });
+  function loadImpulse(name: CinemaAudioPreset, convolver: ConvolverNode, ctx: AudioContext) {
+    const cached = buffers.get(name);
+    if (cached) {
+      convolver.buffer = cached;
+      return;
+    }
+    const ir = createImpulseResponse(REVERB_PRESETS[name], { sampleRate: ctx.sampleRate });
     const buffer = ctx.createBuffer(2, ir.length, ir.sampleRate);
     buffer.getChannelData(0).set(ir.left);
     buffer.getChannelData(1).set(ir.right);
     convolver.buffer = buffer;
-    loaded = name;
+    buffers.set(name, buffer);
+  }
+
+  function createRoom(name: CinemaAudioPreset, ctx: AudioContext, element: MediaElementAudioSourceNode, master: GainNode): Room {
+    const preset = REVERB_PRESETS[name];
+    const lowCut = ctx.createBiquadFilter();
+    lowCut.type = 'highpass';
+    lowCut.frequency.value = preset.sendLowCutHz;
+    lowCut.Q.value = 0.7;
+    const highCut = ctx.createBiquadFilter();
+    highCut.type = 'lowpass';
+    highCut.frequency.value = preset.sendHighCutHz;
+    highCut.Q.value = 0.7;
+    const reverb = ctx.createConvolver();
+    reverb.normalize = false;
+    loadImpulse(name, reverb, ctx);
+    const warmth = ctx.createBiquadFilter();
+    warmth.type = 'lowshelf';
+    warmth.frequency.value = preset.wetLowShelfHz;
+    warmth.gain.value = preset.wetLowShelfDb;
+    const wetReturn = ctx.createGain();
+    wetReturn.gain.value = 0;
+    element.connect(lowCut).connect(highCut).connect(reverb).connect(warmth).connect(wetReturn).connect(master);
+    return { name, wet: wetReturn, input: lowCut };
+  }
+
+  const disconnect = () => {
+    window.clearTimeout(cleanup);
+    if (!retiring) return;
+    source?.disconnect(retiring.input);
+    retiring.wet.disconnect();
+    retiring = null;
   };
 
-  /** Push the wanted preset into the running graph (or fade to dry). */
+  // Stop feeding the old room only after it has faded below -69 dB. Seeks
+  // deliberately discard the previous soundtrack's decay much more quickly.
+  const retire = (cut = false) => {
+    if (cut) canReuse = false;
+    if (!room) return;
+    disconnect();
+    canReuse = !cut;
+    retiring = room;
+    room = null;
+    const { wet } = retiring;
+    if (cut) ramp(wet.gain, 0, 0.012);
+    else ramp(wet.gain, 0, FADE_OUT_SECONDS);
+    cleanup = window.setTimeout(disconnect, cut ? 100 : 800);
+  };
+
   const apply = () => {
-    if (!ctx || !convolver || !wet || !sendLow || !sendHigh || !wetWarmth) return;
-    if (wanted) {
-      if (loaded !== wanted) loadImpulse(wanted);
+    if (!wanted || !mix || seeking || disposed) return retire();
+    if (!ctx || !source || !masterBus || ctx.state !== 'running' || unavailable) return;
+    const switching = !!room && room.name !== wanted;
+    try {
+      // Reversing an in-flight crossfade should continue from the current gains.
+      const reuse = canReuse && retiring?.name === wanted ? retiring : null;
+      if (reuse) {
+        window.clearTimeout(cleanup);
+        retiring = null;
+      }
+      if (switching) retire();
+      room ??= reuse ?? createRoom(wanted, ctx, source, masterBus);
+      const { wet } = room;
       const preset = REVERB_PRESETS[wanted];
-      sendLow.frequency.setTargetAtTime(preset.sendLowCutHz, ctx.currentTime, 0.05);
-      sendHigh.frequency.setTargetAtTime(preset.sendHighCutHz, ctx.currentTime, 0.05);
-      wetWarmth.frequency.setTargetAtTime(preset.wetLowShelfHz, ctx.currentTime, 0.05);
-      wetWarmth.gain.setTargetAtTime(preset.wetLowShelfDb, ctx.currentTime, 0.05);
-      ramp(wet.gain, preset.wet, FADE_IN_SECONDS);
-    } else {
-      ramp(wet.gain, 0, FADE_OUT_SECONDS);
+      // Matching time constants keep the summed return bounded through a swap.
+      if (!switching && mix === 1) ramp(wet.gain, preset.wet, FADE_IN_SECONDS);
+      else ramp(wet.gain, preset.wet * mix, switching ? FADE_OUT_SECONDS : FADE_IN_SECONDS);
+    } catch {
+      retire();
+      fail('Theatre reverb unavailable. Continuing with dry audio.');
     }
   };
 
-  /**
-   * Wire the graph. Only called when the context is running, because attaching the
-   * source while suspended would silence the movie.
-   */
   const buildGraph = () => {
     if (!ctx || source || unavailable || disposed || ctx.state !== 'running') return;
+    if (!wanted || !mix) return;
+    if (!video.crossOrigin && (!video.currentSrc || new URL(video.currentSrc, document.baseURI).origin !== location.origin)) {
+      fail('Cinema sound requires a CORS-enabled source. Keeping native audio.');
+      return;
+    }
     try {
-      const element = ctx.createMediaElementSource(video);
+      // Complete the output before taking ownership of native audio. Optional
+      // effects can fail independently without breaking the direct signal.
       const dry = ctx.createGain();
       dry.gain.value = 1;
       const master = ctx.createGain();
       master.gain.value = 1;
-      // Safety net only: catches the rare peak where dry + wet would exceed full scale.
       const limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -2;
       limiter.knee.value = 0;
       limiter.ratio.value = 20;
       limiter.attack.value = 0.002;
       limiter.release.value = 0.2;
-
-      const lowCut = ctx.createBiquadFilter();
-      lowCut.type = 'highpass';
-      lowCut.Q.value = 0.7;
-      const highCut = ctx.createBiquadFilter();
-      highCut.type = 'lowpass';
-      highCut.Q.value = 0.7;
-      const reverb = ctx.createConvolver();
-      // The impulse response already carries an exact unity-gain energy, so the reverb
-      // level is the same on every browser instead of depending on the node's own
-      // normalisation heuristic.
-      reverb.normalize = false;
-      const warmth = ctx.createBiquadFilter();
-      warmth.type = 'lowshelf';
-      const wetReturn = ctx.createGain();
-      wetReturn.gain.value = 0;
-
-      element.connect(dry).connect(master);
-      element.connect(lowCut).connect(highCut).connect(reverb).connect(warmth).connect(wetReturn).connect(master);
       master.connect(limiter).connect(ctx.destination);
-
+      const element = ctx.createMediaElementSource(video);
+      element.connect(dry).connect(master);
       source = element;
-      convolver = reverb;
-      wet = wetReturn;
-      sendLow = lowCut;
-      sendHigh = highCut;
-      wetWarmth = warmth;
-      loaded = null;
+      masterBus = master;
+      graphs.set(video, { ctx, source, master });
       apply();
-    } catch (error) {
-      // Already attached elsewhere or refused by the browser: keep native audio.
+    } catch {
       fail('Cinema sound is not available for this source; playing the normal audio.');
     }
   };
+
+  function onState() {
+    if (ctx?.state !== 'running') return;
+    if (source) apply();
+    else buildGraph();
+  }
+  ctx?.addEventListener('statechange', onState);
 
   const ensureContext = () => {
     if (ctx || unavailable || disposed || !Ctor) return;
     try {
       ctx = new Ctor({ latencyHint: 'playback' });
-      ctx.addEventListener('statechange', () => {
-        if (ctx?.state === 'running') buildGraph();
-      });
+      ctx.addEventListener('statechange', onState);
     } catch (error) {
       ctx = null;
       fail('Cinema sound is not available in this browser; playing the normal audio.');
@@ -169,7 +222,8 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
 
   /** Must be called from inside a user gesture the first time (autoplay policies). */
   const unlock = () => {
-    if (disposed) return;
+    if (disposed || (!source && (!wanted || !mix))) return;
+    if (!Ctor) return fail('Cinema sound is not available in this browser; playing the normal audio.');
     ensureContext();
     if (!ctx || ctx.state === 'running') {
       if (ctx) buildGraph();
@@ -187,19 +241,32 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
     if (disposed) return;
     wanted = preset;
     if (preset) unlock();
-    if (ctx?.state === 'running') buildGraph();
     apply();
   };
+
+  const onCut = (event: Event) => {
+    seeking = event.type === 'seeking' || event.type === 'emptied';
+    if (seeking) retire(true);
+    else if (!room) apply();
+  };
+  const cuts = ['seeking', 'seeked', 'emptied', 'playing', 'loadeddata'];
+  for (const name of cuts) video.addEventListener(name, onCut);
 
   // Browsers refuse to start audio outside a gesture, so any interaction retries.
   const gestures: (keyof DocumentEventMap)[] = ['pointerdown', 'keydown', 'touchend'];
   const onGesture = () => {
-    if (wanted) unlock();
+    if (wanted || source) unlock();
   };
   for (const name of gestures) document.addEventListener(name, onGesture, { capture: true, passive: true });
 
   return {
     setPreset,
+    setMix(scale) {
+      if (disposed) return;
+      mix = Number.isFinite(scale) ? Math.max(0, Math.min(scale, 1.2)) : 1;
+      if (wanted && mix) unlock();
+      apply();
+    },
     unlock,
     state: () => (unavailable || !Ctor ? 'unavailable' : ctx ? ctx.state : 'none'),
     dispose: () => {
@@ -207,7 +274,11 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
       disposed = true;
       wanted = null;
       for (const name of gestures) document.removeEventListener(name, onGesture, { capture: true });
-      if (ctx && wet) ramp(wet.gain, 0, FADE_OUT_SECONDS);
+      ctx?.removeEventListener('statechange', onState);
+      for (const name of cuts) video.removeEventListener(name, onCut);
+      retire();
+      buffers.clear();
+      if (ctx && !source) void ctx.close().catch(() => {});
     },
   };
 }

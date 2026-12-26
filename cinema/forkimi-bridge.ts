@@ -28,6 +28,7 @@ export interface ForkimiCinemaBindings {
   /** Ambilight preference (missing = off). */
   getAmbilight?: () => boolean;
   /** IMAX picture: true = fill (crop edges), missing/false = fit (whole movie with bars). */
+  getMix?: () => number;
   getView?: () => CinemaView;
   getSpill?: () => number;
   getFill?: () => boolean;
@@ -40,6 +41,7 @@ export interface ForkimiCinemaInstallation {
   close: () => void;
   toggle: () => void;
   syncTitle: () => void;
+  setMix: (scale: number) => void;
   setView: (view: CinemaView) => void;
   setSpill: (level: number) => void;
   setScreenSize: (size: number) => void;
@@ -95,6 +97,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
       return;
     }
     audio ??= attachCinemaAudio(bindings.video, (message) => bindings.notify(message));
+    audio.setMix(bindings.getMix?.() ?? 1);
     audio.setPreset(currentScene);
     audio.unlock();
   };
@@ -213,6 +216,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     open,
     close,
     toggle: () => (active ? close() : open()),
+    setMix: scale => audio?.setMix(scale),
     setView: view => { if (hasScene) cinema.setView?.(view); },
     setSpill: screenSpill => { if (hasScene) cinema.setSettings({ screenSpill }); },
     syncTitle,

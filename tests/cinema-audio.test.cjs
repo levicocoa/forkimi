@@ -126,7 +126,7 @@ test('theatre reverb presets: noticeable but restrained, IMAX bigger than classi
   assert.ok(REVERB_PRESETS.imax.preDelayMs > REVERB_PRESETS.classic.preDelayMs, 'IMAX room is further away');
 });
 
-test('impulse response: correct size, decorrelated stereo tail, deterministic, no clicks', async () => {
+test('impulse response: correct size, decorrelated stereo tail, deterministic, no clicks', async t => {
   const { REVERB_PRESETS, createImpulseResponse } = await loadIr();
   const sampleRate = 24000;
   for (const name of ['imax', 'classic']) {
@@ -187,6 +187,7 @@ test('impulse response: correct size, decorrelated stereo tail, deterministic, n
 
     // Diffuse tail is wide: left and right are independent noise, not a mono echo.
     const corr = correlation(ir.left, ir.right, tailStart, ir.length);
+    t.diagnostic([name, 'RT60', measured.toFixed(3), 'tail correlation', corr.toFixed(4)].join(' '));
     assert.ok(Math.abs(corr) < 0.12, `${name} tail L/R correlation ${corr.toFixed(3)} should be near zero`);
     // The late tail carries most of the energy (an enveloping room, not a slap-back).
     let earlyEnergy = 0;
@@ -199,7 +200,7 @@ test('impulse response: correct size, decorrelated stereo tail, deterministic, n
   }
 });
 
-test('wet/dry mix: reverb sits under the movie, tail is audible after sound stops, peaks stay below full scale', async () => {
+test('wet/dry mix: reverb sits under the movie, tail is audible after sound stops, peaks stay below full scale', async t => {
   const { REVERB_PRESETS, createImpulseResponse } = await loadIr();
   const sampleRate = 24000;
   const rng = mulberry32(12345);
@@ -251,10 +252,105 @@ test('wet/dry mix: reverb sits under the movie, tail is audible after sound stop
 
     // Real peaks stay under full scale without needing the browser limiter.
     assert.ok(peak < 1, `${name} mix peaks at ${peak.toFixed(3)} (would clip)`);
+    t.diagnostic([name, 'wet/dry dB', wetToDryDb.toFixed(2), 'peak', peak.toFixed(4)].join(' '));
     results[name] = { wetToDryDb, tailEarly, tailLate, peak };
   }
   // The IMAX room rings longer than the classic one.
   assert.ok(results.imax.tailLate > results.classic.tailLate, 'IMAX tail should outlast the classic tail');
+});
+
+async function graphHarness({ blocked = false, failWet = false } = {}) {
+  const nodes = [], sources = [], impulses = [], timers = new Set();
+  const param = () => ({ value: 0, ramps: [], cancelAndHoldAtTime() {},
+    setTargetAtTime(value, time, seconds) { this.ramps.push({ value, time, seconds }); } });
+  function node(type) {
+    const n = { type, outputs: [], gain: param(), frequency: param(), Q: param(),
+      connect(target) { this.outputs.push(target); return target; },
+      disconnect(target) { this.outputs = this.outputs.filter(x => target && x !== target); } };
+    nodes.push(n);
+    return n;
+  }
+  class Context extends EventTarget {
+    state = 'running'; currentTime = 0; sampleRate = 24000; destination = node('out');
+    createGain() { return node('gain'); }
+    createBiquadFilter() { return node('filter'); }
+    createConvolver() { if (failWet) throw Error('failed'); return node('convolver'); }
+    createBuffer(channels, length) {
+      impulses.push(length);
+      return { getChannelData: () => new Float32Array(length) };
+    }
+    createDynamicsCompressor() { return { ...node('limiter'), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }; }
+    createMediaElementSource() { const s = node('source'); sources.push(s); return s; }
+    close() { return Promise.resolve(); }
+  }
+  const video = Object.assign(new EventTarget(), { crossOrigin: blocked ? null : 'anonymous', currentSrc: 'https://media.test/movie' });
+  const window = { AudioContext: Context, setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); } };
+  const { attachCinemaAudio } = require('./cinema-module.cjs')('cinema-audio.ts', { './reverb-ir.mjs': await loadIr() },
+    { document: new EventTarget(), location: { origin: 'https://vanta.test' }, window });
+  const notices = [];
+  const attach = () => attachCinemaAudio(video, text => notices.push(text));
+  const wet = () => nodes.filter(n => n.type === 'convolver').map(n => n.outputs[0].outputs[0].gain.ramps.at(-1));
+  return { attach, video, sources, impulses, notices, wet, flush: () => timers.forEach(fn => fn()) };
+}
+
+test('live crossfades preserve dry unity and stay under the louder wet gain through rapid reversals', async () => {
+  const h = await graphHarness();
+  const engine = h.attach();
+  engine.setMix(0);
+  engine.setPreset('imax');
+  assert.equal(h.sources.length, 0);
+  engine.setMix(1);
+  assert.equal(h.wet()[0].value, 0.21);
+  engine.setPreset('classic');
+  const [old, next] = h.wet();
+  assert.equal(old.value, 0);
+  assert.equal(next.value, 0.17);
+  assert.equal(old.seconds, next.seconds);
+  assert.equal(old.time, next.time);
+  for (let t = 0; t < 1; t += 0.001) {
+    const total = 0.21 * Math.exp(-t/old.seconds) + next.value * (1-Math.exp(-t/next.seconds));
+    assert.ok(total <= 0.210001 && total >= 0.169999);
+  }
+  engine.setPreset('imax');
+  assert.equal(h.wet().length, 2);
+  engine.setMix(9);
+  assert.equal(h.wet()[0].value, 0.21 * 1.2);
+  engine.setPreset(null);
+  h.flush();
+  assert.equal(h.sources[0].outputs.length, 1);
+  assert.equal(h.sources[0].outputs[0].gain.value, 1);
+  engine.dispose();
+  h.attach().setPreset('imax');
+  assert.equal(h.sources.length, 1);
+});
+
+test('pause lets a room decay, seek discards the tail and reuses the impulse', async () => {
+  const h = await graphHarness();
+  const engine = h.attach();
+  engine.setPreset('classic');
+  h.video.dispatchEvent(new Event('pause'));
+  assert.equal(h.wet()[0].value, 0.17);
+  h.video.dispatchEvent(new Event('seeking'));
+  assert.equal(h.wet()[0].value, 0);
+  assert.ok(h.wet()[0].seconds < 0.02);
+  h.video.dispatchEvent(new Event('seeked'));
+  assert.equal(h.wet()[1].value, 0.17);
+  assert.equal(h.impulses.length, 1);
+  engine.dispose();
+  h.flush();
+  assert.equal(h.sources[0].outputs.length, 1);
+});
+
+test('a non-CORS URL stays native and a failed wet effect leaves the dry path connected', async () => {
+  for (const blocked of [true, false]) {
+    const h = await graphHarness({ blocked, failWet: true });
+    const engine = h.attach();
+    engine.setPreset('imax');
+    engine.setPreset('classic');
+    assert.equal(h.notices.length, 1);
+    assert.equal(h.sources.length, blocked ? 0 : 1);
+    if (!blocked) assert.equal(h.sources[0].outputs[0].outputs[0].outputs[0].type, 'limiter');
+  }
 });
 
 test('cinema sound is wired to Cinema Mode only and never touches playback sources', () => {
@@ -290,7 +386,7 @@ test('cinema sound is wired to Cinema Mode only and never touches playback sourc
   // Bridge: one engine per installation, preset follows the open auditorium, dry when closed.
   assert.match(bridge, /import \{ attachCinemaAudio, type CinemaAudio \} from '\.\/cinema-audio';/);
   assert.match(bridge, /let audio: CinemaAudio \| null = null;/);
-  assert.match(bridge, /const syncAudio = \(\) => \{\s*\n\s*if \(!active\) \{\s*\n\s*audio\?\.setPreset\(null\);\s*\n\s*return;\s*\n\s*\}\s*\n\s*audio \?\?= attachCinemaAudio\(bindings\.video, \(message\) => bindings\.notify\(message\)\);\s*\n\s*audio\.setPreset\(currentScene\);\s*\n\s*audio\.unlock\(\);\s*\n\s*\};/);
+  assert.match(bridge, /const syncAudio = \(\) => \{\s*\n\s*if \(!active\) \{\s*\n\s*audio\?\.setPreset\(null\);\s*\n\s*return;\s*\n\s*\}\s*\n\s*audio \?\?= attachCinemaAudio\(bindings\.video, \(message\) => bindings\.notify\(message\)\);\s*\n\s*audio\.setMix\(bindings\.getMix\?\.\(\) \?\? 1\);\s*\n\s*audio\.setPreset\(currentScene\);\s*\n\s*audio\.unlock\(\);\s*\n\s*\};/);
   assert.match(bridge, /paintSceneClasses\(\);\s*\n\s*syncAudio\(\);\s*\n\s*bindings\.onSettingChange\?\.\(enabled\);/);
   assert.match(bridge, /cinema\.open\(\);\s*\n\s*syncAudio\(\); \/\/ same room, new auditorium: swap the reverb preset live/);
   assert.match(bridge, /audio\?\.dispose\(\);\s*\n\s*audio = null;/);

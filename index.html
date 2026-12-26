@@ -3741,6 +3741,16 @@ function chooseView(view) {
   window.forkimiCinema?.setView(cinemaView());
   options.hidden = true;
 }
+const cinemaMixes = [[0, 'Off'], [0.6, 'Subtle'], [1, 'Theater'], [1.2, 'Immersive']];
+function cinemaMix() {
+  return cinemaMixes.find(([scale]) => scale === user?.cinemaMix) || cinemaMixes[2];
+}
+function chooseMix(scale) {
+  user.cinemaMix = scale;
+  save();
+  window.forkimiCinema?.setMix(cinemaMix()[0]);
+  playerOptions('reverb', true);
+}
 function cinemaSpill() {
   return [0, 0.55, 1, 1.4].includes(user?.cinemaSpill) ? user.cinemaSpill : 1;
 }
@@ -4282,6 +4292,10 @@ function playerOptions(kind, refresh = false) {
       html += '<small>No alternate servers</small>';
     }
     options.innerHTML = html;
+  } else if (kind === 'reverb') {
+    options.innerHTML = '<b>Theater reverb</b>' + cinemaMixes.map(([scale, label]) =>
+      item(label, 'chooseMix(' + scale + ')', scale === cinemaMix()[0])).join('') +
+      '<small>Adjust the reflections in Cinema Mode. The room follows your scene. Dialogue volume stays the same.</small>';
   } else if (kind === 'view') {
     options.innerHTML = '<b>IMAX seat</b>' + Object.entries(cinemaViews).map(([id, label]) =>
       item(label, "chooseView('" + id + "')", id === cinemaView())).join('') +
@@ -4319,6 +4333,7 @@ function playerOptions(kind, refresh = false) {
       '<hr><b>Auditorium</b>' +
       item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
       item('Cinema scene · ' + (cinemaScene() === 'imax' ? 'IMAX 3D' : 'Classic'), "playerOptions('cinemascene')") +
+      item('Reverb · ' + cinemaMix()[1], "playerOptions('reverb')") +
       item('Cinema screen size', "playerOptions('cinemasize')") +
       (cinemaScene() === 'imax' ?
       item('Seat · ' + cinemaViews[cinemaView()], "playerOptions('view')") +
@@ -4597,6 +4612,7 @@ window.VANTA_PLAYER = {
   getTitle: () => $('playerTop').querySelector('b')?.textContent || 'VANTA Cinema',
   getCinemaScreenSize: () => (user ? cinemaScreenSize() : 1.25),
   setCinemaScene,
+  getCinemaMix: () => cinemaMix()[0],
   getCinemaView: cinemaView,
   getCinemaSpill: cinemaSpill,
   getCinemaScene: () => (user ? cinemaScene() : 'imax'),
@@ -4631,6 +4647,7 @@ window.VANTA_PLAYER = {
       getCustomSubtitleLanguage: bindings.getCustomSubtitleLanguage,
       getTitle: bindings.getTitle,
       getScreenSize: bindings.getCinemaScreenSize,
+      getMix: bindings.getCinemaMix,
       getView: bindings.getCinemaView,
       getSpill: bindings.getCinemaSpill,
       getScene: bindings.getCinemaScene,
@@ -4655,6 +4672,7 @@ window.VANTA_PLAYER = {
     syncTitle() {
       cinemaInstallation?.syncTitle();
     },
+    setMix(scale) { cinemaInstallation?.setMix(scale); },
     setView(view) { cinemaInstallation?.setView(view); },
     setSpill(level) { cinemaInstallation?.setSpill(level); },
     setScreenSize(size) {
