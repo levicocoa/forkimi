@@ -163,6 +163,8 @@ const DEFAULT_STATE: CinemaState = {
   lookSensitivity: 1,
   ambientMotion: true,
   screenSize: 1.25,
+  ambilight: false,
+  screenFill: false,
   theme: 'theater',
   subtitle: '',
   subtitleLanguage: 'off',
@@ -197,6 +199,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     lookSensitivity: options.lookSensitivity ?? 1,
     ambientMotion: options.ambientMotion ?? !reducedMotion,
     screenSize: THREE.MathUtils.clamp(options.screenSize ?? 1.25, 1, 1.8),
+    ambilight: options.ambilight ?? false,
+    screenFill: options.screenFill ?? false,
     // Any unknown or missing theme name falls back to 'theater'; external themes
     // (their own engine outside this module) build the theater scene here.
     theme: sceneThemeFor(normalizeCinemaTheme(options.theme ?? CINEMA_THEME_DEFAULT)),
@@ -208,6 +212,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     lookSensitivity: settings.lookSensitivity,
     ambientMotion: settings.ambientMotion,
     screenSize: settings.screenSize,
+    ambilight: settings.ambilight,
+    screenFill: settings.screenFill,
     theme: settings.theme,
   };
 
@@ -531,6 +537,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     state.lookSensitivity = settings.lookSensitivity;
     state.ambientMotion = settings.ambientMotion;
     state.screenSize = settings.screenSize;
+    state.ambilight = settings.ambilight;
+    state.screenFill = settings.screenFill;
     state.theme = settings.theme;
     const fullscreenElement = document.fullscreenElement;
     state.fullscreen = nativeFullscreen || fullscreenElement === container || fullscreenElement === root || Boolean(fullscreenElement?.contains(container));
@@ -1142,6 +1150,9 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
         settings.screenSize = THREE.MathUtils.clamp(patch.screenSize, 1, 1.8);
         setSeatTargets();
       }
+      // Ambilight and fill-screen exist only in the IMAX scene; the classic room remembers them.
+      if (patch.ambilight !== undefined) settings.ambilight = patch.ambilight;
+      if (patch.screenFill !== undefined) settings.screenFill = patch.screenFill;
       if (patch.theme !== undefined) {
         // The theme name is clamped to a known theme with a 'theater' fallback,
         // then routed to a scene this module can build. An unchanged name is a

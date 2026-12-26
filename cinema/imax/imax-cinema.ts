@@ -50,6 +50,8 @@ const DEFAULT_STATE: CinemaState = {
   ambientMotion: true,
   screenSize: 1.25,
   theme: 'imax',
+  ambilight: false,
+  screenFill: false,
   subtitle: '',
   subtitleLanguage: 'off',
   textureMode: 'none',
@@ -72,6 +74,8 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
     lookSensitivity: options.lookSensitivity ?? 1,
     ambientMotion: options.ambientMotion ?? !reducedMotion,
     screenSize: clamp(options.screenSize ?? 1.25, 1, 1.8),
+    ambilight: options.ambilight ?? false,
+    screenFill: options.screenFill ?? false,
   };
   const state: CinemaState = {
     ...DEFAULT_STATE,
@@ -80,6 +84,8 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
     lookSensitivity: settings.lookSensitivity,
     ambientMotion: settings.ambientMotion,
     screenSize: settings.screenSize,
+    ambilight: settings.ambilight,
+    screenFill: settings.screenFill,
   };
 
   const root = document.createElement('div');
@@ -215,6 +221,8 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
     state.lookSensitivity = settings.lookSensitivity;
     state.ambientMotion = settings.ambientMotion;
     state.screenSize = settings.screenSize;
+    state.ambilight = settings.ambilight;
+    state.screenFill = settings.screenFill;
     const fullscreenElement = document.fullscreenElement;
     state.fullscreen =
       nativeFullscreen || fullscreenElement === container || Boolean(fullscreenElement?.contains(container));
@@ -446,6 +454,8 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
   document.addEventListener('fullscreenchange', pushState);
 
   cinema.setScreenScale(settings.screenSize / 1.25);
+  cinema.setAmbilight(settings.ambilight);
+  cinema.setFitMode(settings.screenFill ? 'fill' : 'fit');
   attachVideo(options.videoElement || null);
   if (options.autoOpen) open();
 
@@ -467,6 +477,14 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
         settings.screenSize = clamp(patch.screenSize, 1, 1.8);
         // 1.25x (the site's "Medium") keeps the scene's reference framing; other sizes zoom.
         cinema.setScreenScale(settings.screenSize / 1.25);
+      }
+      if (patch.ambilight !== undefined) {
+        settings.ambilight = !!patch.ambilight;
+        cinema.setAmbilight(settings.ambilight);
+      }
+      if (patch.screenFill !== undefined) {
+        settings.screenFill = !!patch.screenFill;
+        cinema.setFitMode(settings.screenFill ? 'fill' : 'fit');
       }
       pushState();
     },

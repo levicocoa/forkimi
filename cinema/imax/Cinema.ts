@@ -5,11 +5,16 @@ import { Builder } from "./builder";
 import { buildSeatLayout, CENTER_X, EYE, floorAt, REF, ROOM, SCREEN, type SeatInfo } from "./config";
 import { buildFloor } from "./floor";
 import { createMaterials, type Materials } from "./materials";
-import { createScreen, type ScreenSource } from "./screen";
+import { createScreen, type ScreenFit, type ScreenSource } from "./screen";
 import { buildSeats } from "./seats";
 
 export type Quality = "low" | "medium" | "high";
 export type ViewName = "home" | "centre" | "front" | "back" | "booth";
+
+/** Ambilight washes: left wall, right wall, and the ceiling cloud in front of the screen. */
+type AmbiZone = "left" | "right" | "top";
+const AMBI_ZONES: AmbiZone[] = ["left", "right", "top"];
+const WHITE = new THREE.Color(1, 1, 1);
 
 export interface CinemaEvents {
   onHover(label: string | null): void;
@@ -60,6 +65,19 @@ export class Cinema {
   private hemi!: THREE.HemisphereLight;
   /** Room lights that dim down while the movie plays (washes, pilasters and the gantry/sconce house lights). */
   private dimLights: { light: THREE.PointLight; base: number }[] = [];
+  /** Ambilight (off by default): coloured wall/ceiling glows and lamps fed by the movie's edges. */
+  private ambiOn = false;
+  private ambiLevel = 0;
+  private ambiGroup = new THREE.Group();
+  private ambiGeo!: THREE.PlaneGeometry;
+  private ambiMats: Partial<Record<AmbiZone, THREE.MeshBasicMaterial>> = {};
+  private ambiLights: { light: THREE.PointLight; zone: AmbiZone }[] = [];
+  private ambiTints: Record<AmbiZone, THREE.Color> = {
+    left: new THREE.Color(),
+    right: new THREE.Color(),
+    top: new THREE.Color(),
+  };
+  private ambiPower: Record<AmbiZone, number> = { left: 0, right: 0, top: 0 };
   private houseLevel = 1;
   private houseTarget = 1;
   private screenScale = 1;
@@ -104,6 +122,7 @@ export class Cinema {
     this.materials = createMaterials();
     this.build();
     this.addLights();
+    this.buildAmbilight();
     this.updateHouseLights();
     this.setQuality(quality);
 
@@ -334,6 +353,111 @@ export class Cinema {
     this.hemi.intensity = 1.25 * k;
   }
 
+  /* ---------------------------------------------- ambilight ---------------------------------------------- */
+
+  /**
+   * Philips-style Ambilight: soft additive colour fields on both side walls and on the
+   * ceiling cloud nearest the screen, plus matching point lamps that tint the seats. It is
+   * built hidden, excluded from lighting while hidden, and only feeds from edge colours
+   * of a real picture (the idle house screen never turns it on).
+   */
+  private buildAmbilight() {
+    this.ambiGeo = new THREE.PlaneGeometry(1, 1);
+    const C = ROOM.ceil;
+    const glow = (zone: AmbiZone, w: number, h: number, x: number, y: number, z: number, rx: number, ry: number) => {
+      const mat = (this.ambiMats[zone] ??= new THREE.MeshBasicMaterial({
+        map: this.materials.glow,
+        color: 0x000000,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }));
+      const mesh = new THREE.Mesh(this.ambiGeo, mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, 0);
+      mesh.scale.set(w, h, 1);
+      this.ambiGroup.add(mesh);
+    };
+    const lamp = (zone: AmbiZone, x: number, y: number, z: number, dist: number) => {
+      const light = new THREE.PointLight(0xffffff, 0, dist, 2);
+      light.position.set(x, y, z);
+      this.ambiGroup.add(light);
+      this.ambiLights.push({ light, zone });
+    };
+    // Side walls, standing just proud of the thickest acoustic panels, and the ceiling.
+    for (const z of [-10.5, -2.5, 5.5]) {
+      glow("left", 10, 10, ROOM.left + 0.34, 1.6, z, 0, Math.PI / 2);
+      glow("right", 10, 10, ROOM.right - 0.34, 1.6, z, 0, -Math.PI / 2);
+      lamp("left", ROOM.left + 1.4, 2.2, z, 17);
+      lamp("right", ROOM.right - 1.4, 2.2, z, 17);
+    }
+    for (const x of [4.6, CENTER_X, 14.6]) {
+      glow("top", 11, 11, x, C - 0.6, -13.2, Math.PI / 2, 0);
+      lamp("top", x, C - 1.4, -13.6, 16);
+    }
+    this.ambiGroup.visible = false;
+    this.scene.add(this.ambiGroup);
+  }
+
+  /** Turn the Ambilight on/off live (default off). Fades in and out; house lights are untouched. */
+  setAmbilight(enabled: boolean) {
+    const next = !!enabled;
+    if (next === this.ambiOn) return;
+    this.ambiOn = next;
+    this.applyAmbilight();
+    this.dirty = true;
+  }
+
+  get ambilight() {
+    return this.ambiOn;
+  }
+
+  /**
+   * Vivid wall colour + strength (0..1) from one smoothed edge colour of the picture.
+   * The hue is normalised to full brightness and its saturation pushed, so pale scenes
+   * still throw real colour; strength follows the edge's luminance, gamma-lifted so dark
+   * scenes glow a little instead of vanishing.
+   */
+  private ambiTint(source: THREE.Color, out: THREE.Color) {
+    const max = Math.max(source.r, source.g, source.b, 1e-4);
+    const r = source.r / max;
+    const g = source.g / max;
+    const b = source.b / max;
+    const l = r * 0.2126 + g * 0.7152 + b * 0.0722;
+    const vivid = 1.45;
+    const push = (c: number) => Math.min(1, Math.max(0, l + (c - l) * vivid));
+    out.setRGB(push(r), push(g), push(b));
+    const lum = source.r * 0.2126 + source.g * 0.7152 + source.b * 0.0722;
+    return Math.min(1, Math.pow(lum, 0.6) * 1.15);
+  }
+
+  /** Push the eased Ambilight level and the current edge colours to the glows and lamps. */
+  private applyAmbilight() {
+    const show = this.ambiOn || this.ambiLevel > 0.002;
+    if (this.ambiGroup.visible !== show) {
+      this.ambiGroup.visible = show;
+      this.dirty = true;
+    }
+    if (!show) return;
+    const amb = this.screen.ambient;
+    // No Ambilight over the idle house screen: only a real picture throws colour.
+    const fade = this.ambiLevel * (this.screen.source !== "house" ? 1 : 0);
+    for (const zone of AMBI_ZONES) {
+      this.ambiPower[zone] = this.ambiTint(amb[zone], this.ambiTints[zone]);
+      const mat = this.ambiMats[zone];
+      if (mat) {
+        mat.color.copy(this.ambiTints[zone]);
+        mat.opacity = 0.62 * this.ambiPower[zone] * fade;
+      }
+    }
+    for (const { light, zone } of this.ambiLights) {
+      light.color.copy(this.ambiTints[zone]);
+      light.intensity = (zone === "top" ? 12 : 18) * this.ambiPower[zone] * fade;
+    }
+  }
+
   /* ------------------------------------------------ camera ----------------------------------------------- */
 
   /** Level camera with a lens shift, so verticals stay vertical like an architectural photograph. */
@@ -486,6 +610,16 @@ export class Cinema {
     this.dirty = true;
   }
 
+  /** "fit" keeps the whole movie with bars; "fill" crops the edges to cover 100% of the screen. */
+  setFitMode(mode: ScreenFit) {
+    if (!this.screen.setFitMode(mode)) return;
+    this.dirty = true;
+  }
+
+  getFitMode(): ScreenFit {
+    return this.screen.fitMode;
+  }
+
   /** Measured geometry of the model screen (metres) used to fit the movie picture. */
   getScreenMetrics() {
     return this.screen.metrics;
@@ -504,6 +638,7 @@ export class Cinema {
     this.events.onSource("video");
   }
 
+  /** Screen spill follows the smoothed colour from screen.ts, so cuts glide instead of stepping. */
   private tintLights() {
     const c = this.screen.average;
     const house = this.screen.source === "house";
@@ -512,12 +647,13 @@ export class Cinema {
       if (house) l.color.set(0xffdcb4);
       else {
         const max = Math.max(c.r, c.g, c.b, 0.001);
-        l.color.setRGB(c.r / max, c.g / max, c.b / max).lerp(new THREE.Color(1, 1, 1), 0.2);
+        l.color.setRGB(c.r / max, c.g / max, c.b / max).lerp(WHITE, 0.2);
       }
       l.intensity = house ? 1.25 : 0.2 + Math.min(1.8, lum * 5);
     }
     this.key.color.copy(this.screenLights[1].color);
     this.key.intensity = house ? 0.55 : 0.1 + Math.min(0.7, lum * 2);
+    this.applyAmbilight();
   }
 
   resize() {
@@ -720,6 +856,14 @@ export class Cinema {
       this.dirty = true;
     }
     if (this.walk(dt)) this.dirty = true;
+    // Ambilight fade: in while an enabled Ambilight can follow a picture, out when off or idle.
+    const ambiTarget = this.ambiOn && this.screen.source !== "house" ? 1 : 0;
+    if (Math.abs(this.ambiLevel - ambiTarget) > 0.002) {
+      this.ambiLevel += (ambiTarget - this.ambiLevel) * (1 - Math.exp(-dt * 3.4));
+      if (Math.abs(this.ambiLevel - ambiTarget) <= 0.002) this.ambiLevel = ambiTarget;
+      this.applyAmbilight();
+      this.dirty = true;
+    }
     if (this.screen.update(now)) {
       this.tintLights();
       this.dirty = true;
@@ -770,6 +914,9 @@ export class Cinema {
     this.materials.textures.forEach((t) => t.dispose());
     this.extras.forEach((x) => x.dispose());
     this.dimLights.forEach(({ light }) => light.dispose());
+    this.ambiLights.forEach(({ light }) => light.dispose());
+    this.ambiGeo.dispose();
+    Object.values(this.ambiMats).forEach((m) => m?.dispose());
     this.key.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
