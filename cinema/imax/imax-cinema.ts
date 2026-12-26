@@ -56,8 +56,8 @@ const DEFAULT_STATE: CinemaState = {
 };
 
 /** House-light targets: movie playing, paused/buffering, and closed. */
-const DIM_PLAYING = 0.16;
-const DIM_IDLE = 0.42;
+const DIM_PLAYING = 0; // movie-time: house blacked out, only the screen (and aisle steps) light the room
+const DIM_IDLE = 0.55;
 const DIM_OFF = 1;
 
 export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
@@ -160,7 +160,7 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
     if (cinema.getScreenSource() !== next) cinema.setSource(next);
   };
 
-  /** Movie playing -> deep dim; paused, buffering or still loading -> half house. */
+  /** Movie playing -> lights out; paused, buffering or still loading -> dimmed house. */
   const syncDimmer = () => {
     if (!state.isOpen || isClosing || destroyed) cinema.setHouseLevel(DIM_OFF);
     else if (isPlaying() && screenReady()) cinema.setHouseLevel(DIM_PLAYING);

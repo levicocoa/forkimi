@@ -56,8 +56,9 @@ export class Cinema {
   private extras: { dispose(): void }[] = [];
   private screenLights: THREE.RectAreaLight[] = [];
   private key!: THREE.DirectionalLight;
+  private fill!: THREE.DirectionalLight;
   private hemi!: THREE.HemisphereLight;
-  /** Extra house lights that dim down while the movie plays. */
+  /** Room lights that dim down while the movie plays (washes, pilasters and the gantry/sconce house lights). */
   private dimLights: { light: THREE.PointLight; base: number }[] = [];
   private houseLevel = 1;
   private houseTarget = 1;
@@ -254,26 +255,30 @@ export class Cinema {
     this.key.shadow.normalBias = 0.04;
     this.scene.add(this.key, this.key.target);
 
-    const point = (color: number, intensity: number, x: number, y: number, z: number, dist = 0) => {
+    // Every room light goes on the dimmer with the house lights, so at movie time the
+    // only light left is the screen itself (plus the two aisle step lights below, which
+    // stay on as guides).
+    const point = (color: number, intensity: number, x: number, y: number, z: number, dist = 0, dim = true) => {
       const l = new THREE.PointLight(color, intensity, dist, 2);
       l.position.set(x, y, z);
       this.scene.add(l);
+      if (dim) this.dimLights.push({ light: l, base: intensity });
     };
     point(0xffd2a6, 9, 6.5, 1.2, -0.2, 16); // warm spill over the near rows and carpet
     point(0xffd4ae, 22, 19, 4, -9, 22); // right wall wash
     point(0xffd4ae, 12, 0.2, 2.5, -9.5, 18); // left wall wash
     point(0xffd7b0, 16, 9.6, 7, 6, 24); // rear house light
     point(0xffd7b0, 9, 9.6, 7.3, 14, 8); // projection booth
-    point(0x3f86ff, 0.35, 1.35, -1.4, -3, 4); // step lighting bounce
-    point(0x3f86ff, 0.5, 1.35, -3.6, -8, 4);
+    point(0x3f86ff, 0.35, 1.35, -1.4, -3, 4, false); // step lighting bounce: stays on
+    point(0x3f86ff, 0.5, 1.35, -3.6, -8, 4, false);
     point(0xffd4ae, 24, 19.5, 0.5, -15.5, 20); // front-right pilaster
     point(0xffd4ae, 9, -0.8, 1, -15.5, 12); // front-left louvres
 
     // Bounce from the rear of the house, revealing the shape of the seat backs.
-    const fill = new THREE.DirectionalLight(0xf0d2b0, 0.34);
-    fill.position.set(2, 8, 9);
-    fill.target.position.set(9, -3, -8);
-    this.scene.add(fill, fill.target);
+    this.fill = new THREE.DirectionalLight(0xf0d2b0, 0.34);
+    this.fill.position.set(2, 8, 9);
+    this.fill.target.position.set(9, -3, -8);
+    this.scene.add(this.fill, this.fill.target);
 
     this.addHouseLights();
   }
@@ -313,16 +318,20 @@ export class Cinema {
   }
 
   private updateHouseLights() {
-    const k = this.houseLevel;
+    // Steep dimmer curve: half house already feels like a cinema, and movie time
+    // (houseLevel 0) is effectively blacked out - a 20x drop on the dimmed lights and
+    // 25-33x on the visible fixtures. Only the screen and the aisle step lights remain.
+    const k = this.houseLevel * this.houseLevel;
     for (const { light, base } of this.dimLights) light.intensity = base * (0.05 + 0.95 * k);
     // The visible bulbs, sconce fittings, gantry work lamps and booth lamp are baked
     // MeshBasicMaterial fixtures; dim their shared materials with the same level.
     const m = this.materials;
-    m.warmBulb.color.setHex(0xfff1cf).multiplyScalar(0.18 + 0.82 * k);
-    m.amberDot.color.setHex(0x8a6c3c).multiplyScalar(0.22 + 0.78 * k);
-    m.sconce.color.setHex(0xb59a72).multiplyScalar(0.16 + 0.84 * k);
-    m.boothLamp.color.setHex(0x6a5844).multiplyScalar(0.32 + 0.68 * k);
-    this.hemi.intensity = 0.72 + 0.53 * k;
+    m.warmBulb.color.setHex(0xfff1cf).multiplyScalar(0.03 + 0.97 * k);
+    m.amberDot.color.setHex(0x8a6c3c).multiplyScalar(0.04 + 0.96 * k);
+    m.sconce.color.setHex(0xb59a72).multiplyScalar(0.03 + 0.97 * k);
+    m.boothLamp.color.setHex(0x6a5844).multiplyScalar(0.08 + 0.92 * k);
+    this.fill.intensity = 0.34 * (0.04 + 0.96 * k);
+    this.hemi.intensity = 1.25 * k;
   }
 
   /* ------------------------------------------------ camera ----------------------------------------------- */

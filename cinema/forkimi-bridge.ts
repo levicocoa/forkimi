@@ -1,5 +1,6 @@
 import { initCinemaMode, type CinemaMode, type CinemaModeOptions } from './index';
 import { initImaxCinema } from './imax/imax-cinema';
+import { attachCinemaAudio, type CinemaAudio } from './cinema-audio';
 
 /** Which auditorium Cinema Mode builds. `imax` is the new 3D scene, `classic` the old one. */
 export type ForkimiCinemaScene = 'imax' | 'classic';
@@ -68,8 +69,22 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
   let active = false;
   let cinema!: CinemaMode;
   let hasScene = false;
+  let audio: CinemaAudio | null = null;
   const sceneName = (): ForkimiCinemaScene => (bindings.getScene?.() === 'classic' ? 'classic' : 'imax');
   let currentScene: ForkimiCinemaScene = sceneName();
+
+  // Theatre reverb on the existing video element. Created on the first Cinema entry so
+  // the page never touches audio before the user asks for it; while Cinema Mode is
+  // closed the wet path fades to zero and the film plays completely dry.
+  const syncAudio = () => {
+    if (!active) {
+      audio?.setPreset(null);
+      return;
+    }
+    audio ??= attachCinemaAudio(bindings.video, (message) => bindings.notify(message));
+    audio.setPreset(currentScene);
+    audio.unlock();
+  };
 
   const paintSceneClasses = () => {
     bindings.player.classList.toggle('cinema-classic', active && currentScene === 'classic');
@@ -80,6 +95,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     active = enabled;
     bindings.player.classList.toggle('cinema-active', enabled);
     paintSceneClasses();
+    syncAudio();
     bindings.onSettingChange?.(enabled);
   };
 
@@ -167,6 +183,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
       cinema = createScene();
       hasScene = true;
       cinema.open();
+      syncAudio(); // same room, new auditorium: swap the reverb preset live
     } catch (error) {
       setActive(false);
       bindings.notify(error instanceof Error ? error.message : String(error));
@@ -186,6 +203,8 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
       document.removeEventListener('keydown', onEscape, true);
       if (hasScene) cinema.destroy();
       hasScene = false;
+      audio?.dispose();
+      audio = null;
       installations.delete(bindings.player);
       host.remove();
       style.remove();
