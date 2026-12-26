@@ -3,6 +3,7 @@ import { initImaxCinema } from './imax/imax-cinema';
 import { resolveRenderTier } from './perf';
 import { CINEMA_THEME_DEFAULT, normalizeCinemaTheme, sceneThemeFor } from './themes';
 import type { CinemaQuality, CinemaThemeName } from './types';
+import { attachCinemaAudio, type CinemaAudio, type CinemaAudioPreset } from './cinema-audio';
 
 /** Which engine builds Cinema Mode: the IMAX scene or the theme-driven auditorium. */
 type CinemaEngine = 'imax' | 'scene';
@@ -92,6 +93,44 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
   const engineFor = (theme: CinemaThemeName): CinemaEngine => (theme === 'imax' ? 'imax' : 'scene');
   let currentTheme: CinemaThemeName = themeName();
 
+  /** The only theme with cinema sound: the built-in theater auditorium. */
+  const AUDIO_THEME: CinemaThemeName = 'theater';
+  /** Reverb preset for a theme, or `null` for themes that play completely dry. */
+  const audioPresetFor = (theme: CinemaThemeName): CinemaAudioPreset | null => (theme === AUDIO_THEME ? 'classic' : null);
+  let audio: CinemaAudio | null = null;
+
+  // Theatre reverb on the existing video element, for the built-in theater only: the
+  // IMAX and Moon themes stay dry. Created on the first Cinema entry so the page never
+  // touches audio before the user asks for it; while Cinema Mode is closed (or another
+  // theme is selected) the wet path fades to zero and the film plays completely dry.
+  // The audio layer is optional: if Web Audio throws, Cinema Mode keeps working.
+  const syncAudio = () => {
+    const preset = active ? audioPresetFor(currentTheme) : null;
+    if (!preset) {
+      try {
+        audio?.setPreset(null);
+      } catch {
+        // Sound is optional; the movie keeps its native audio.
+      }
+      return;
+    }
+    if (!audio) {
+      try {
+        audio = attachCinemaAudio(bindings.video, (message) => bindings.notify(message));
+      } catch (error) {
+        audio = null;
+        bindings.notify('Cinema sound is not available; playing the normal audio.');
+        return;
+      }
+    }
+    try {
+      audio.setPreset(preset);
+      audio.unlock();
+    } catch {
+      // Sound is optional; the movie keeps its native audio.
+    }
+  };
+
   const paintSceneClasses = () => {
     const imax = engineFor(currentTheme) === 'imax';
     bindings.player.classList.toggle('cinema-classic', active && !imax);
@@ -102,6 +141,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     active = enabled;
     bindings.player.classList.toggle('cinema-active', enabled);
     paintSceneClasses();
+    syncAudio();
     bindings.onSettingChange?.(enabled);
   };
 
@@ -186,6 +226,8 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
       // Same engine (theater <-> Moon): CinemaMode rebuilds its own scene live.
       currentTheme = next;
       if (hasScene) cinema.setSettings({ theme: next });
+      // The theater-only reverb follows the theme: Moon plays dry, theater brings it back.
+      syncAudio();
       return;
     }
     const wasOpen = active && hasScene && cinema.getState().isOpen;
@@ -200,6 +242,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
       cinema = createScene(next);
       hasScene = true;
       cinema.open();
+      syncAudio(); // same room, new auditorium: swap the reverb preset live
     } catch (error) {
       setActive(false);
       bindings.notify(error instanceof Error ? error.message : String(error));
@@ -219,6 +262,12 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
       document.removeEventListener('keydown', onEscape, true);
       if (hasScene) cinema.destroy();
       hasScene = false;
+      try {
+        audio?.dispose();
+      } catch {
+        // Sound is optional; teardown must still finish.
+      }
+      audio = null;
       installations.delete(bindings.player);
       host.remove();
       style.remove();

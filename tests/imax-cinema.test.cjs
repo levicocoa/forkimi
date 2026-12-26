@@ -169,10 +169,23 @@ test('house lights dim while the movie plays and come back up when paused or clo
     assert.match(imaxCinema, new RegExp(`m\\.${fixture}\\.color\\.setHex\\(0x[0-9a-f]+\\)\\.multiplyScalar\\(`), `${fixture} fixture must dim with the house lights`);
   }
   assert.match(imaxCinema, /this\.houseLevel \+= \(this\.houseTarget - this\.houseLevel\) \* \(1 - Math\.exp\(-dt \* 1\.7\)\);/);
+  // Movie-time blackout: every room wash/pilaster/fill/hemisphere light rides the same
+  // dimmer as the house lights, the curve is squared, and only the two aisle step lights
+  // (marked dim = false) stay on. A literal 0.05 floor keeps the dimmed lights 20x darker.
+  assert.match(imaxCinema, /if \(dim\) this\.dimLights\.push\(\{ light: l, base: intensity \}\);/);
+  assert.equal((imaxCinema.match(/point\(0x[0-9a-f]+, [\d.]+, [^)]*, false\)/g) || []).length, 2, 'only the two aisle step lights stay on');
+  assert.match(imaxCinema, /const k = this\.houseLevel \* this\.houseLevel;/);
+  assert.match(imaxCinema, /this\.fill\.intensity = 0\.34 \* \(0\.04 \+ 0\.96 \* k\);/);
+  assert.match(imaxCinema, /this\.hemi\.intensity = 1\.25 \* k;/);
+  for (const fixture of ['warmBulb', 'amberDot', 'sconce', 'boothLamp']) {
+    const floor = Number(imaxCinema.match(new RegExp(`m\\.${fixture}\\.color\\.setHex\\(0x[0-9a-f]+\\)\\.multiplyScalar\\((0\\.[\\d]+) \\+`))[1]);
+    assert.ok(floor > 0 && floor <= 0.08, `${fixture} must be nearly off at movie time (floor ${floor})`);
+  }
 
   const playing = Number(adapter.match(/const DIM_PLAYING = ([\d.]+);/)[1]);
   const idle = Number(adapter.match(/const DIM_IDLE = ([\d.]+);/)[1]);
   const off = Number(adapter.match(/const DIM_OFF = ([\d.]+);/)[1]);
+  assert.equal(playing, 0, 'movie-time target blacks the house out');
   assert.ok(playing < idle && idle < off && off === 1, 'dimmer targets: playing < paused < closed');
   assert.match(adapter, /else if \(isPlaying\(\) && screenReady\(\)\) cinema\.setHouseLevel\(DIM_PLAYING\);\s*\n\s*else cinema\.setHouseLevel\(DIM_IDLE\);/);
   assert.match(adapter, /cinema\.setHouseLevel\(DIM_OFF\);/);
