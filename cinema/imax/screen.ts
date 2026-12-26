@@ -13,6 +13,9 @@ export function screenPoint(u: number, v: number, off = 0) {
 
 export type ScreenSource = "house" | "film" | "video";
 
+/** "fit" = whole movie with bars, "fill" = cropped to cover 100% of the screen (like object-fit: cover). */
+export type ScreenFit = "fit" | "fill";
+
 export interface ScreenMetrics {
   /** True curved width of the model screen in metres (arc length along the bottom edge). */
   width: number;
@@ -66,19 +69,40 @@ export function measureScreen(NU = 96, NV = 24): ScreenMetrics {
 }
 
 /**
- * Letterbox / pillarbox a picture of the given aspect into the measured playable area.
- * Returns the rectangle in screen metres: x/y = bottom-left corner, w/h = size.
+ * Letterbox / pillarbox ("fit", default) or crop-to-cover ("fill") a picture of the given
+ * aspect into the measured playable area. Returns the rectangle in screen metres:
+ * x/y = bottom-left corner, w/h = size. In "fill" mode the rectangle is at least as large
+ * as the playable area; the shader's `inside` test crops whatever hangs over the edges.
  */
-export function fitRect(aspect: number, m: ScreenMetrics = measureScreen()) {
+export function fitRect(aspect: number, m: ScreenMetrics = measureScreen(), mode: ScreenFit = "fit") {
   const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9;
   let w = m.width;
   let h = w / safeAspect;
-  if (h > m.height) {
+  if (mode === "fill") {
+    if (h < m.height) {
+      h = m.height;
+      w = h * safeAspect;
+    }
+  } else if (h > m.height) {
     h = m.height;
     w = h * safeAspect;
   }
   return { x: (m.width - w) / 2, y: m.bottom + (m.height - h) / 2, w, h };
 }
+
+/**
+ * Light-spill smoothing. The 8x8 probe is read on every screen frame (~30 Hz) and the
+ * colour eases towards the new sample exponentially, so cuts and flashes glide instead
+ * of stepping, with only a ~0.1 s lag behind the picture.
+ */
+export const SPILL = {
+  /** Time constant in seconds: 63% of a colour step has landed after this long, 95% after 3x. */
+  tau: 0.11,
+  /** A longer gap between samples means a pause/seek/source change: snap, don't glide. */
+  snapGap: 0.4,
+  /** Pixels in the two outer columns (or rows) of the 8x8 probe that feed one Ambilight edge. */
+  edgePixels: 16,
+};
 
 export interface ScreenHooks {
   /** Fired once when the movie cannot be sampled (cross-origin without CORS). */
@@ -176,9 +200,13 @@ export function createScreen(hooks?: ScreenHooks) {
   /** Measured from the model screen's own surface (metres), not from a guessed aspect. */
   const metrics = measureScreen(NU, NV);
 
-  /** Letterbox / pillarbox the source into the measured flat-topped area of the screen. */
-  const fit = (aspect: number) => {
-    const r = fitRect(aspect, metrics);
+  let fitMode: ScreenFit = "fit";
+  let currentAspect = 16 / 9;
+
+  /** Letterbox / pillarbox ("fit") or crop-to-cover ("fill") the source in the measured flat-topped area. */
+  const fit = (aspect: number, mode: ScreenFit = fitMode) => {
+    currentAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9;
+    const r = fitRect(currentAspect, metrics, mode);
     material.uniforms.uRect.value.set(r.x, r.y, r.w, r.h);
   };
 
@@ -206,14 +234,38 @@ export function createScreen(hooks?: ScreenHooks) {
     wakeUntil = Math.max(wakeUntil, performance.now() + ms);
   };
 
+  const PROBE = 8;
+  const EDGE = 2; // columns / rows along each edge of the probe
   const probe = document.createElement("canvas");
-  probe.width = probe.height = 8;
+  probe.width = probe.height = PROBE;
   const probeCtx = probe.getContext("2d", { willReadFrequently: true })!;
   let lastDraw = 0;
-  let lastProbe = 0;
-  const average = new THREE.Color();
+  /** Time of the last raw sample (0 = nothing sampled yet, so the next sample snaps). */
+  let lastSample = 0;
   const house = new THREE.Color().setRGB(0.55, 0.43, 0.3, THREE.SRGBColorSpace);
-  average.copy(house);
+  /** Smoothed whole-frame average the screen lights follow (linear RGB). */
+  const average = house.clone();
+  /** Smoothed left / right / top edge colours of the picture (linear RGB) for the Ambilight. */
+  const ambient = { left: house.clone(), right: house.clone(), top: house.clone() };
+  const target = house.clone();
+  const ambientTarget = { left: house.clone(), right: house.clone(), top: house.clone() };
+
+  /** Jump the eased spill straight to the latest raw sample. */
+  const snapSpill = () => {
+    average.copy(target);
+    ambient.left.copy(ambientTarget.left);
+    ambient.right.copy(ambientTarget.right);
+    ambient.top.copy(ambientTarget.top);
+  };
+  /** Back to the warm idle-house spill (no picture on the screen). */
+  const resetSpill = () => {
+    target.copy(house);
+    ambientTarget.left.copy(house);
+    ambientTarget.right.copy(house);
+    ambientTarget.top.copy(house);
+    snapSpill();
+    lastSample = 0;
+  };
 
   const releaseVideo = () => {
     video?.pause();
@@ -245,7 +297,7 @@ export function createScreen(hooks?: ScreenHooks) {
       source = "house";
       material.uniforms.uMode.value = 0;
       material.uniforms.uMap.value = blank;
-      average.copy(house);
+      resetSpill();
     }
   };
 
@@ -259,6 +311,7 @@ export function createScreen(hooks?: ScreenHooks) {
     if (source === "video" && attached) detachVideo(true);
     attached = element;
     sampleBroken = false;
+    lastSample = 0; // first frame of a new video snaps the spill instead of gliding from the old one
     attachedTex = new THREE.VideoTexture(element);
     attachedTex.colorSpace = THREE.SRGBColorSpace;
     attachedTex.minFilter = THREE.LinearFilter;
@@ -294,16 +347,29 @@ export function createScreen(hooks?: ScreenHooks) {
   return {
     mesh,
     average,
+    ambient,
     metrics,
     get source() {
       return source;
     },
+    get fitMode() {
+      return fitMode;
+    },
+    /** "fit" keeps the whole movie with bars; "fill" crops the edges so the picture covers the whole screen. */
+    setFitMode(mode: ScreenFit) {
+      const next: ScreenFit = mode === "fill" ? "fill" : "fit";
+      if (next === fitMode) return false;
+      fitMode = next;
+      fit(currentAspect);
+      return true;
+    },
     setSource(next: ScreenSource) {
       if (next !== "video") releaseVideo();
       source = next;
+      lastSample = 0; // a new source snaps the spill to its first frame
       if (next === "house") {
         material.uniforms.uMode.value = 0;
-        average.copy(house);
+        resetSpill();
         material.uniforms.uMap.value = blank;
       } else if (next === "film") {
         material.uniforms.uMode.value = 1;
@@ -365,20 +431,64 @@ export function createScreen(hooks?: ScreenHooks) {
       } else if (video && video.readyState >= 2) {
         img = video;
       }
-      if (img && !sampleBroken && now - lastProbe > 200) {
-        lastProbe = now;
+      if (img && !sampleBroken) {
+        // Sample on every screen frame. A gap since the previous sample means the picture
+        // was paused, seeked or swapped: snap. Otherwise ease with a fixed time constant.
+        const gap = lastSample ? (now - lastSample) / 1000 : Infinity;
+        lastSample = now;
         try {
-          probeCtx.drawImage(img, 0, 0, 8, 8);
-          const d = probeCtx.getImageData(0, 0, 8, 8).data;
+          probeCtx.drawImage(img, 0, 0, PROBE, PROBE);
+          const d = probeCtx.getImageData(0, 0, PROBE, PROBE).data;
           let r = 0,
             g = 0,
             b = 0;
-          for (let i = 0; i < d.length; i += 4) {
-            r += d[i];
-            g += d[i + 1];
-            b += d[i + 2];
+          let lr = 0,
+            lg = 0,
+            lb = 0,
+            rr = 0,
+            rg = 0,
+            rb = 0,
+            tr = 0,
+            tg = 0,
+            tb = 0;
+          for (let y = 0; y < PROBE; y++) {
+            for (let x = 0; x < PROBE; x++) {
+              const i = (y * PROBE + x) * 4;
+              const cr = d[i],
+                cg = d[i + 1],
+                cb = d[i + 2];
+              r += cr;
+              g += cg;
+              b += cb;
+              // Probe rows run top-down: the first two rows are the top edge of the picture.
+              if (x < EDGE) {
+                lr += cr;
+                lg += cg;
+                lb += cb;
+              }
+              if (x >= PROBE - EDGE) {
+                rr += cr;
+                rg += cg;
+                rb += cb;
+              }
+              if (y < EDGE) {
+                tr += cr;
+                tg += cg;
+                tb += cb;
+              }
+            }
           }
-          average.setRGB(r / 16320, g / 16320, b / 16320, THREE.SRGBColorSpace);
+          const whole = 1 / (255 * PROBE * PROBE);
+          const edge = 1 / (255 * SPILL.edgePixels);
+          target.setRGB(r * whole, g * whole, b * whole, THREE.SRGBColorSpace);
+          ambientTarget.left.setRGB(lr * edge, lg * edge, lb * edge, THREE.SRGBColorSpace);
+          ambientTarget.right.setRGB(rr * edge, rg * edge, rb * edge, THREE.SRGBColorSpace);
+          ambientTarget.top.setRGB(tr * edge, tg * edge, tb * edge, THREE.SRGBColorSpace);
+          const step = gap > SPILL.snapGap ? 1 : 1 - Math.exp(-gap / SPILL.tau);
+          average.lerp(target, step);
+          ambient.left.lerp(ambientTarget.left, step);
+          ambient.right.lerp(ambientTarget.right, step);
+          ambient.top.lerp(ambientTarget.top, step);
         } catch (error) {
           // A cross-origin movie without CORS cannot be sampled or textured. Never retry
           // every frame; keep the neutral spill and tell the host once so it can fall back.

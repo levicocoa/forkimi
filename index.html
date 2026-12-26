@@ -3700,6 +3700,32 @@ function setCinemaScene(scene) {
   playerOptions('cinemascene', true);
   notify('Cinema scene · ' + (v === 'imax' ? 'IMAX 3D' : 'Classic'));
 }
+// IMAX Ambilight (Philips-style wall glow from the movie's edge colours). Off by default.
+function cinemaAmbilight() {
+  return !!(user && user.cinemaAmbilight);
+}
+function setCinemaAmbilight(on) {
+  if (!user) return;
+  const v = !!on;
+  user.cinemaAmbilight = v;
+  save();
+  window.forkimiCinema?.setAmbilight(v);
+  playerOptions('settings', true);
+  notify('Ambilight · ' + (v ? 'On' : 'Off'));
+}
+// IMAX picture: 'fit' shows the whole movie with bars (default), 'fill' crops the edges to cover 100% of the screen.
+function cinemaFill() {
+  return user && user.cinemaScreenFill ? 'fill' : 'fit';
+}
+function setCinemaFill(mode) {
+  if (!user) return;
+  const v = mode === 'fill' ? 'fill' : 'fit';
+  user.cinemaScreenFill = v === 'fill';
+  save();
+  window.forkimiCinema?.setFill(v);
+  playerOptions('cinemafit', true);
+  notify('Cinema picture · ' + (v === 'fill' ? 'Fill screen' : 'Fit (whole movie)'));
+}
 function setVideoFit(mode) {
   user.fitMode = mode === 'cover' || mode === 'fill' || mode === 'stretch' ? mode : 'contain';
   player.classList.toggle('video-fill', user.fitMode === 'cover' || user.fitMode === 'fill');
@@ -4220,6 +4246,12 @@ function playerOptions(kind, refresh = false) {
       cinemaSizes
         .map(([label, size]) => item(label + ' (' + size + 'x)', 'setCinemaScreenSize(' + size + ')', Math.abs(current - size) < 0.01))
         .join('');
+  } else if (kind === 'cinemafit') {
+    const current = cinemaFill();
+    options.innerHTML =
+      '<b>Cinema picture</b>' +
+      item('Fit · whole movie', "setCinemaFill('fit')", current === 'fit') +
+      item('Fill · crop edges (100% screen)', "setCinemaFill('fill')", current === 'fill');
   } else
     options.innerHTML =
       '<b>Playback</b>' +
@@ -4230,6 +4262,8 @@ function playerOptions(kind, refresh = false) {
       item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
       item('Cinema scene · ' + (cinemaScene() === 'imax' ? 'IMAX 3D' : 'Classic'), "playerOptions('cinemascene')") +
       item('Cinema screen size', "playerOptions('cinemasize')") +
+      item('Cinema picture · ' + (cinemaFill() === 'fill' ? 'Fill' : 'Fit'), "playerOptions('cinemafit')") +
+      item('Ambilight · ' + (cinemaAmbilight() ? 'On' : 'Off'), 'setCinemaAmbilight(' + !cinemaAmbilight() + ')', cinemaAmbilight()) +
       item('Audio & subtitles', "playerOptions('tracks')") +
       item('Open video file', "options.hidden=true;$('file').click()") +
       '<hr><b>Keyboard</b><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>N · Next episode &nbsp; Esc · Close</small>';
@@ -4497,6 +4531,8 @@ window.VANTA_PLAYER = {
   getTitle: () => $('playerTop').querySelector('b')?.textContent || 'VANTA Cinema',
   getCinemaScreenSize: () => (user ? cinemaScreenSize() : 1.25),
   getCinemaScene: () => (user ? cinemaScene() : 'imax'),
+  getCinemaAmbilight: () => (user ? cinemaAmbilight() : false),
+  getCinemaFill: () => (user ? cinemaFill() === 'fill' : false),
   setCinemaPreference: (enabled) => {
     if (!user) return;
     user.cinemaMode = enabled;
@@ -4525,6 +4561,8 @@ window.VANTA_PLAYER = {
       getTitle: bindings.getTitle,
       getScreenSize: bindings.getCinemaScreenSize,
       getScene: bindings.getCinemaScene,
+      getAmbilight: bindings.getCinemaAmbilight,
+      getFill: bindings.getCinemaFill,
       onSettingChange: bindings.setCinemaPreference,
     });
     return cinemaInstallation;
@@ -4550,6 +4588,12 @@ window.VANTA_PLAYER = {
     },
     setScene(scene) {
       cinemaInstallation?.setScene(scene === 'classic' ? 'classic' : 'imax');
+    },
+    setAmbilight(on) {
+      cinemaInstallation?.setAmbilight(!!on);
+    },
+    setFill(mode) {
+      cinemaInstallation?.setFill(mode === 'fill');
     },
     destroy() {
       cinemaInstallation?.destroy();

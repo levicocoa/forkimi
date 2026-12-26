@@ -24,6 +24,10 @@ export interface ForkimiCinemaBindings {
   getScreenSize?: () => number;
   /** The auditorium chosen in Settings. Missing/unknown values mean the IMAX scene. */
   getScene?: () => ForkimiCinemaScene;
+  /** Ambilight preference (missing = off). */
+  getAmbilight?: () => boolean;
+  /** IMAX picture: true = fill (crop edges), missing/false = fit (whole movie with bars). */
+  getFill?: () => boolean;
   onSettingChange?: (enabled: boolean) => void;
 }
 
@@ -34,6 +38,10 @@ export interface ForkimiCinemaInstallation {
   toggle: () => void;
   syncTitle: () => void;
   setScreenSize: (size: number) => void;
+  /** Ambilight on/off, applied live (no-op until the first Cinema open). */
+  setAmbilight: (enabled: boolean) => void;
+  /** IMAX picture: true = fill the screen (crop edges), false = fit (whole movie with bars). */
+  setFill: (fill: boolean) => void;
   /** Swap the auditorium while running; an open Cinema Mode reopens in the new scene. */
   setScene: (scene: ForkimiCinemaScene) => void;
   destroy: () => void;
@@ -121,6 +129,8 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     uiMode: 'view',
     keyboardControls: false,
     screenSize: bindings.getScreenSize?.() ?? 1.25,
+    ambilight: bindings.getAmbilight?.() ?? false,
+    screenFill: bindings.getFill?.() ?? false,
     getSubtitleText: bindings.getCustomSubtitleText,
     getSubtitleLanguage: bindings.getCustomSubtitleLanguage,
     onSubtitleRequest: (language) => bindings.captions(language === 'off' ? -1 : 0),
@@ -198,6 +208,8 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     toggle: () => (active ? close() : open()),
     syncTitle,
     setScreenSize: (size: number) => cinema.setSettings({ screenSize: size }),
+    setAmbilight: (enabled: boolean) => cinema.setSettings({ ambilight: enabled }),
+    setFill: (fill: boolean) => cinema.setSettings({ screenFill: fill }),
     setScene,
     destroy: () => {
       document.removeEventListener('keydown', onEscape, true);

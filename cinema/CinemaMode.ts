@@ -42,6 +42,8 @@ const DEFAULT_STATE: CinemaState = {
   lookSensitivity: 1,
   ambientMotion: true,
   screenSize: 1.25,
+  ambilight: false,
+  screenFill: false,
   subtitle: '',
   subtitleLanguage: 'off',
   textureMode: 'none',
@@ -63,6 +65,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     lookSensitivity: options.lookSensitivity ?? 1,
     ambientMotion: options.ambientMotion ?? !reducedMotion,
     screenSize: THREE.MathUtils.clamp(options.screenSize ?? 1.25, 1, 1.8),
+    ambilight: options.ambilight ?? false,
+    screenFill: options.screenFill ?? false,
   };
   const state: CinemaState = {
     ...DEFAULT_STATE,
@@ -71,6 +75,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     lookSensitivity: settings.lookSensitivity,
     ambientMotion: settings.ambientMotion,
     screenSize: settings.screenSize,
+    ambilight: settings.ambilight,
+    screenFill: settings.screenFill,
   };
 
   const root = document.createElement('div');
@@ -239,6 +245,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
     state.lookSensitivity = settings.lookSensitivity;
     state.ambientMotion = settings.ambientMotion;
     state.screenSize = settings.screenSize;
+    state.ambilight = settings.ambilight;
+    state.screenFill = settings.screenFill;
     const fullscreenElement = document.fullscreenElement;
     state.fullscreen = nativeFullscreen || fullscreenElement === container || fullscreenElement === root || Boolean(fullscreenElement?.contains(container));
     ui?.update(state);
@@ -745,6 +753,9 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
         settings.screenSize = THREE.MathUtils.clamp(patch.screenSize, 1, 1.8);
         setSeatTargets();
       }
+      // Ambilight and fill-screen exist only in the IMAX scene; the classic room remembers them.
+      if (patch.ambilight !== undefined) settings.ambilight = patch.ambilight;
+      if (patch.screenFill !== undefined) settings.screenFill = patch.screenFill;
       pushState();
     },
     setSubtitleTrack: (language) => {

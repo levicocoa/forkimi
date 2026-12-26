@@ -26,6 +26,10 @@ export interface CinemaSettings {
   ambientMotion: boolean;
   /** Apparent screen size: 1 = original framing, 1.25 = default, higher = larger screen. */
   screenSize: number;
+  /** Philips-style Ambilight: edge colours of the movie wash the walls and ceiling. Off by default. */
+  ambilight: boolean;
+  /** IMAX picture: false = fit (whole movie with bars), true = fill (crop edges, cover 100% of the screen). */
+  screenFill: boolean;
 }
 
 export interface CinemaState {
@@ -48,6 +52,10 @@ export interface CinemaState {
   ambientMotion: boolean;
   /** Apparent screen size: 1 = original framing, higher = larger movie screen. */
   screenSize: number;
+  /** Ambilight toggle state (off by default). */
+  ambilight: boolean;
+  /** IMAX picture mode: false = fit with bars, true = fill the whole screen (crop edges). */
+  screenFill: boolean;
   subtitle: string;
   subtitleLanguage: string;
   textureMode: 'video' | 'native-fallback' | 'none';
@@ -78,6 +86,10 @@ export interface CinemaModeOptions {
   ambientMotion?: boolean;
   /** Initial apparent screen size (1 = original framing, default 1.25). */
   screenSize?: number;
+  /** Philips-style Ambilight around the room (default false). */
+  ambilight?: boolean;
+  /** Start with the picture filling 100% of the screen (crop edges, default false = fit with bars). */
+  screenFill?: boolean;
   onExit?: () => void;
   onState?: (state: CinemaState) => void;
   onError?: (error: Error) => void;
