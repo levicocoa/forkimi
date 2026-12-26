@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createSpill } from './spill';
 import { SCREEN } from "./config";
 import { createFilm, FILM_H, FILM_W } from "./film";
 
@@ -215,10 +216,6 @@ export function createScreen(hooks?: ScreenHooks) {
   filmTex.minFilter = THREE.LinearFilter;
   filmTex.generateMipmaps = false;
 
-  // Own videos opened from a file (standalone scene). The site never uses this path.
-  let video: HTMLVideoElement | null = null;
-  let videoTex: THREE.VideoTexture | null = null;
-  let videoUrl = "";
   let source: ScreenSource = "house";
   let filmStart = 0;
 
@@ -234,6 +231,7 @@ export function createScreen(hooks?: ScreenHooks) {
     wakeUntil = Math.max(wakeUntil, performance.now() + ms);
   };
 
+  const spill = createSpill();
   const PROBE = 8;
   const EDGE = 2; // columns / rows along each edge of the probe
   const probe = document.createElement("canvas");
@@ -267,17 +265,6 @@ export function createScreen(hooks?: ScreenHooks) {
     lastSample = 0;
   };
 
-  const releaseVideo = () => {
-    video?.pause();
-    video?.removeAttribute("src");
-    video?.load();
-    videoTex?.dispose();
-    if (videoUrl) URL.revokeObjectURL(videoUrl);
-    video = null;
-    videoTex = null;
-    videoUrl = "";
-  };
-
   /** Fit the picture to the measured screen using the element's real frame size. */
   const fitAttached = () => {
     if (!attached) return;
@@ -293,7 +280,7 @@ export function createScreen(hooks?: ScreenHooks) {
     attachedTex?.dispose();
     attachedTex = null;
     attached = null;
-    if (!keepSource && source === "video" && video === null) {
+    if (!keepSource && source === "video") {
       source = "house";
       material.uniforms.uMode.value = 0;
       material.uniforms.uMap.value = blank;
@@ -308,7 +295,7 @@ export function createScreen(hooks?: ScreenHooks) {
       wake();
       return;
     }
-    if (source === "video" && attached) detachVideo(true);
+    if (attached) detachVideo(true);
     attached = element;
     sampleBroken = false;
     lastSample = 0; // first frame of a new video snaps the spill instead of gliding from the old one
@@ -336,6 +323,7 @@ export function createScreen(hooks?: ScreenHooks) {
     element.addEventListener(
       "seeked",
       () => {
+        lastSample = 0;
         // A paused movie still needs one upload after a seek finishes.
         if (attachedTex) attachedTex.needsUpdate = true;
         wake();
@@ -346,6 +334,7 @@ export function createScreen(hooks?: ScreenHooks) {
 
   return {
     mesh,
+    spill,
     average,
     ambient,
     metrics,
@@ -361,10 +350,10 @@ export function createScreen(hooks?: ScreenHooks) {
       if (next === fitMode) return false;
       fitMode = next;
       fit(currentAspect);
+      wake();
       return true;
     },
     setSource(next: ScreenSource) {
-      if (next !== "video") releaseVideo();
       source = next;
       lastSample = 0; // a new source snaps the spill to its first frame
       if (next === "house") {
@@ -380,37 +369,15 @@ export function createScreen(hooks?: ScreenHooks) {
         material.uniforms.uMap.value = filmTex;
         fit(FILM_W / FILM_H);
       } else {
-        // Show whichever video is available: the host's element first.
+        // The host owns the only video.
         material.uniforms.uMode.value = 1;
-        material.uniforms.uMap.value = attachedTex ?? videoTex ?? blank;
+        material.uniforms.uMap.value = attachedTex ?? blank;
         fitAttached();
         wake();
       }
     },
     attachVideo,
     detachVideo: () => detachVideo(false),
-    loadVideo(file: File, onError: () => void) {
-      releaseVideo();
-      videoUrl = URL.createObjectURL(file);
-      video = document.createElement("video");
-      video.src = videoUrl;
-      video.loop = true;
-      video.playsInline = true;
-      video.onerror = onError;
-      video.onloadedmetadata = () => {
-        if (!video) return;
-        videoTex = new THREE.VideoTexture(video);
-        material.uniforms.uMap.value = videoTex;
-        material.uniforms.uMode.value = 1;
-        source = "video";
-        fit(video.videoWidth / video.videoHeight || 16 / 9);
-        video.play().catch(() => {
-          if (!video) return;
-          video.muted = true;
-          void video.play();
-        });
-      };
-    },
     /** Returns true when the picture changed and a new frame is needed. */
     update(now: number) {
       if (source === "house" || now - lastDraw < 33) return false;
@@ -428,8 +395,6 @@ export function createScreen(hooks?: ScreenHooks) {
         const hasFrameCallback = typeof (attached as HTMLVideoElement & { requestVideoFrameCallback?: unknown }).requestVideoFrameCallback === "function";
         if (active && !hasFrameCallback && attached.readyState >= 2) attachedTex.needsUpdate = true;
         if (attached.readyState >= 2) img = attached;
-      } else if (video && video.readyState >= 2) {
-        img = video;
       }
       if (img && !sampleBroken) {
         // Sample on every screen frame. A gap since the previous sample means the picture
@@ -437,7 +402,13 @@ export function createScreen(hooks?: ScreenHooks) {
         const gap = lastSample ? (now - lastSample) / 1000 : Infinity;
         lastSample = now;
         try {
-          probeCtx.drawImage(img, 0, 0, PROBE, PROBE);
+          // In Fill mode the crop can hide bright edges. Probe only the projected frame.
+          const rect = material.uniforms.uRect.value;
+          const w = attached && img === attached ? attached.videoWidth : FILM_W;
+          const h = attached && img === attached ? attached.videoHeight : FILM_H;
+          const sw = w * Math.min(1, metrics.width / rect.z);
+          const sh = h * Math.min(1, metrics.height / rect.w);
+          probeCtx.drawImage(img, (w-sw)/2, (h-sh)/2, sw, sh, 0, 0, PROBE, PROBE);
           const d = probeCtx.getImageData(0, 0, PROBE, PROBE).data;
           let r = 0,
             g = 0,
@@ -485,6 +456,7 @@ export function createScreen(hooks?: ScreenHooks) {
           ambientTarget.right.setRGB(rr * edge, rg * edge, rb * edge, THREE.SRGBColorSpace);
           ambientTarget.top.setRGB(tr * edge, tg * edge, tb * edge, THREE.SRGBColorSpace);
           const step = gap > SPILL.snapGap ? 1 : 1 - Math.exp(-gap / SPILL.tau);
+          spill.sample(d, PROBE, step);
           average.lerp(target, step);
           ambient.left.lerp(ambientTarget.left, step);
           ambient.right.lerp(ambientTarget.right, step);
@@ -504,7 +476,6 @@ export function createScreen(hooks?: ScreenHooks) {
       attachedTex?.dispose();
       attachedTex = null;
       attached = null;
-      releaseVideo();
       geo.dispose();
       material.dispose();
       blank.dispose();

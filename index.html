@@ -1179,6 +1179,7 @@ dialog.closing {
 #playerMenu button {
   justify-content: space-between;
 }
+#playerMenu .menuBack { justify-content:flex-start; gap:6px; color:#ddd; font-size:13px }
 #playerMenu .chosen {
   background: #ffffff16;
 }
@@ -1962,6 +1963,17 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 @media(max-width:620px){.nav{gap:4px;max-width:100%;overflow-x:auto;padding:0 6px}.nav button{font-size:11px;flex-shrink:0}}
 </style>
 <style id="cinemaUiHide">
+#player.cinema-active #controls, #player.cinema-active #controls .flex { pointer-events:none }
+#player.cinema-active:not(.idle) #controls :is(button,input) { pointer-events:auto }
+#player.cinema-imax #skipIntro { z-index:8 }
+@media(max-width:630px) {
+  #player.cinema-imax .transport { bottom:24dvh }
+  #player.cinema-imax #subOverlay { bottom:32dvh }
+  #player .bottom { padding-bottom:max(14px,env(safe-area-inset-bottom)) }
+  #player .icon { min-height:44px }
+  #player:has(#playerMenu:not([hidden])) .transport { visibility:hidden }
+}
+
 /* Cinema Mode keeps VANTA's own player controls: never draw a second overlay UI. */
 #vantaCinemaHost .vanta-cinema-ui {
   display: none !important;
@@ -3024,6 +3036,12 @@ async function launch(i, el) {
   state.active = i;
   user = state.profiles[i];
   restore();
+  window.forkimiCinema?.setScene(cinemaScene());
+  window.forkimiCinema?.setView(cinemaView());
+  window.forkimiCinema?.setSpill(cinemaSpill());
+  window.forkimiCinema?.setScreenSize(cinemaScreenSize());
+  window.forkimiCinema?.setAmbilight(cinemaAmbilight());
+  window.forkimiCinema?.setFill(cinemaFill());
   save();
   const from = el.querySelector('.avatar').getBoundingClientRect();
   go('home');
@@ -3713,6 +3731,25 @@ function setCinemaScene(scene) {
   notify('Cinema scene · ' + (v === 'imax' ? 'IMAX 3D' : 'Classic'));
 }
 // IMAX Ambilight (Philips-style wall glow from the movie's edge colours). Off by default.
+const cinemaViews = { home: 'Center stage', centre: 'Row H', front: 'Front stalls', back: 'Back row', aisle: 'Side aisle', booth: 'Projection booth' };
+function cinemaView() {
+  return Object.hasOwn(cinemaViews, user?.cinemaView) ? user.cinemaView : 'home';
+}
+function chooseView(view) {
+  user.cinemaView = view;
+  save();
+  window.forkimiCinema?.setView(cinemaView());
+  options.hidden = true;
+}
+function cinemaSpill() {
+  return [0, 0.55, 1, 1.4].includes(user?.cinemaSpill) ? user.cinemaSpill : 1;
+}
+function chooseSpill(level) {
+  user.cinemaSpill = level;
+  save();
+  window.forkimiCinema?.setSpill(cinemaSpill());
+  playerOptions('spill', true);
+}
 function cinemaAmbilight() {
   return !!(user && user.cinemaAmbilight);
 }
@@ -4245,6 +4282,14 @@ function playerOptions(kind, refresh = false) {
       html += '<small>No alternate servers</small>';
     }
     options.innerHTML = html;
+  } else if (kind === 'view') {
+    options.innerHTML = '<b>IMAX seat</b>' + Object.entries(cinemaViews).map(([id, label]) =>
+      item(label, "chooseView('" + id + "')", id === cinemaView())).join('') +
+      '<small>Drag to look around. Tap a seat to move. Pinch or scroll to zoom.</small>';
+  } else if (kind === 'spill') {
+    options.innerHTML = '<b>Screen light</b>' + [[0,'Off'], [0.55,'Subtle'], [1,'Natural'], [1.4,'Vivid']].map(([power, label]) =>
+      item(label, 'chooseSpill(' + power + ')', power === cinemaSpill())).join('') +
+      '<small>Adjust the light reflected by the room. Ambilight adds color from the edges of the picture.</small>';
   } else if (kind === 'cinemascene') {
     const current = cinemaScene();
     options.innerHTML =
@@ -4271,14 +4316,23 @@ function playerOptions(kind, refresh = false) {
       item('Quality', "playerOptions('quality')") +
       item('Picture size', "playerOptions('fit')") +
       item('Servers', "playerOptions('servers')") +
+      '<hr><b>Auditorium</b>' +
       item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
       item('Cinema scene · ' + (cinemaScene() === 'imax' ? 'IMAX 3D' : 'Classic'), "playerOptions('cinemascene')") +
       item('Cinema screen size', "playerOptions('cinemasize')") +
+      (cinemaScene() === 'imax' ?
+      item('Seat · ' + cinemaViews[cinemaView()], "playerOptions('view')") +
+      item('Screen light · ' + Math.round(cinemaSpill() * 100) + '%', "playerOptions('spill')") +
       item('Cinema picture · ' + (cinemaFill() === 'fill' ? 'Fill' : 'Fit'), "playerOptions('cinemafit')") +
       item('Ambilight · ' + (cinemaAmbilight() ? 'On' : 'Off'), 'setCinemaAmbilight(' + !cinemaAmbilight() + ')', cinemaAmbilight()) +
+      '' : '') +
+      '<hr><b>Media</b>' +
       item('Audio & subtitles', "playerOptions('tracks')") +
       item('Open video file', "options.hidden=true;$('file').click()") +
       '<hr><b>Keyboard</b><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>N · Next episode &nbsp; Esc · Close</small>';
+  if (kind !== 'settings') {
+    options.insertAdjacentHTML?.('afterbegin', '<button class="menuBack" onclick="playerOptions(\'settings\')">' + icon('left', 16) + ' Settings</button>');
+  }
   options.scrollTop = 0;
   motion(options, [{ opacity: 0.4, translate: '0 6px' }, {}], 270);
 }
@@ -4542,12 +4596,17 @@ window.VANTA_PLAYER = {
   getCustomSubtitleLanguage: () => (activeSubCues.length ? activeSubLang || 'on' : 'off'),
   getTitle: () => $('playerTop').querySelector('b')?.textContent || 'VANTA Cinema',
   getCinemaScreenSize: () => (user ? cinemaScreenSize() : 1.25),
+  setCinemaScene,
+  getCinemaView: cinemaView,
+  getCinemaSpill: cinemaSpill,
   getCinemaScene: () => (user ? cinemaScene() : 'imax'),
   getCinemaAmbilight: () => (user ? cinemaAmbilight() : false),
   getCinemaFill: () => (user ? cinemaFill() === 'fill' : false),
   setCinemaPreference: (enabled) => {
     if (!user) return;
+    if (player.hidden) return;
     user.cinemaMode = enabled;
+    $('cinemaBtn')?.setAttribute('aria-pressed', String(enabled));
     save();
   },
 };
@@ -4572,6 +4631,8 @@ window.VANTA_PLAYER = {
       getCustomSubtitleLanguage: bindings.getCustomSubtitleLanguage,
       getTitle: bindings.getTitle,
       getScreenSize: bindings.getCinemaScreenSize,
+      getView: bindings.getCinemaView,
+      getSpill: bindings.getCinemaSpill,
       getScene: bindings.getCinemaScene,
       getAmbilight: bindings.getCinemaAmbilight,
       getFill: bindings.getCinemaFill,
@@ -4589,12 +4650,13 @@ window.VANTA_PLAYER = {
       cinemaInstallation?.close();
     },
     toggle() {
-      if (cinemaInstallation?.cinema.getState().isOpen) cinemaInstallation.close();
-      else ensureCinema()?.open();
+      ensureCinema()?.toggle();
     },
     syncTitle() {
       cinemaInstallation?.syncTitle();
     },
+    setView(view) { cinemaInstallation?.setView(view); },
+    setSpill(level) { cinemaInstallation?.setSpill(level); },
     setScreenSize(size) {
       cinemaInstallation?.setScreenSize(size);
     },

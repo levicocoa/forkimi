@@ -125,14 +125,14 @@ test('the movie is fitted to the measured size of the model screen', () => {
   assert.match(imaxScreen, /fit\(w > 0 && h > 0 \? w \/ h : 16 \/ 9\);/);
   assert.match(imaxScreen, /element\.addEventListener\("loadedmetadata", refit, \{ signal \}\);\s*\n\s*element\.addEventListener\("resize", refit, \{ signal \}\);/);
   assert.match(adapter, /cinema\.setScreenScale\(settings\.screenSize \/ 1\.25\);/);
-  assert.match(imaxCinema, /const s = base \* this\.pose\.zoom \* this\.screenScale;/);
+  assert.match(imaxCinema, /const f = Math\.min\(W \* 0\.72, H \* 0\.94\) \* this\.pose\.zoom \* this\.screenScale;/);
   assert.match(adapter, /export const IMAX_SCREEN_FRAME = measureScreen\(\);/);
 });
 
 test('the existing VANTA video is the only movie texture for the IMAX scene', () => {
   // Same rule as the classic bridge: never reload, replace or create the movie element.
-  for (const [name, src] of [['bridge', bridge], ['adapter', adapter], ['Cinema', imaxCinema]]) {
-    assert.doesNotMatch(src, /\.src\s*=|removeAttribute\(['"]src['"]\)|createElement\(['"]video['"]\)|new Hls/, `${name} touches the movie element`);
+  for (const [name, src] of [['bridge', bridge], ['adapter', adapter], ['Cinema', imaxCinema], ['screen', imaxScreen], ['classic', read('cinema','CinemaMode.ts')]]) {
+    assert.doesNotMatch(src, /\.src\s*=|removeAttribute\(['"]src['"]\)|createElement\(['"](?:video|audio)['"]\)|new Hls|video\??\.load\(|video\.volume\s*=/, `${name} touches the movie element`);
   }
   // The host element is handed over and only read as a VideoTexture.
   assert.match(bridge, /videoElement: bindings\.video/);
@@ -147,7 +147,7 @@ test('the existing VANTA video is the only movie texture for the IMAX scene', ()
   assert.match(imaxScreen, /const active = !attached\.paused && !attached\.seeking;\s*\n\s*if \(!active && now > wakeUntil\) return false;/);
   assert.match(imaxCinema, /if \(!this\.dirty\) return;/);
   // Seamless switching source ('house' <-> 'video') re-binds the attached texture.
-  assert.match(imaxScreen, /material\.uniforms\.uMap\.value = attachedTex \?\? videoTex \?\? blank;/);
+  assert.match(imaxScreen, /material\.uniforms\.uMap\.value = attachedTex \?\? blank;/);
 });
 
 test('a cross-origin movie that WebGL cannot read falls back to the normal player once', () => {
@@ -281,7 +281,7 @@ test('Cinema picture Fill covers 100% of the IMAX screen by cropping, never dist
   // screen.ts: Fit is the default; Fill is opt-in and the shader crops whatever hangs over the edge.
   assert.match(imaxScreen, /if \(mode === "fill"\) \{\s*\n\s*if \(h < m\.height\) \{\s*\n\s*h = m\.height;\s*\n\s*w = h \* safeAspect;\s*\n\s*\}\s*\n\s*\} else if \(h > m\.height\) \{/);
   assert.match(imaxScreen, /let fitMode: ScreenFit = "fit";/);
-  assert.match(imaxScreen, /setFitMode\(mode: ScreenFit\) \{\s*\n\s*const next: ScreenFit = mode === "fill" \? "fill" : "fit";\s*\n\s*if \(next === fitMode\) return false;\s*\n\s*fitMode = next;\s*\n\s*fit\(currentAspect\);\s*\n\s*return true;/);
+  assert.match(imaxScreen, /setFitMode\(mode: ScreenFit\) \{\s*\n\s*const next: ScreenFit = mode === "fill" \? "fill" : "fit";\s*\n\s*if \(next === fitMode\) return false;\s*\n\s*fitMode = next;\s*\n\s*fit\(currentAspect\);\s*wake\(\);\s*return true;/);
   assert.match(imaxScreen, /float inside = step\(0\.0, t\.x\) \* step\(t\.x, 1\.0\) \* step\(0\.0, t\.y\) \* step\(t\.y, 1\.0\);/);
   assert.match(imaxScreen, /col = mix\(vec3\(0\.012\), texture2D\(uMap, t\)\.rgb, inside\);/);
   // The latest real aspect ratio is remembered, so switching Fit/Fill refits the playing movie at once.
@@ -303,7 +303,7 @@ test('Cinema picture Fill covers 100% of the IMAX screen by cropping, never dist
   assert.match(html, /setFill\(mode\) \{\s*\n\s*cinemaInstallation\?\.setFill\(mode === 'fill'\);/);
   assert.match(bridge, /getFill\?: \(\) => boolean;/);
   assert.match(bridge, /screenFill: bindings\.getFill\?\.\(\) \?\? false,/);
-  assert.match(bridge, /setFill: \(fill: boolean\) => cinema\.setSettings\(\{ screenFill: fill \}\),/);
+  assert.match(bridge, /setFill: \(fill: boolean\) => cinema\?\.setSettings\(\{ screenFill: fill \}\),/);
 });
 
 test('screen-light spill is sampled every frame and eased instead of stepping every 200 ms', () => {
@@ -400,7 +400,7 @@ test('Ambilight is an off-by-default toggle that feeds the walls and ceiling fro
   assert.match(adapter, /if \(patch\.ambilight !== undefined\) \{\s*\n\s*settings\.ambilight = !!patch\.ambilight;\s*\n\s*cinema\.setAmbilight\(settings\.ambilight\);/);
   assert.match(bridge, /getAmbilight\?: \(\) => boolean;/);
   assert.match(bridge, /ambilight: bindings\.getAmbilight\?\.\(\) \?\? false,/);
-  assert.match(bridge, /setAmbilight: \(enabled: boolean\) => cinema\.setSettings\(\{ ambilight: enabled \}\),/);
+  assert.match(bridge, /setAmbilight: \(enabled: boolean\) => cinema\?\.setSettings\(\{ ambilight: enabled \}\),/);
   assert.match(html, /function cinemaAmbilight\(\) \{\s*\n\s*return !!\(user && user\.cinemaAmbilight\);\s*\n\}/);
   assert.match(html, /function setCinemaAmbilight\(on\) \{[\s\S]*?user\.cinemaAmbilight = v;\s*\n\s*save\(\);\s*\n\s*window\.forkimiCinema\?\.setAmbilight\(v\);/);
   assert.match(html, /item\('Ambilight · ' \+ \(cinemaAmbilight\(\) \? 'On' : 'Off'\), 'setCinemaAmbilight\(' \+ !cinemaAmbilight\(\) \+ '\)', cinemaAmbilight\(\)\) \+/);
@@ -411,64 +411,62 @@ test('Ambilight is an off-by-default toggle that feeds the walls and ceiling fro
   assert.match(read('cinema', 'CinemaMode.ts'), /ambilight: options\.ambilight \?\? false,/);
   assert.match(read('cinema', 'types.ts'), /ambilight: boolean;/);
 
-  // Cinema: glows + lamps are built hidden, are separate from the house dimmer, and are
-  // only visible while switched on (fading while the level is above ~0.2%).
-  assert.match(imaxCinema, /private ambiOn = false;/);
-  assert.match(imaxCinema, /this\.buildAmbilight\(\);/);
-  const build = imaxCinema.slice(imaxCinema.indexOf('private buildAmbilight() {'), imaxCinema.indexOf('setAmbilight(enabled: boolean) {'));
-  assert.match(build, /this\.ambiGroup\.visible = false;\s*\n\s*this\.scene\.add\(this\.ambiGroup\);/);
-  // One call site per zone, each repeated three times across the room: 9 glows + 9 lamps.
-  assert.equal((build.match(/glow\("(left|right|top)"/g) || []).length, 3, 'one glow call site per Ambilight zone (left, right, ceiling)');
-  assert.equal((build.match(/lamp\("(left|right|top)"/g) || []).length, 3, 'one lamp call site per Ambilight zone');
-  assert.match(build, /for \(const z of \[-10\.5, -2\.5, 5\.5\]\) \{\s*\n\s*glow\("left", 10, 10, ROOM\.left \+ 0\.34, 1\.6, z, 0, Math\.PI \/ 2\);\s*\n\s*glow\("right", 10, 10, ROOM\.right - 0\.34, 1\.6, z, 0, -Math\.PI \/ 2\);\s*\n\s*lamp\("left", ROOM\.left \+ 1\.4, 2\.2, z, 17\);\s*\n\s*lamp\("right", ROOM\.right - 1\.4, 2\.2, z, 17\);\s*\n\s*\}/);
-  assert.match(build, /for \(const x of \[4\.6, CENTER_X, 14\.6\]\) \{\s*\n\s*glow\("top", 11, 11, x, C - 0\.6, -13\.2, Math\.PI \/ 2, 0\);\s*\n\s*lamp\("top", x, C - 1\.4, -13\.6, 16\);\s*\n\s*\}/);
-  assert.ok(!/dimLights\.push/.test(build), 'Ambilight lamps must not ride the house dimmer');
-  assert.match(build, /blending: THREE\.AdditiveBlending,\s*\n\s*depthWrite: false,/);
-  assert.match(build, /map: this\.materials\.glow,/);
-  assert.match(imaxCinema, /setAmbilight\(enabled: boolean\) \{\s*\n\s*const next = !!enabled;\s*\n\s*if \(next === this\.ambiOn\) return;\s*\n\s*this\.ambiOn = next;\s*\n\s*this\.applyAmbilight\(\);\s*\n\s*this\.dirty = true;/);
-  const apply = imaxCinema.slice(imaxCinema.indexOf('private applyAmbilight() {'), imaxCinema.indexOf('/* ------------------------------------------------ camera'));
-  assert.match(apply, /const show = this\.ambiOn \|\| this\.ambiLevel > 0\.002;/);
-  assert.match(apply, /const fade = this\.ambiLevel \* \(this\.screen\.source !== "house" \? 1 : 0\);/);
-  assert.match(apply, /mat\.opacity = 0\.62 \* this\.ambiPower\[zone\] \* fade;/);
-  assert.match(apply, /light\.intensity = \(zone === "top" \? 12 : 18\) \* this\.ambiPower\[zone\] \* fade;/);
+  // The ambient contribution now lives in the room materials. No additional
+  // point lights or transparent overlays are allocated, even at full gain.
+  assert.ok(imaxCinema.includes('private ambiOn = false;'));
+  assert.ok(imaxCinema.includes('this.buildAmbilight();'));
+  const build = imaxCinema.slice(imaxCinema.indexOf('private buildAmbilight()'), imaxCinema.indexOf('setAmbilight(enabled: boolean)'));
+  for (const name of ['wall', 'panel', 'flute', 'ceiling', 'carpet', 'riser']) assert.ok(build.includes('m.' + name));
+  assert.ok(build.includes('this.screen.spill.bind(surface)'));
+  assert.doesNotMatch(build, /PointLight|dimLights|new THREE/);
+  assert.ok(imaxCinema.includes('const fade = this.ambiLevel * (this.screen.source !== "house" ? 1 : 0);'));
+  assert.ok(imaxCinema.includes('this.screen.source === "house" ? 0 : this.spillLevel * (0.12 + fade * 0.94)'));
   // Only a real picture throws Ambilight colour; the idle house screen never turns it on.
   assert.match(imaxCinema, /const ambiTarget = this\.ambiOn && this\.screen\.source !== "house" \? 1 : 0;/);
   assert.match(imaxCinema, /this\.ambiLevel \+= \(ambiTarget - this\.ambiLevel\) \* \(1 - Math\.exp\(-dt \* 3\.4\)\);/);
-  // All Ambilight resources are released with the scene.
-  const dispose = imaxCinema.slice(imaxCinema.indexOf('dispose() {'));
-  for (const line of ['this.ambiLights.forEach(({ light }) => light.dispose());', 'this.ambiGeo.dispose();', 'Object.values(this.ambiMats).forEach((m) => m?.dispose());']) {
-    assert.ok(dispose.includes(line), `Ambilight dispose is missing: ${line}`);
-  }
-
-  // Colour maths, re-implemented independently: a pure red edge gives a strong red wall
-  // light, a grey/white edge a soft white one, black gives nothing, and pale colours are
-  // pushed towards their hue instead of washing out.
-  const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  const tint = (r, g, b) => {
-    const [lr, lg, lb] = [srgbToLinear(r), srgbToLinear(g), srgbToLinear(b)];
-    const max = Math.max(lr, lg, lb, 1e-4);
-    const n = [lr / max, lg / max, lb / max];
-    const l = n[0] * 0.2126 + n[1] * 0.7152 + n[2] * 0.0722;
-    const out = n.map((c) => Math.min(1, Math.max(0, l + (c - l) * 1.45)));
-    const lum = lr * 0.2126 + lg * 0.7152 + lb * 0.0722;
-    return { out, power: Math.min(1, Math.pow(lum, 0.6) * 1.15) };
-  };
-  const red = tint(1, 0, 0);
-  assert.ok(red.out[0] === 1 && red.out[1] < 0.3 && red.out[2] < 0.3, 'red edge must give a red wall glow');
-  assert.ok(red.power > 0.35 && red.power < 0.6, `pure red power ${red.power}`);
-  const blue = tint(0, 0, 1);
-  assert.ok(blue.out[2] === 1 && blue.out[0] < 0.2 && blue.power > 0.15 && blue.power < 0.35);
-  const white = tint(1, 1, 1);
-  assert.deepEqual(white.out.map((c) => Math.round(c * 1000) / 1000), [1, 1, 1]);
-  assert.ok(Math.abs(white.power - 1) < 1e-9);
-  const black = tint(0, 0, 0);
-  assert.ok(black.power < 0.05, 'near-black edges must stay dark');
-  const pastel = tint(0.9, 0.65, 0.55); // washed-out skin/warm tone
-  const sat = (c) => Math.max(...c) - Math.min(...c);
-  assert.ok(sat(pastel.out) > sat([srgbToLinear(0.9), srgbToLinear(0.65), srgbToLinear(0.55)]) * 1.2, 'pale colours must be made more saturated');
-  assert.ok(pastel.out[0] > pastel.out[1] && pastel.out[1] > pastel.out[2], 'hue order preserved');
+  assert.ok(imaxCinema.includes('materials.forEach((m) => m.dispose())'));
+  assert.ok(imaxScreen.includes('spill.sample(d, PROBE, step)'));
+  assert.ok(imaxScreen.includes('metrics.width / rect.z'));
+  assert.ok(imaxScreen.includes('metrics.height / rect.w'));
   // Ambient light obeys the eased level: a step from dark to bright reaches 63% in ~0.3 s (rate 3.4/s).
   let level = 0;
   for (let i = 0; i < 6; i += 1) level += (1 - level) * (1 - Math.exp(-(1 / 30) * 3.4));
   assert.ok(level > 0.45 && level < 0.55, `fade-in after 0.2 s: ${level}`);
+});
+
+test('spatial spill tracks separate edges, ignores encoded bars and decays to black', () => {
+  const { createSpill } = require('./cinema-module.cjs')('imax/spill.ts', { three: require('three') });
+  const { zones, sample, strength } = createSpill();
+  assert.equal(strength.value, 0);
+  const pixels = new Uint8ClampedArray(8 * 8 * 4);
+  for (let y = 1; y < 7; y++) for (let x = 0; x < 8; x++) {
+    const offset = (y * 8 + x) * 4;
+    pixels[offset + (y < 3 ? 0 : y < 5 ? 1 : 2)] = 255;
+  }
+  sample(pixels, 8, 1);
+  assert.equal(zones.length, 12);
+  for (const index of [0, 3, 6, 7, 8]) assert.deepEqual(zones[index].toArray(), [1,0,0]);
+  for (const index of [2, 5, 9, 10, 11]) assert.deepEqual(zones[index].toArray(), [0,0,1]);
+  pixels.fill(0);
+  sample(pixels, 8, 0.25);
+  assert.equal(zones[1].g, 0.75);
+  sample(pixels, 8, 1);
+  for (const c of zones) assert.deepEqual(c.toArray(), [0,0,0]);
+  for (let i = 0; i < 64; i++) pixels[i*4 + (i%8 < 4 ? 0 : 2)] = 255;
+  sample(pixels, 8, 1);
+  assert.equal(zones[1].r, 1);
+  assert.equal(zones[4].b, 1);
+  assert.ok(zones[7].r > 0 && zones[7].b > 0);
+});
+
+test('preset and clicked seats drive the camera, and waiting overrides a decoded frame', () => {
+  assert.ok(adapter.includes('cinema.sit(safeIndex, _immediate)'));
+  assert.ok(adapter.includes('cinema.view(view)'));
+  assert.ok(adapter.includes("event.type === 'waiting') buffering = true"));
+  assert.ok(adapter.includes('!buffering && !video.seeking'));
+  assert.ok(imaxCinema.includes('this.sit(hit.seat!)'));
+  assert.ok(imaxCinema.includes('this.houseLevel = this.houseTarget = 1'));
+  assert.ok(imaxCinema.includes('if (reduced || immediate'));
+  assert.ok(html.includes('user.cinemaView = view'));
+  assert.ok(html.includes('user.cinemaSpill = level'));
 });

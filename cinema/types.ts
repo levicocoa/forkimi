@@ -62,7 +62,11 @@ export interface CinemaState {
   fps: number;
 }
 
+export type CinemaView = 'home' | 'aisle' | 'centre' | 'front' | 'back' | 'booth';
+
 export interface CinemaModeOptions {
+  view?: CinemaView;
+  onVolumeRequest?: (volume: number) => void;
   /** The exact element VANTA already uses. Its src, HLS/MSE session and audio graph are never replaced. */
   videoElement?: HTMLVideoElement | null;
   /** A full-size host element. The module appends its own canvas and controls here. */
@@ -100,6 +104,7 @@ export interface CinemaModeOptions {
 }
 
 export interface CinemaMode {
+  setView?: (view: CinemaView) => void;
   open: () => void;
   close: () => void;
   toggle: () => void;

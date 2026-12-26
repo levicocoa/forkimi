@@ -543,7 +543,7 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
 
   const updatePlaybackState = (patch: CinemaPlaybackPatch) => {
     if (!video) return;
-    if (patch.volume !== undefined) video.volume = THREE.MathUtils.clamp(patch.volume, 0, 1);
+    if (patch.volume !== undefined) options.onVolumeRequest?.(patch.volume);
     if (patch.muted !== undefined) video.muted = patch.muted;
     if (patch.playbackRate !== undefined) video.playbackRate = THREE.MathUtils.clamp(patch.playbackRate, 0.25, 4);
     if (patch.currentTime !== undefined && Number.isFinite(video.duration)) {

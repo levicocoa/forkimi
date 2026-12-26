@@ -9,11 +9,8 @@ import { createScreen, type ScreenFit, type ScreenSource } from "./screen";
 import { buildSeats } from "./seats";
 
 export type Quality = "low" | "medium" | "high";
-export type ViewName = "home" | "centre" | "front" | "back" | "booth";
+export type ViewName = "home" | "aisle" | "centre" | "front" | "back" | "booth";
 
-/** Ambilight washes: left wall, right wall, and the ceiling cloud in front of the screen. */
-type AmbiZone = "left" | "right" | "top";
-const AMBI_ZONES: AmbiZone[] = ["left", "right", "top"];
 const WHITE = new THREE.Color(1, 1, 1);
 
 export interface CinemaEvents {
@@ -41,7 +38,8 @@ interface Pose {
 }
 
 const BOOTH_FLOOR = 4.2;
-const HOME: Pose = { pos: new THREE.Vector3(), yaw: REF.yaw, pitch: 0, zoom: 1 };
+const HOME: Pose = { pos: new THREE.Vector3(CENTER_X, 0.32, 0), yaw: 0, pitch: 0, zoom: 1 };
+const AISLE: Pose = { pos: new THREE.Vector3(), yaw: -0.39, pitch: 0, zoom: 0.91 };
 const clonePose = (p: Pose): Pose => ({ ...p, pos: p.pos.clone() });
 
 export class Cinema {
@@ -68,16 +66,8 @@ export class Cinema {
   /** Ambilight (off by default): coloured wall/ceiling glows and lamps fed by the movie's edges. */
   private ambiOn = false;
   private ambiLevel = 0;
-  private ambiGroup = new THREE.Group();
-  private ambiGeo!: THREE.PlaneGeometry;
-  private ambiMats: Partial<Record<AmbiZone, THREE.MeshBasicMaterial>> = {};
-  private ambiLights: { light: THREE.PointLight; zone: AmbiZone }[] = [];
-  private ambiTints: Record<AmbiZone, THREE.Color> = {
-    left: new THREE.Color(),
-    right: new THREE.Color(),
-    top: new THREE.Color(),
-  };
-  private ambiPower: Record<AmbiZone, number> = { left: 0, right: 0, top: 0 };
+  private spillLevel = 1;
+  private panelColor = new THREE.Color();
   private houseLevel = 1;
   private houseTarget = 1;
   private screenScale = 1;
@@ -174,29 +164,6 @@ export class Cinema {
     });
     this.scene.add(lenses, new THREE.Points(haloGeo, haloMat));
     this.extras.push(lensGeo, haloGeo, haloMat);
-
-    // Faint blue spill on the ceiling.
-    const patchGeo = new THREE.PlaneGeometry(1, 1);
-    const patchMat = new THREE.MeshBasicMaterial({
-      map: mats.glow,
-      color: 0x1b4f9e,
-      transparent: true,
-      opacity: 0.3,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    for (const [x, z, w, d] of [
-      [10.5, -11.6, 6, 3.6],
-      [15.5, -10.2, 3.6, 2.4],
-      [8, 3, 6, 4],
-    ]) {
-      const p = new THREE.Mesh(patchGeo, patchMat);
-      p.position.set(x, ROOM.ceil - 0.24, z);
-      p.rotation.x = Math.PI / 2;
-      p.scale.set(w, d, 1);
-      this.scene.add(p);
-    }
-    this.extras.push(patchGeo, patchMat);
 
     // Seat picking proxies and hover highlight.
     const boxGeo = new THREE.BoxGeometry(0.92, 0.9, 0.55);
@@ -323,12 +290,20 @@ export class Cinema {
     house(0xffd2a2, 3, ROOM.left + 0.7, 1.8, -7, 11); // left splay sconces
   }
 
-  /** Target brightness of the house lights: 1 = full house, 0.15 = movie-time dim. */
+  /** Target brightness of the house lights: 1 = full house, 0 = movie-time blackout. */
   setHouseLevel(level: number) {
     const next = THREE.MathUtils.clamp(Number.isFinite(level) ? level : 1, 0, 1);
     if (next === this.houseTarget) return;
     this.houseTarget = next;
     this.dirty = true;
+  }
+
+  finishClose() {
+    this.houseLevel = this.houseTarget = 1;
+    this.updateHouseLights();
+    this.ambiLevel = 0;
+    this.container.dataset.wash = "0.000";
+    this.container.dataset.house = "1.000";
   }
 
   /** Current (animated) house-light level, 0..1. */
@@ -355,50 +330,17 @@ export class Cinema {
 
   /* ---------------------------------------------- ambilight ---------------------------------------------- */
 
-  /**
-   * Philips-style Ambilight: soft additive colour fields on both side walls and on the
-   * ceiling cloud nearest the screen, plus matching point lamps that tint the seats. It is
-   * built hidden, excluded from lighting while hidden, and only feeds from edge colours
-   * of a real picture (the idle house screen never turns it on).
-   */
   private buildAmbilight() {
-    this.ambiGeo = new THREE.PlaneGeometry(1, 1);
-    const C = ROOM.ceil;
-    const glow = (zone: AmbiZone, w: number, h: number, x: number, y: number, z: number, rx: number, ry: number) => {
-      const mat = (this.ambiMats[zone] ??= new THREE.MeshBasicMaterial({
-        map: this.materials.glow,
-        color: 0x000000,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }));
-      const mesh = new THREE.Mesh(this.ambiGeo, mat);
-      mesh.position.set(x, y, z);
-      mesh.rotation.set(rx, ry, 0);
-      mesh.scale.set(w, h, 1);
-      this.ambiGroup.add(mesh);
-    };
-    const lamp = (zone: AmbiZone, x: number, y: number, z: number, dist: number) => {
-      const light = new THREE.PointLight(0xffffff, 0, dist, 2);
-      light.position.set(x, y, z);
-      this.ambiGroup.add(light);
-      this.ambiLights.push({ light, zone });
-    };
-    // Side walls, standing just proud of the thickest acoustic panels, and the ceiling.
-    for (const z of [-10.5, -2.5, 5.5]) {
-      glow("left", 10, 10, ROOM.left + 0.34, 1.6, z, 0, Math.PI / 2);
-      glow("right", 10, 10, ROOM.right - 0.34, 1.6, z, 0, -Math.PI / 2);
-      lamp("left", ROOM.left + 1.4, 2.2, z, 17);
-      lamp("right", ROOM.right - 1.4, 2.2, z, 17);
+    const m = this.materials;
+    for (const surface of [m.wall, m.panel, m.flute, m.ceiling, m.carpet, m.riser]) {
+      this.screen.spill.bind(surface);
     }
-    for (const x of [4.6, CENTER_X, 14.6]) {
-      glow("top", 11, 11, x, C - 0.6, -13.2, Math.PI / 2, 0);
-      lamp("top", x, C - 1.4, -13.6, 16);
-    }
-    this.ambiGroup.visible = false;
-    this.scene.add(this.ambiGroup);
+  }
+
+  setSpill(level: number) {
+    this.spillLevel = THREE.MathUtils.clamp(Number.isFinite(level) ? level : 1, 0, 1.5);
+    this.tintLights();
+    this.dirty = true;
   }
 
   /** Turn the Ambilight on/off live (default off). Fades in and out; house lights are untouched. */
@@ -414,48 +356,9 @@ export class Cinema {
     return this.ambiOn;
   }
 
-  /**
-   * Vivid wall colour + strength (0..1) from one smoothed edge colour of the picture.
-   * The hue is normalised to full brightness and its saturation pushed, so pale scenes
-   * still throw real colour; strength follows the edge's luminance, gamma-lifted so dark
-   * scenes glow a little instead of vanishing.
-   */
-  private ambiTint(source: THREE.Color, out: THREE.Color) {
-    const max = Math.max(source.r, source.g, source.b, 1e-4);
-    const r = source.r / max;
-    const g = source.g / max;
-    const b = source.b / max;
-    const l = r * 0.2126 + g * 0.7152 + b * 0.0722;
-    const vivid = 1.45;
-    const push = (c: number) => Math.min(1, Math.max(0, l + (c - l) * vivid));
-    out.setRGB(push(r), push(g), push(b));
-    const lum = source.r * 0.2126 + source.g * 0.7152 + source.b * 0.0722;
-    return Math.min(1, Math.pow(lum, 0.6) * 1.15);
-  }
-
-  /** Push the eased Ambilight level and the current edge colours to the glows and lamps. */
   private applyAmbilight() {
-    const show = this.ambiOn || this.ambiLevel > 0.002;
-    if (this.ambiGroup.visible !== show) {
-      this.ambiGroup.visible = show;
-      this.dirty = true;
-    }
-    if (!show) return;
-    const amb = this.screen.ambient;
-    // No Ambilight over the idle house screen: only a real picture throws colour.
     const fade = this.ambiLevel * (this.screen.source !== "house" ? 1 : 0);
-    for (const zone of AMBI_ZONES) {
-      this.ambiPower[zone] = this.ambiTint(amb[zone], this.ambiTints[zone]);
-      const mat = this.ambiMats[zone];
-      if (mat) {
-        mat.color.copy(this.ambiTints[zone]);
-        mat.opacity = 0.62 * this.ambiPower[zone] * fade;
-      }
-    }
-    for (const { light, zone } of this.ambiLights) {
-      light.color.copy(this.ambiTints[zone]);
-      light.intensity = (zone === "top" ? 12 : 18) * this.ambiPower[zone] * fade;
-    }
+    this.screen.spill.strength.value = (this.screen.source === "house" ? 0 : this.spillLevel * (0.12 + fade * 0.94));
   }
 
   /* ------------------------------------------------ camera ----------------------------------------------- */
@@ -464,13 +367,10 @@ export class Cinema {
   private updateCamera() {
     const W = this.container.clientWidth || 1;
     const H = this.container.clientHeight || 1;
-    const fit = Math.min(W / REF.w, H / REF.h);
-    const base = Math.max(fit, (H / REF.h) * 0.62);
-    const s = base * this.pose.zoom * this.screenScale;
-    const f = REF.f * s;
-    const narrow = THREE.MathUtils.clamp((base - fit) / base, 0, 1);
-    const cx = W / 2 + 130 * base * narrow;
-    const cy = H / 2 + (REF.horizon - REF.h / 2) * base;
+    // Choose the tighter axis. Portrait displays keep both sides of the screen.
+    const f = Math.min(W * 0.72, H * 0.94) * this.pose.zoom * this.screenScale;
+    const cx = W / 2;
+    const cy = H / 2;
     const n = this.camera.near;
     const far = this.camera.far;
     this.camera.projectionMatrix.makePerspective(
@@ -487,7 +387,7 @@ export class Cinema {
     this.camera.updateMatrixWorld();
   }
 
-  private goTo(to: Pose, label: string) {
+  private goTo(to: Pose, label: string, immediate = false) {
     const from = clonePose(this.pose);
     const inBooth = (p: Pose) => p.pos.z > ROOM.rear;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -496,8 +396,13 @@ export class Cinema {
     this.tween = null;
     this.events.onFade(false);
     this.events.onView(label);
-    // Cut through black when passing through the wall (or if motion is unwelcome).
-    if (inBooth(from) !== inBooth(to) || reduced) {
+    if (reduced || immediate || (from.pos.equals(to.pos) && from.yaw === to.yaw && from.pitch === to.pitch && from.zoom === to.zoom)) {
+      this.pose = clonePose(to);
+      this.dirty = true;
+      return;
+    }
+    // Cut through black when passing through the wall.
+    if (inBooth(from) !== inBooth(to)) {
       this.events.onFade(true);
       this.timers.push(
         window.setTimeout(() => {
@@ -517,22 +422,22 @@ export class Cinema {
       from,
       to: target,
       t0: performance.now(),
-      dur: THREE.MathUtils.clamp(900 + dist * 90, 900, 2600),
-      lift: Math.min(2.2, dist * 0.14),
+      dur: THREE.MathUtils.clamp(480 + dist * 55, 500, 1550),
+      lift: Math.min(1.1, dist * 0.11),
     };
   }
 
   private seatPose(i: number): Pose {
     const s = this.seats[i];
-    const pos = new THREE.Vector3(0, 1.2, -0.4).applyMatrix4(
+    const pos = new THREE.Vector3(0, EYE, -0.4).applyMatrix4(
       new THREE.Matrix4().makeRotationY(s.yaw).setPosition(s.x, s.y, s.z),
     );
     const dx = CENTER_X - pos.x;
     const dz = SCREEN.z - 1 - pos.z;
     const dist = Math.hypot(dx, dz);
     const yaw = Math.atan2(-dx, -dz);
-    const pitch = THREE.MathUtils.clamp(Math.atan2(0.6 - pos.y, dist) + 0.075, -0.16, 0.4);
-    const zoom = THREE.MathUtils.clamp(0.55 + (dist - 7) * 0.04, 0.52, 1);
+    const pitch = Math.atan2(1.1 - pos.y, dist);
+    const zoom = THREE.MathUtils.clamp(dist / 20, 0.30, 1.15);
     return { pos, yaw, pitch, zoom };
   }
 
@@ -540,7 +445,12 @@ export class Cinema {
     return `Row ${this.seats[i].row} · Seat ${this.seats[i].num}`;
   }
 
+  sit(i: number, immediate = false) {
+    if (this.seats[i]) this.goTo(this.seatPose(i), this.seatLabel(i), immediate);
+  }
+
   view(name: ViewName) {
+    if (name === "aisle") return this.goTo(AISLE, "Aisle");
     if (name === "home") return this.goTo(HOME, "Home seat");
     if (name === "booth")
       return this.goTo(
@@ -549,7 +459,7 @@ export class Cinema {
       );
     const want = {
       centre: { row: "H", x: CENTER_X },
-      front: { row: "A", x: CENTER_X },
+      front: { row: "E", x: CENTER_X },
       back: { row: "P", x: CENTER_X },
     }[name];
     let best = 0;
@@ -561,7 +471,7 @@ export class Cinema {
         best = i;
       }
     });
-    this.goTo(this.seatPose(best), this.seatLabel(best));
+    this.sit(best);
   }
 
   /* ------------------------------------------------ settings --------------------------------------------- */
@@ -571,7 +481,7 @@ export class Cinema {
     const shadows = q === "high";
     this.renderer.shadowMap.enabled = shadows;
     this.key.castShadow = shadows;
-    this.buildSeating(q !== "low");
+    this.buildSeating(q === "high");
     this.renderer.shadowMap.needsUpdate = true;
     // Shadow support is compiled into programs.
     this.scene.traverse((o) => {
@@ -630,35 +540,35 @@ export class Cinema {
     return this.screen.source;
   }
 
-  loadVideo(file: File) {
-    this.screen.loadVideo(file, () => {
-      this.events.onError("That video format can’t be played by this browser.");
-      this.setSource("house");
-    });
-    this.events.onSource("video");
-  }
-
   /** Screen spill follows the smoothed colour from screen.ts, so cuts glide instead of stepping. */
   private tintLights() {
     const c = this.screen.average;
     const house = this.screen.source === "house";
     const lum = c.r * 0.21 + c.g * 0.72 + c.b * 0.07;
-    for (const l of this.screenLights) {
-      if (house) l.color.set(0xffdcb4);
-      else {
-        const max = Math.max(c.r, c.g, c.b, 0.001);
-        l.color.setRGB(c.r / max, c.g / max, c.b / max).lerp(WHITE, 0.2);
+    const amb = this.screen.ambient;
+    for (const [index, l] of this.screenLights.entries()) {
+      if (house) {
+        l.color.set(0xffdcb4);
+        l.intensity = 1.25;
+        continue;
       }
-      l.intensity = house ? 1.25 : 0.2 + Math.min(1.8, lum * 5);
+      // Keep directional colour even with the optional wall wash switched off.
+      const edge = index === 0 ? amb.left : index === 2 ? amb.right : amb.top;
+      const panel = this.panelColor.copy(c).lerp(edge, index === 1 ? 0.18 : 0.64);
+      const peak = Math.max(panel.r, panel.g, panel.b);
+      l.color.copy(panel).multiplyScalar(1 / Math.max(peak, 0.001)).lerp(WHITE, 0.2);
+      l.intensity = this.spillLevel * 2.1 * peak / (peak + 0.26);
     }
     this.key.color.copy(this.screenLights[1].color);
-    this.key.intensity = house ? 0.55 : 0.1 + Math.min(0.7, lum * 2);
+    this.key.intensity = house ? 0.55 : this.spillLevel * 0.58 * lum / (lum + 0.18);
     this.applyAmbilight();
   }
 
   resize() {
     const cap = { low: 0.85, medium: 1.25, high: 2 }[this.quality];
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+    const pixels = Math.max(1, this.container.clientWidth * this.container.clientHeight);
+    const budget = { low: 1000000, medium: 2304000, high: 8294400 }[this.quality];
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap, Math.sqrt(budget / pixels)));
     this.renderer.setSize(this.container.clientWidth, this.container.clientHeight, false);
     this.dirty = true;
   }
@@ -742,7 +652,7 @@ export class Cinema {
       const hit = this.pick(e);
       if (!hit) return;
       if ("door" in hit) this.view("booth");
-      else this.goTo(this.seatPose(hit.seat!), this.seatLabel(hit.seat!));
+      else this.sit(hit.seat!);
       this.hover.visible = false;
       this.events.onHover(null);
     };
@@ -781,7 +691,7 @@ export class Cinema {
 
   private zoomBy(k: number) {
     this.tween = null;
-    this.pose.zoom = THREE.MathUtils.clamp(this.pose.zoom * k, 0.52, 2.6);
+    this.pose.zoom = THREE.MathUtils.clamp(this.pose.zoom * k, 0.25, 2.6);
     this.dirty = true;
   }
 
@@ -816,6 +726,7 @@ export class Cinema {
   /** Start (or restart) rendering. The host calls this when the scene becomes visible. */
   resume() {
     if (this.disposed || this.running) return;
+    this.textureFailed = false;
     this.running = true;
     this.last = performance.now();
     this.dirty = true;
@@ -835,11 +746,13 @@ export class Cinema {
   private loop = (now: number) => {
     if (!this.running || this.disposed) return;
     this.frame = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.last) / 1000));
+    const elapsed = Math.max(0.001, (now - this.last) / 1000);
+    const dt = Math.min(0.25, elapsed);
     this.last = now;
     if (Math.abs(this.houseLevel - this.houseTarget) > 0.003) {
       // Slow dimmer fade: house lights sink as the movie starts, rise again when it pauses.
       this.houseLevel += (this.houseTarget - this.houseLevel) * (1 - Math.exp(-dt * 1.7));
+      if (Math.abs(this.houseLevel - this.houseTarget) <= 0.003) this.houseLevel = this.houseTarget;
       this.updateHouseLights();
       this.dirty = true;
     }
@@ -855,7 +768,7 @@ export class Cinema {
       if (t === 1) this.tween = null;
       this.dirty = true;
     }
-    if (this.walk(dt)) this.dirty = true;
+    if (this.walk(Math.min(dt, 0.05))) this.dirty = true;
     // Ambilight fade: in while an enabled Ambilight can follow a picture, out when off or idle.
     const ambiTarget = this.ambiOn && this.screen.source !== "house" ? 1 : 0;
     if (Math.abs(this.ambiLevel - ambiTarget) > 0.002) {
@@ -869,6 +782,7 @@ export class Cinema {
       this.dirty = true;
     }
     // Render on demand: an idle auditorium costs no GPU time.
+    if (!this.running) return;
     if (!this.dirty) return;
     this.dirty = false;
     try {
@@ -884,6 +798,8 @@ export class Cinema {
       );
       return;
     }
+    this.container.dataset.house = this.houseLevel.toFixed(3);
+    this.container.dataset.wash = this.screen.spill.strength.value.toFixed(3);
     this.container.dataset.ready = "true";
     this.container.dataset.calls = String(this.renderer.info.render.calls);
     this.container.dataset.triangles = String(this.renderer.info.render.triangles);
@@ -914,9 +830,6 @@ export class Cinema {
     this.materials.textures.forEach((t) => t.dispose());
     this.extras.forEach((x) => x.dispose());
     this.dimLights.forEach(({ light }) => light.dispose());
-    this.ambiLights.forEach(({ light }) => light.dispose());
-    this.ambiGeo.dispose();
-    Object.values(this.ambiMats).forEach((m) => m?.dispose());
     this.key.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

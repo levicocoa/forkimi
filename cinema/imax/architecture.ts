@@ -215,6 +215,26 @@ export function buildArchitecture(b: Builder, mats: Materials, scene: THREE.Grou
   for (const x of [ROOM.left + 1.6, ROOM.right - 1.6])
     b.box(mats.black, 0.9, 0.35, ROOM.rear + 15, x, C - 0.17, (ROOM.rear - 15) / 2);
 
+  // Stepped acoustic fins continue up the walls and fan across the ceiling.
+  // Merged with the static geometry so each finish keeps a single draw call.
+  for (let bay = 0; bay < 7; bay++) {
+    const z = -17 + bay * 4;
+    for (const sign of [-1, 1]) {
+      const edge = sign < 0 ? ROOM.left : ROOM.right;
+      const start = 2.4 + bay * 0.36;
+      const run = Math.abs(edge - 9.6) - start;
+      const x = 9.6 + sign * (start + run / 2);
+      for (let band = 0; band < 3; band++) {
+        const offset = band * 0.27;
+        const y = C - 0.35 - band * 0.08;
+        b.box(mats.panel, run, 0.16, 0.18, x, y, z+offset);
+        if (bay) b.box(mats.panel, 0.23, 9, 0.18, edge-sign*0.35, y-4.5, z+offset);
+      }
+      b.box(mats.sconce, run * 0.72, 0.014, 0.025, x, C-0.445, z);
+      if (bay) b.box(mats.sconce, 0.015, 5.6, 0.025, edge-sign*0.475, C-3.5, z);
+    }
+  }
+
   // lighting gantries with tiny work lamps
   const bulb = new THREE.SphereGeometry(0.05, 8, 6);
   const dot = new THREE.BoxGeometry(0.03, 0.02, 0.03);

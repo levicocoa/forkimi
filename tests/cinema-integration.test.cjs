@@ -36,7 +36,7 @@ test('Cinema screen size is adjustable from Settings and persisted per profile',
   assert.match(html, /getScreenSize: bindings\.getCinemaScreenSize/);
   assert.match(html, /setScreenSize\(size\) \{\s*\n\s*cinemaInstallation\?\.setScreenSize\(size\);/);
   const bridge = fs.readFileSync(path.join(root, 'cinema/forkimi-bridge.ts'), 'utf8');
-  assert.match(bridge, /setScreenSize: \(size: number\) => cinema\.setSettings\(\{ screenSize: size \}\)/);
+  assert.match(bridge, /setScreenSize: \(size: number\) => cinema\?\.setSettings\(\{ screenSize: size \}\)/);
   const mode = fs.readFileSync(path.join(root, 'cinema/CinemaMode.ts'), 'utf8');
   assert.match(mode, /screenSize: 1\.25/);
   assert.match(mode, /\/ settings\.screenSize/);

@@ -35,6 +35,10 @@
   outline: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .vanta-imax, .vanta-imax-fade { transition: none; }
+}
+
 /* Cut-to-black used when the camera passes through the projection-booth wall. */
 .vanta-imax-fade {
   position: absolute;

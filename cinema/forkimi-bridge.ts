@@ -1,4 +1,5 @@
 import { initCinemaMode, type CinemaMode, type CinemaModeOptions } from './index';
+import type { CinemaView } from './types';
 import { initImaxCinema } from './imax/imax-cinema';
 import { attachCinemaAudio, type CinemaAudio } from './cinema-audio';
 
@@ -27,6 +28,8 @@ export interface ForkimiCinemaBindings {
   /** Ambilight preference (missing = off). */
   getAmbilight?: () => boolean;
   /** IMAX picture: true = fill (crop edges), missing/false = fit (whole movie with bars). */
+  getView?: () => CinemaView;
+  getSpill?: () => number;
   getFill?: () => boolean;
   onSettingChange?: (enabled: boolean) => void;
 }
@@ -37,6 +40,8 @@ export interface ForkimiCinemaInstallation {
   close: () => void;
   toggle: () => void;
   syncTitle: () => void;
+  setView: (view: CinemaView) => void;
+  setSpill: (level: number) => void;
   setScreenSize: (size: number) => void;
   /** Ambilight on/off, applied live (no-op until the first Cinema open). */
   setAmbilight: (enabled: boolean) => void;
@@ -128,6 +133,8 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     controls: false,
     uiMode: 'view',
     keyboardControls: false,
+    view: bindings.getView?.(),
+    screenSpill: bindings.getSpill?.() ?? 1,
     screenSize: bindings.getScreenSize?.() ?? 1.25,
     ambilight: bindings.getAmbilight?.() ?? false,
     screenFill: bindings.getFill?.() ?? false,
@@ -149,7 +156,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
   // Three.js scene construction is lazy: it only happens on the first entry (or when
   // Settings switches the auditorium). Both scenes share the same host and contract.
   const createScene = (): CinemaMode => {
-    const scene = sceneName();
+    const scene = currentScene;
     currentScene = scene;
     const built = scene === 'classic' ? initCinemaMode(sceneOptions()) : initImaxCinema(sceneOptions());
     paintSceneClasses();
@@ -206,10 +213,12 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     open,
     close,
     toggle: () => (active ? close() : open()),
+    setView: view => { if (hasScene) cinema.setView?.(view); },
+    setSpill: screenSpill => { if (hasScene) cinema.setSettings({ screenSpill }); },
     syncTitle,
-    setScreenSize: (size: number) => cinema.setSettings({ screenSize: size }),
-    setAmbilight: (enabled: boolean) => cinema.setSettings({ ambilight: enabled }),
-    setFill: (fill: boolean) => cinema.setSettings({ screenFill: fill }),
+    setScreenSize: (size: number) => cinema?.setSettings({ screenSize: size }),
+    setAmbilight: (enabled: boolean) => cinema?.setSettings({ ambilight: enabled }),
+    setFill: (fill: boolean) => cinema?.setSettings({ screenFill: fill }),
     setScene,
     destroy: () => {
       document.removeEventListener('keydown', onEscape, true);

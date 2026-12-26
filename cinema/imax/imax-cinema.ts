@@ -102,8 +102,11 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
     cinema = new Cinema(
       root,
       {
-        onHover: () => {},
-        onView: () => {},
+        onHover: label => { root.title = label || ''; },
+        onView: label => {
+          root.dataset.view = state.seatLabel = label;
+          state.seatIndex = seats.findIndex(s => s.label === label);
+        },
         onSource: () => {},
         onFade: (dark) => fade.classList.toggle('is-dark', dark),
         onError: (message) => options.onError?.(new Error(message)),
@@ -156,7 +159,9 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
     // The audit is informational only; never block the scene on it.
   }
 
-  const isPlaying = () => !!video && !video.paused && !video.ended;
+  let buffering = false;
+  let view = options.view ?? 'home';
+  const isPlaying = () => !!video && !buffering && !video.seeking && !video.paused && !video.ended;
   const screenReady = () => !!video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
 
   /** Show the movie only once real frames exist; before that the idle house screen shows. */
@@ -297,6 +302,7 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
     videoAbort = null;
     trackCleanups.forEach((cleanup) => cleanup());
     trackCleanups = [];
+    buffering = false;
     video = nextVideo;
     if (!video) {
       cinema.detachVideo();
@@ -310,7 +316,9 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
 
     videoAbort = new AbortController();
     const signal = videoAbort.signal;
-    const onMediaEvent = () => {
+    const onMediaEvent = (event: Event) => {
+      if (event.type === 'waiting') buffering = true;
+      if (['playing', 'canplay', 'emptied', 'pause'].includes(event.type)) buffering = false;
       syncScene();
       pushState();
     };
@@ -353,7 +361,7 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
 
   const updatePlaybackState = (patch: CinemaPlaybackPatch) => {
     if (!video) return;
-    if (patch.volume !== undefined) video.volume = clamp(patch.volume, 0, 1);
+    if (patch.volume !== undefined) options.onVolumeRequest?.(patch.volume);
     if (patch.muted !== undefined) video.muted = patch.muted;
     if (patch.playbackRate !== undefined) video.playbackRate = clamp(patch.playbackRate, 0.25, 4);
     if (patch.currentTime !== undefined && Number.isFinite(video.duration)) {
@@ -394,7 +402,7 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
   };
 
   const open = () => {
-    if (destroyed || state.isOpen) return;
+    if (destroyed || (state.isOpen && !isClosing)) return;
     clearCloseTimer();
     isClosing = false;
     state.isOpen = true;
@@ -402,7 +410,7 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
     root.classList.add('is-open');
     root.setAttribute('aria-hidden', 'false');
     // Same behaviour as the classic scene, which settles back into its seat on opening.
-    cinema.view('home');
+    cinema.view(view);
     cinema.resize();
     cinema.resume();
     syncScene();
@@ -420,6 +428,7 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
       if (destroyed || !isClosing) return;
       isClosing = false;
       state.isOpen = false;
+      cinema.finishClose();
       cinema.pause();
       cinema.setSource('house');
       root.classList.remove('is-closing');
@@ -439,6 +448,7 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
 
   const setSeat = (seatIndex: number, _immediate = false) => {
     const safeIndex = clamp(Math.round(seatIndex), 0, Math.max(0, seats.length - 1));
+    cinema.sit(safeIndex, _immediate);
     state.seatIndex = safeIndex;
     state.seatLabel = seats[safeIndex]?.label || 'Home seat';
     pushState();
@@ -452,6 +462,7 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
   document.addEventListener('fullscreenchange', resize);
   document.addEventListener('fullscreenchange', pushState);
 
+  cinema.setSpill(settings.screenSpill);
   cinema.setScreenScale(settings.screenSize / 1.25);
   cinema.setAmbilight(settings.ambilight);
   cinema.setFitMode(settings.screenFill ? 'fill' : 'fit');
@@ -466,10 +477,18 @@ export function initImaxCinema(options: CinemaModeOptions): CinemaMode {
     setFallbackElement: () => {},
     setTitle: (title: string) => root.setAttribute('aria-label', title || '3D IMAX cinema'),
     updatePlaybackState,
+    setView: next => {
+      view = next;
+      if (state.isOpen) cinema.view(next);
+      pushState();
+    },
     setSeat,
     setQuality,
     setSettings: (patch) => {
-      if (patch.screenSpill !== undefined) settings.screenSpill = clamp(patch.screenSpill, 0, 1.5);
+      if (patch.screenSpill !== undefined) {
+        settings.screenSpill = clamp(patch.screenSpill, 0, 1.5);
+        cinema.setSpill(settings.screenSpill);
+      }
       if (patch.lookSensitivity !== undefined) settings.lookSensitivity = clamp(patch.lookSensitivity, 0.3, 2);
       if (patch.ambientMotion !== undefined) settings.ambientMotion = patch.ambientMotion;
       if (patch.screenSize !== undefined) {
