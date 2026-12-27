@@ -1961,6 +1961,89 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 
 .logoWrap{display:contents}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 @media(max-width:620px){.nav{gap:4px;max-width:100%;overflow-x:auto;padding:0 6px}.nav button{font-size:11px;flex-shrink:0}}
+/* Feature and navigation */
+header:not(.solid) { background:linear-gradient(#000b,transparent) }
+.nav button { font-weight:700 }
+.feature .resumeTime { font-size:12px; border-left:1px solid #1113; padding-left:10px; font-variant-numeric:tabular-nums }
+@media(max-width:900px) {
+  header:not(.solid) { background:linear-gradient(#000c,#0005 70%,transparent) }
+  .nav { width:calc(100% - 2 * var(--pad)); justify-content:space-between; padding:0; gap:10px }
+  .nav button { font-size:clamp(11px,3.1vw,14px); height:42px; letter-spacing:-.015em; color:#eee }
+  .nav button.active { color:var(--accent) }
+  .nav .browseTab { gap:2px }
+  #indicator { bottom:2px }
+}
+@media(max-width:620px) {
+  .feature .resumeTime { display:none }
+  .detailHero .actions:has(.primary + .btn:not(.round)) { display:grid; grid-template-columns:1fr 44px 44px; gap:8px }
+  .detailHero .actions:has(.primary + .btn:not(.round)) .primary { grid-column:1/-1 }
+  .detailHero .forget { margin:auto; min-height:38px }
+}
+/* Profile library and discovery */
+#ongoing { grid-auto-columns:clamp(265px, 26vw, 420px) }
+.resumeCard {
+  position:relative;
+  aspect-ratio:1.85;
+  border-radius:16px;
+  background:linear-gradient(125deg,var(--panel),#36363b);
+  scroll-snap-align:start;
+  isolation:isolate;
+}
+.resumePlay { position:absolute; inset:0; border-radius:inherit; overflow:hidden; text-align:left }
+.resumePlay img { width:100%; height:100%; object-fit:cover; transition:transform .5s var(--ease) }
+.resumePlay:hover img { transform:scale(1.055) }
+.resumePlay::after { content:''; position:absolute; inset:0; background:linear-gradient(transparent 18%,#09090ad9 84%,#09090a) }
+.resumeCopy { position:absolute; inset:auto 5% 22px; z-index:1; display:flex; align-items:center; gap:12px }
+.resumeCopy>span:last-child { min-width:0 }
+.resumeCopy strong,.resumeCopy small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.resumeCopy small { color:#ddd; margin-top:4px; font-size:12px; font-variant-numeric:tabular-nums }
+.resumeIcon,.resumeInfo { display:grid; place-items:center; border-radius:50%; width:36px; height:36px }
+.resumeIcon { flex-shrink:0; color:#101010; background:#fff }
+.resumeInfo { position:absolute; top:8px; right:8px; background:#0a0a0bbd; backdrop-filter:blur(12px) }
+.resumeInfo:hover { background:#111 }
+.resumePlay .progress { z-index:1; bottom:10px; height:3px }
+.resumePlay .progress i { background:var(--accent) }
+.detailHero .actions,#sourceBox .actions { flex-wrap:wrap }
+.detailHero .actions { gap:9px }
+.detailHero .btn { border-radius:999px }
+.detailHero .stack { width:100%; gap:14px }
+.detailHero::after { background:linear-gradient(transparent,var(--panel)),linear-gradient(90deg,#0006,transparent) }
+.forget { justify-self:start; font-size:13px; color:#bbb; min-height:32px }
+.forget:hover,#searchMessage button { text-decoration:underline; color:white }
+#shareStatus { color:var(--accent); font-size:13px }
+#shareStatus:empty { display:none }
+#shareStatus input { width:100%; padding:8px; background:#111; border:1px solid #ffffff30; border-radius:8px }
+.resultTools,.resultSort,.typeSwitch,.recent { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.resultTools { margin:24px 0 28px; justify-content:space-between; gap:14px; border-block:1px solid #ffffff13; padding:16px 0 }
+.typeSwitch { gap:2px; padding:4px; background:#ffffff0d; border-radius:28px }
+.typeSwitch button,.recent button,.resultSort select { border-radius:22px; padding:0 16px; height:38px; font-size:13px; font-weight:650 }
+.typeSwitch button { color:#c5c5c8 }
+.typeSwitch button[aria-pressed=true] { background:var(--accent); color:#101011 }
+.resultSort select { color:#efeff3; border:1px solid #ffffff21; background:var(--panel); padding:0 10px; cursor:pointer }
+.recent small { margin-right:8px }
+.recent button { max-width:100%; overflow-wrap:anywhere; height:auto; min-height:36px; background:#ffffff0d }
+.recent button:last-child { color:#bbb; background:none }
+#resultCount { font-variant-numeric:tabular-nums; color:#bbb }
+#searchMessage:not(:empty) { margin-top:14px }
+#results .empty { background:#ffffff05; border-radius:18px; padding:48px 20px }
+#results .card:hover,#results .card:focus-visible { box-shadow:0 10px 32px #0008,0 0 0 1px #ffffff58 }
+@media(max-width:680px) {
+  #ongoing { grid-auto-columns:min(80vw,310px) }
+  .resumeInfo { width:42px; height:42px }
+  .typeSwitch,.resultSort { width:100%; flex-wrap:nowrap }
+  .typeSwitch button { flex:1; height:40px; padding:0 6px }
+  .resultSort { gap:5px }
+  .resultSort select { min-width:0; flex:1; padding:0 4px; font-size:12px; height:42px }
+  .resultSort select:first-child { flex:1.3 }
+  .chips { flex-wrap:nowrap; overflow:auto; scrollbar-width:none; padding:5px; margin:10px -4px }
+  .chips button { white-space:nowrap; min-height:40px; font-size:13px }
+  .resultTools { margin:14px 0 20px; padding:12px 0 }
+  .detailHero .actions { flex-wrap:wrap; justify-content:flex-start }
+  .detailHero .actions .btn { padding:0 14px }
+  .detailHero .actions .round { padding:0 }
+  .feature .actions .btn:not(.round) { padding:0 14px }
+  .feature .actions .round { flex:none; padding:0 }
+}
 </style>
 <style id="cinemaUiHide">
 #player.cinema-active #controls, #player.cinema-active #controls .flex { pointer-events:none }
@@ -2030,6 +2113,7 @@ const icons = {
   mute: '<path d="M3 9h4l5-5v16l-5-5H3Zm13 1 5 5m0-5-5 5"/>',
   full: '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
   cc: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 10a2.5 2.5 0 1 0 0 4m8-4a2.5 2.5 0 1 0 0 4"/>',
+  share: '<path d="M12 15V3m-4 4 4-4 4 4M6 10H4v11h16V10h-2"/>',
   cinema: '<rect x="2" y="4" width="20" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/>',
   back: '<path d="M20 12H4m7-7-7 7 7 7"/>',
   rew: '<path d="M4 10a9 9 0 1 1 1 7M4 4v6h6"/><text x="7" y="16" font-size="8" fill="white" stroke="none">10</text>',
@@ -2392,7 +2476,8 @@ function toggleList(k) {
   if (!modal.open) notify(saved(k) ? 'Added to My List' : 'Removed from My List');
 }
 function playButton(k) {
-  return `<button class="btn primary" onclick="start('${k}')">${icon('play', 20)}${user.history.some((x) => x.key === k) ? 'Resume' : 'Play Now'}</button>`;
+  const prior = user.history.find(x => x.key === k);
+  return `<button class="btn primary" onclick="start('${k}')">${icon('play', 20)}${prior ? 'Resume <span class="resumeTime">' + clock(prior.time) + '</span>' : 'Play Now'}</button>`;
 }
 // Navigation and discovery
 let route = 'home',
@@ -2633,7 +2718,12 @@ async function hero(n) {
   root.onfocusin = pauseHero;
   root.onfocusout = queueHero;
   if (ready) {
-    backdrop.onerror = () => backdrop.remove();
+    backdrop.onerror = () => {
+      if (x.poster && !backdrop.dataset.retry) {
+        backdrop.dataset.retry = '1';
+        backdrop.src = img(x.poster, 'w780');
+      } else backdrop.remove();
+    };
     root.prepend(backdrop);
   }
   if (ready && previous && previous.complete && previous.naturalWidth && !reduced()) {
@@ -2643,11 +2733,36 @@ async function hero(n) {
   }
   queueHero();
 }
+function watchLabel(x) {
+  const ep = /^(\d+)x(\d+)$/.exec(x.episode || '');
+  return (ep ? `S${ep[1]} E${ep[2]} · ` : '') + clock(x.time);
+}
+function resumeCard(entry) {
+  const x = { ...entry, ...library.get(entry.key) };
+  const progress = Math.min(100, Math.max(0, 100 * entry.time / entry.total)) || 0;
+  const remaining = Math.max(1, Math.ceil((entry.total - entry.time) / 60));
+  const info = watchLabel(entry) + ' · ' + remaining + ' min left';
+  return `<article class="resumeCard">
+    <button class="resumePlay" onclick="start('${x.key}')" aria-label="Resume ${esc(x.title)} at ${info}">
+      <img loading="lazy" alt="" src="${img(x.art || x.poster, 'w780')}" onerror="if(!this.dataset.retry && '${img(x.poster)}'){this.dataset.retry='1';this.src='${img(x.poster)}'}else this.remove()">
+      <span class="resumeCopy"><span class="resumeIcon">${icon('play',16)}</span><span><strong>${esc(x.title)}</strong><small>${info}</small></span></span>
+      <span class="progress"><i style="width:${progress}%"></i></span>
+    </button>
+    <button class="resumeInfo" aria-label="Details for ${esc(x.title)}" onclick="details('${x.key}')">${icon('info',19)}</button>
+  </article>`;
+}
+function forgetProgress(k) {
+  user.history = user.history.filter(x => x.key !== k);
+  save();
+  refreshWatching();
+  details(k);
+}
 function cards(xs, progress = false, ranked = false) {
+  if (progress) return xs.map(resumeCard).join('');
   return xs
     .map(
       (x, index) =>
-      `<button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${ranked ? (index + 1) + '. ' : ''}${esc(x.title)}" onclick="${progress ? 'start' : 'details'}('${x.key}')">${x.poster ? image(x) : ''}${ranked ? `<span class="rank" aria-hidden="true">${index + 1}</span>` : ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span>${progress ? `<span class="progress"><i style="width:${(x.time / x.total) * 100}%"></i></span>` : ''}</button>`,
+      `<button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${ranked ? (index + 1) + '. ' : ''}${esc(x.title)}" onclick="details('${x.key}')">${x.poster ? image(x) : ''}${ranked ? `<span class="rank" aria-hidden="true">${index + 1}</span>` : ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span></button>`,
     )
     .join('');
 }
@@ -2705,18 +2820,12 @@ function browse(v) {
       { with_genres: tv ? 10765 : 878 },
     ],
   ];
-  if (ongoing.length) rows.splice(2, 0, ['Continue Watching', 'ongoing', 'all']);
-  main.innerHTML = `<section class="hero" id="hero"></section><div id="rows">${rows.map(([name, path], i) => row(name, path === 'ongoing' ? 'ongoing' : 'rail' + i)).join('')}</div>`;
+  const resumeRow = ongoing.length ? row('Continue Watching', 'ongoing', ongoing) : '';
+  main.innerHTML = `<section class="hero" id="hero"></section><div id="rows">${resumeRow}${rows.map(([name], i) => row(name, 'rail' + i)).join('')}</div>`;
   hero(0);
   slides.forEach(loadTitleLogo);
   document.querySelectorAll('.rail').forEach(railState);
   rows.forEach(async ([name, path, t, params], i) => {
-    if (path === 'ongoing') {
-      const rail = $('ongoing');
-      rail.innerHTML = cards(ongoing, true);
-      railState(rail);
-      return;
-    }
     let items;
     try {
       items = (await fetchItems(path, t, params)).filter((x) => x.poster);
@@ -2741,13 +2850,81 @@ function browse(v) {
     }
   });
 }
+let resultType = 'all', resultItems = [], resultOffline = false;
+function filterResults(items) {
+  return arrange(items.filter(x => resultType === 'all' || x.type === resultType));
+}
+function resultTools() {
+  const choices = [['all', 'All'], ['movie','Movies'], ['tv','TV Shows']];
+  const choicesFor = (label, values, selected, action) =>
+    `<select aria-label="${label}" onchange="${action}">${values.map(([key, text]) => `<option value="${key}" ${key === selected ? 'selected' : ''}>${text}</option>`).join('')}</select>`;
+  return `<div class="resultTools"><div class="typeSwitch" role="group" aria-label="Title type">
+    ${choices.map(([key, label]) => `<button aria-pressed="${key === resultType}" onclick="resultType='${key}'; applyResults()">${label}</button>`).join('')}
+    </div><div class="resultSort">
+    ${choicesFor('Sort titles', sorts.map((s,i) => [i, i ? s : route === 'list' ? 'Recently added' : 'Relevance']), sortBy, 'sortBy=+this.value; applyResults()')}
+    ${choicesFor('Release decade', [0,2020,2010,2000,1990,1980,1970,1960].map(d => [d,d ? d+'s' : 'Any decade']), era, 'era=+this.value; applyResults()')}
+    ${choicesFor('Minimum rating', [0,5,6,7,8,9].map(n => [n,n ? n+'+ stars' : 'Any rating']), minScore, 'minScore=+this.value; applyResults()')}
+    </div></div>`;
+}
+function resetResults() {
+  resultType = 'all';
+  sortBy = era = minScore = 0;
+  document.querySelector('.resultTools').outerHTML = resultTools();
+  applyResults();
+}
+function applyResults() {
+  document.querySelectorAll('.typeSwitch button').forEach((button, i) =>
+    button.setAttribute('aria-pressed', String(['all','movie','tv'][i] === resultType)));
+  const list = route === 'list';
+  const results = $('results');
+  if (!list && results.getAttribute('aria-busy') === 'true') return;
+  const items = list ? user.list : resultItems;
+  const matches = filterResults(items);
+  $('resultCount').textContent = matches.length + (matches.length === 1 ? ' title' : ' titles');
+  const empty = items.length ? '<p>No titles match these filters.</p><button class="btn" onclick="resetResults()">Reset filters</button>'
+    : list ? `<p>Save movies and series with the + button.</p><button class="btn" onclick="go('home')">Browse titles</button>`
+    : '<p>' + (resultOffline ? 'No local matches.' : 'No titles found. Try another title or spelling.') + '</p>';
+  results.innerHTML = cards(matches) || `<div class="empty">${empty}</div>`;
+}
 function showList() {
-  main.innerHTML = `<section class="page enter"><h1>My List</h1><div class="grid">${cards(arrange(user.list)) || (user.list.length ? `<button onclick="refine(0,0,0)">No matches · Reset filters</button>` : '<div class="empty"><p>Save movies and series with the + button.</p><button class="btn" onclick="go(\'home\')">Browse titles</button></div>')}</div></section>`;
+  main.innerHTML = `<section class="page enter"><div class="spread"><h1>My List</h1><small id="resultCount" role="status"></small></div>${resultTools()}<div class="grid" id="results"></div></section>`;
+  applyResults();
+}
+function renderSearch(items, offline = false) {
+  resultItems = items;
+  resultOffline = offline;
+  $('results').setAttribute('aria-busy','false');
+  $('searchMessage').innerHTML = offline ? `Showing local matches. <button onclick="search($('query')?.value.trim())">Retry online</button>` : '';
+  applyResults();
+}
+function rememberQuery(q) {
+  if (!q) return;
+  const value = q.slice(0,100);
+  user.recentSearches = [value, ...(user.recentSearches || []).filter(s => s.toLowerCase() !== value.toLowerCase())].slice(0,6);
+  save();
+}
+function recentQueries() {
+  const recent = user.recentSearches || [];
+  if (!recent.length) return '';
+  return `<div class="recent" id="recent"><small>Recent</small>${recent.map((q,i) => `<button onclick="runQuery(user.recentSearches[${i}])">${esc(q)}</button>`).join('')}
+    <button onclick="user.recentSearches=[];save();$('recent').remove()">Clear</button></div>`;
+}
+function runQuery(q) {
+  clearTimeout(searchTimer);
+  const value = q.trim();
+  $('query').value = value;
+  rememberQuery(value);
+  $('recentSlot').innerHTML = recentQueries();
+  search(value);
 }
 let queryVersion = 0;
 async function search(q = '') {
   const n = ++queryVersion,
     genreMode = route === 'genre';
+  $('results').setAttribute('aria-busy','true');
+  $('resultCount').textContent = 'Searching…';
+  $('searchMessage').replaceChildren();
+  if ($('recent')) $('recent').hidden = !!q;
   $('results').innerHTML = skeleton();
   $('resultTitle').textContent = genreMode ? 'Movies & TV Shows' : q ? 'Search results' : 'Trending searches';
   try {
@@ -2763,24 +2940,28 @@ async function search(q = '') {
         .filter(Boolean)
         .concat(b.slice(a.length));
     } else results = await fetchItems(q ? 'search/multi' : 'trending/all/week', null, q ? { query: q } : {});
-    if (n === queryVersion)
-      $('results').innerHTML =
-        cards(arrange(results)) || '<p class="empty">No titles found. Try another search.</p>';
+    if (n === queryVersion) renderSearch(results);
   } catch {
     if (n !== queryVersion) return;
-    offline();
     const local = [...library.values()].filter((x) =>
       genreMode ? x.genres?.includes(genre) : x.title.toLowerCase().includes(q.toLowerCase()),
     );
-    $('results').innerHTML =
-      cards(arrange(local)) || '<p class="empty">No local matches. Check your connection and retry.</p>';
+    renderSearch(local, true);
   }
 }
 function go(id) {
+  if (gate.hidden && readTitleLink(location.href)) clearTitleLink();
+  detailId++;
   pauseHero();
   if (modal.open) modal.close();
+  modal.replaceChildren();
   menu.hidden = true;
   clearTimeout(searchTimer);
+  if (route !== id) {
+    resultType = 'all';
+    // Keep local grid filters from replacing the home rails after a search.
+    if (['list','genre','search'].includes(route)) sortBy = minScore = era = 0;
+  }
   route = id;
   queuePresence();
   version++;
@@ -2799,9 +2980,14 @@ function go(id) {
         ([k, g]) =>
           `<button class="${id === 'genre' && k == genre ? 'active' : ''}" onclick="genre=${k};go('genre')">${g}</button>`,
       )
-      .join('')}</div><h2 id="resultTitle"></h2><div id="results" class="grid"></div></section>`;
+      .join('')}</div><div id="recentSlot">${id === 'search' ? recentQueries() : ''}</div>${resultTools()}<div class="spread"><h2 id="resultTitle"></h2><small id="resultCount" role="status"></small></div><p id="searchMessage" role="status"></p><div id="results" class="grid"></div></section>`;
     if ($('query')) {
       $('query').focus();
+      $('query').onkeydown = e => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        runQuery(e.target.value);
+      };
       $('query').oninput = (e) => {
         queryVersion++;
         clearTimeout(searchTimer);
@@ -2828,7 +3014,11 @@ function dismiss() {
   modal.classList.add('closing');
   const id = detailId;
   setTimeout(() => {
-    if (id === detailId) modal.close();
+    if (id !== detailId) return;
+    if (readTitleLink(location.href)) clearTitleLink();
+    detailId++;
+    modal.close();
+    modal.replaceChildren();
   }, 170);
 }
 modal.oncancel = (e) => {
@@ -2867,19 +3057,88 @@ async function loadTrailer(x, id) {
     }, 3500);
   } catch {}
 }
+// Only catalog identity travels in a shared link. Profile, server and progress stay local.
+function readTitleLink(href) {
+  const params = new URL(href).searchParams;
+  const id = params.get('tmdb');
+  const type = params.get('type') || 'movie';
+  return /^[1-9]\d{0,9}$/.test(id) && ['movie','tv'].includes(type) ? type + '-' + id : null;
+}
+function titleURL(x) {
+  const url = new URL(location.pathname, location.href);
+  url.searchParams.set('tmdb', String(x.id));
+  url.searchParams.set('type', x.type);
+  return url.href;
+}
+function clearTitleLink() {
+  const url = new URL(location.href);
+  url.searchParams.delete('tmdb');
+  url.searchParams.delete('type');
+  history.replaceState(null, '', url.href);
+}
+async function shareTitle(k, button) {
+  const url = titleURL(library.get(k));
+  try {
+    await navigator.clipboard.writeText(url);
+    if (!button.isConnected) return;
+    button.innerHTML = icon('check', 20);
+    button.setAttribute('aria-label', 'Link copied');
+    $('shareStatus').textContent = 'Link copied';
+  } catch {
+    if (!button.isConnected) return;
+    const input = document.createElement('input');
+    input.readOnly = true;
+    input.value = url;
+    input.setAttribute('aria-label', 'Copy title link');
+    $('shareStatus').replaceChildren(input);
+    input.select();
+  }
+}
+async function openTitleLink() {
+  if (!gate.hidden) return;
+  const k = readTitleLink(location.href);
+  detailId++;
+  if (!player.hidden) {
+    returnTo = false;
+    exitPlayer();
+  }
+  if (modal.open) modal.close();
+  modal.replaceChildren();
+  if (!k) return;
+  if (!library.has(k)) {
+    const [type, id] = k.split('-');
+    show('<section class="body"><p role="status">Loading title…</p></section>', true);
+    const pending = detailId;
+    try {
+      const data = await api(type + '/' + id, { append_to_response: 'credits,recommendations,similar' });
+      if (pending !== detailId || readTitleLink(location.href) !== k) return;
+      if (data.adult || String(data.id) !== id || !(data.title || data.name)) throw Error('Missing title');
+      track(data, type);
+    } catch {
+      if (pending === detailId) show('<section class="body stack"><p>Title unavailable. Check the link or try again.</p><button class="btn" onclick="openTitleLink()">Retry</button></section>', true);
+      return;
+    }
+  }
+  details(k);
+}
+window.addEventListener('popstate', openTitleLink);
+
 async function details(k) {
   let x = library.get(k);
+  if (!x) return;
+  if (route === 'search' && !modal.open) rememberQuery($('query')?.value.trim());
+  if (readTitleLink(location.href) !== k) history.pushState({ titleKey: k }, '', titleURL(x));
   const prior = user.history.find((item) => item.key === k);
   const nextEpisode = prior?.episode || (x.type === 'tv' ? '1x1' : '');
   // Find streams while the viewer reads the details, sharing work with Play.
   fetchStreams(x, nextEpisode).catch(() => {});
   show(
-    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${playButton(k)}${listButton(k)}</div></div></section><section class="body stack"><p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
+    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
     false,
     x.title,
   );
   const id = detailId;
-  loadTrailer(x, id);
+  if (!reduced() && !matchMedia('(max-width: 620px)').matches) loadTrailer(x, id);
   try {
     const d = await api(`${x.type}/${x.id}`, { append_to_response: 'credits,recommendations,similar' });
     if (id !== detailId) return;
@@ -3110,6 +3369,7 @@ async function launch(i, el) {
   panel.getAnimations().forEach((a) => a.cancel());
   panel.replaceChildren();
   main.inert = $('header').inert = false;
+  if (readTitleLink(location.href)) openTitleLink();
 }
 
 const themes=[
@@ -3500,15 +3760,21 @@ function attachSubTracks(tracks) {
   }
 }
 
-function start(k, ep) {
+function playbackPosition(item, ep, prior, fromBeginning) {
+  const code = ep || prior?.episode || (item.type === 'tv' ? '1x1' : '');
+  const time = !fromBeginning && (prior?.episode || '') === code ? prior?.time || 0 : 0;
+  return { code, time };
+}
+function start(k, ep, fromBeginning = false) {
   if (player.hidden) returnTo = modal.open;
   else record();
   resetMedia();
+  detailId++;
   modal.close();
+  modal.replaceChildren();
   current = library.get(k);
   const prior = user.history.find((x) => x.key === k);
-  episode = ep || prior?.episode || (current.type === 'tv' ? '1x1' : '');
-  resume = prior?.episode === episode ? prior.time : 0;
+  ({ code: episode, time: resume } = playbackPosition(current, ep, prior, fromBeginning));
   const [season, num] = episode.split('x');
   player.hidden = false;
   queuePresence();
@@ -4099,7 +4365,7 @@ function clock(s) {
   );
 }
 function record() {
-  if (player.hidden || !Number.isFinite(video.duration) || video.currentTime < 0.5) return;
+  if (player.hidden || !Number.isFinite(video.duration) || video.duration <= 0 || video.currentTime < 0.5) return;
   user.history = user.history.filter((x) => x.key !== current.key);
   if (video.currentTime < video.duration * 0.98)
     user.history.unshift({ ...current, time: video.currentTime, total: video.duration, episode });
@@ -4392,13 +4658,17 @@ function exitPlayer() {
   resetMedia();
   document.body.style.overflow = '';
   main.inert = $('header').inert = false;
+  refreshWatching();
+  if (returnTo) details(current.key);
+}
+function refreshWatching() {
   if ($('rows')) {
     const anchor = $('rail0').getBoundingClientRect().top;
     const ongoing = user.history.filter((x) => route === 'home' || x.type === route);
     let ongoingRail = $('ongoing');
     if (ongoing.length) {
       if (!ongoingRail) {
-        $('rail1').parentElement.insertAdjacentHTML('afterend', row('Continue Watching', 'ongoing', ongoing));
+        $('rail0').parentElement.insertAdjacentHTML('beforebegin', row('Continue Watching', 'ongoing', ongoing));
         ongoingRail = $('ongoing');
       } else {
         ongoingRail.innerHTML = cards(ongoing, true);
@@ -4411,8 +4681,8 @@ function exitPlayer() {
     const button = $('hero').querySelector('.primary');
     if (button) button.outerHTML = playButton(slides[slide].key);
   }
-  if (returnTo) details(current.key);
 }
+
 document.addEventListener('keydown', (e) => {
   if (!gate.hidden || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   const editing = e.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName);

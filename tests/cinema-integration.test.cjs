@@ -21,7 +21,7 @@ test('Cinema Mode button and settings entry use the forkimiCinema controller', (
 });
 
 test('Starting playback restores the saved preference and exiting closes Cinema Mode', () => {
-  const start = html.slice(html.indexOf('function start(k, ep)'), html.indexOf('async function loadStreamsForCurrent'));
+  const start = html.slice(html.indexOf('function start(k, ep, fromBeginning = false)'), html.indexOf('async function loadStreamsForCurrent'));
   assert.match(start, /window\.forkimiCinema\?\.syncTitle\(\);\s*\n\s*if \(user\.cinemaMode\) window\.forkimiCinema\?\.open\(\);/);
   const exit = html.slice(html.indexOf('function exitPlayer()'), html.indexOf('document.addEventListener(\'keydown\''));
   assert.match(exit, /window\.forkimiCinema\?\.close\(\);/);
