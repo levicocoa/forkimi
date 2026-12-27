@@ -3295,6 +3295,7 @@ async function launch(i, el) {
   state.active = i;
   user = state.profiles[i];
   restore();
+  preferredSubLang = user.subtitleLanguage || 'en';
   window.forkimiCinema?.setScene(cinemaScene());
   window.forkimiCinema?.setView(cinemaView());
   window.forkimiCinema?.setSpill(cinemaSpill());
@@ -3732,9 +3733,11 @@ function attachSubTracks(tracks) {
   window.__subTracks = tracks || [];
   if (!tracks || !tracks.length) return;
 
-  let preferred = tracks.find((s) => s.lang === preferredSubLang) || tracks[0];
+  const preferred = tracks.find((s) => s.lang === preferredSubLang) || tracks[0];
+  const disabled = user.captionsOff === true;
   // Prefer custom overlay (positioned above controls) over native ::cue which sits too low
   if (preferred?.vttText) {
+    if (disabled) return;
     activeSubCues = parseVttCues(preferred.vttText);
     activeSubLang = preferred.lang;
     startSubClock();
@@ -3747,14 +3750,16 @@ function attachSubTracks(tracks) {
       tr.srclang = s.lang;
       tr.src = s.src;
       tr.dataset.os = '1';
-      if (s === preferred) tr.default = true;
+      if (!disabled && s === preferred) tr.default = true;
       video.appendChild(tr);
     });
+    const choice = subtitleChoice, owner = session;
     setTimeout(() => {
+      if (owner !== session || choice !== subtitleChoice) return;
       const list = Array.from(video.textTracks);
       const idx = tracks.indexOf(preferred);
       list.forEach((t, i) => {
-        t.mode = i === idx ? 'showing' : 'disabled';
+        t.mode = !disabled && i === idx ? 'showing' : 'disabled';
       });
     }, 80);
   }
@@ -3883,7 +3888,7 @@ async function loadQueue(id, s, n) {
     const data = await api(`tv/${tv}/season/${s}`);
     if (session !== id) return;
     const parse = (d) =>
-      d.episodes.map((e) => ({ code: e.season_number + 'x' + e.episode_number, name: e.name }));
+      d.episodes.map((e) => ({ code: e.season_number + 'x' + e.episode_number, name: e.name, airDate: e.air_date }));
     queue = parse(data);
     if (!options.hidden && options.dataset.kind === 'episodes') playerOptions('episodes', true);
     nextEpisode = queue.find((x) => +x.code.split('x')[1] > n);
@@ -3912,6 +3917,14 @@ async function loadQueue(id, s, n) {
   if (nextControl) nextControl.hidden = !nextEpisode;
   if (!options.hidden && options.dataset.kind === 'episodes') playerOptions('episodes', true);
   paintTimeline();
+}
+function shouldAutoplay(next, today) {
+  return Boolean(user.autoNext && !suppressNext && !localFilename && episode && next?.airDate && next.airDate <= today);
+}
+function toggleAutoNext() {
+  user.autoNext = !user.autoNext;
+  save();
+  playerOptions('settings', true);
 }
 function advance() {
   if (nextEpisode) start(current.key, nextEpisode.code);
@@ -3944,6 +3957,8 @@ function setHlsLevel(level) {
   }
   const src = currentStreams[currentStreamIdx];
   if (level < 0) {
+    user.qualityHeight = 0;
+    save();
     hls.currentLevel = -1;
     hls.nextLevel = -1;
     hls.loadLevel = -1;
@@ -3954,7 +3969,10 @@ function setHlsLevel(level) {
     hls.currentLevel = level;
     hls.nextLevel = level;
     hls.loadLevel = level;
-    const h = hls.levels[level]?.height || 0;
+    const h = hlsLevelHeight(hls.levels[level]);
+    if (h) user.qualityHeight = h;
+    else delete user.qualityHeight;
+    save();
     if (src && h) {
       src.maxHeight = h;
       src.qualityLabel = h + 'p';
@@ -4035,7 +4053,7 @@ function setCinemaAmbilight(on) {
   user.cinemaAmbilight = v;
   save();
   window.forkimiCinema?.setAmbilight(v);
-  playerOptions('settings', true);
+  playerOptions('auditorium', true);
   notify('Ambilight · ' + (v ? 'On' : 'Off'));
 }
 // IMAX picture: 'fit' shows the whole movie with bars (default), 'fill' crops the edges to cover 100% of the screen.
@@ -4134,11 +4152,27 @@ function loadVideo(url, isHls = false, source = null) {
         });
         return best;
       };
-      const level = pick(0);
+      // Store resolution, since indexes vary from one HLS playlist to the next.
+      const cap = Number(user.qualityHeight) || 0;
+      let level = pick(cap);
+      if (level < 0 && cap > 0) {
+        // A connection limited to 480p should fall back to the lowest playable
+        // rendition when the new manifest starts at 720p.
+        let lowest = Infinity;
+        hls.levels.forEach((entry, index) => {
+          const height = hlsLevelHeight(entry);
+          if (levelOk(entry) && height < lowest) {
+            level = index;
+            lowest = height;
+          }
+        });
+      }
       if (level < 0) { recoverPlayback(attempt, source); return; }
       // HLS.js filters incompatible codecs when parsing the manifest.
 
-      if (level >= 0 && hls.levels.length) {
+      if (user.qualityHeight === 0) {
+        hls.startLevel = hls.currentLevel = -1;
+      } else if (level >= 0 && hls.levels.length) {
         hls.startLevel = level;
         hls.currentLevel = level;
         hls.loadLevel = level;
@@ -4153,12 +4187,15 @@ function loadVideo(url, isHls = false, source = null) {
       }
       try {
         const tracks = hls.audioTracks || [];
-        const en = tracks.findIndex((t) => /en|eng|english/i.test((t.lang || '') + ' ' + (t.name || '')));
-        if (en >= 0) hls.audioTrack = en;
+        const lang = user.audioLanguage || 'en';
+        const preferred = tracks.findIndex(t => (t.lang || t.language || '').toLowerCase().split('-')[0] === lang);
+        const english = tracks.findIndex(t => /^(en|eng|english)\b/i.test(t.lang || t.name || ''));
+        if (preferred >= 0 || english >= 0) hls.audioTrack = preferred >= 0 ? preferred : english;
       } catch {}
       tryPlay();
     });
     hls.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
+      if (attempt !== loadAttempt || !hls) return;
       const src = currentStreams[currentStreamIdx];
       const raw = hlsLevelHeight(hls.levels[data.level]);
       if (src && raw) {
@@ -4169,7 +4206,7 @@ function loadVideo(url, isHls = false, source = null) {
     });
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (attempt !== loadAttempt || !data.fatal) return;
-      console.warn('[hls fatal]', data.type, data.details, data);
+      console.warn('[hls fatal]', data.type, data.details);
       if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 2) {
         try {
           if (hls.levels && hls.currentLevel > 0) {
@@ -4217,6 +4254,11 @@ video.onloadedmetadata = () => {
   seek.disabled = !Number.isFinite(video.duration);
   if (!seek.disabled) seek.max = video.duration;
   video.playbackRate = user.rate;
+  if (user.audioLanguage && !hls?.audioTracks?.length) {
+    const tracks = Array.from(video.audioTracks || []);
+    const idx = tracks.findIndex(t => t.language?.toLowerCase().split('-')[0] === user.audioLanguage);
+    if (idx >= 0) tracks.forEach((t,i) => { t.enabled = i === idx; });
+  }
   paintTimeline();
 };
 // Decoder dimensions supersede playlist declarations and provider labels.
@@ -4385,7 +4427,7 @@ function paintTimeline() {
   $('total').textContent = clock(d);
   const show = nextEpisode && d && d - t <= Math.min(25, d * 0.18) && !suppressNext && options.hidden;
   if (show && nextBox.hidden)
-    nextBox.innerHTML = `<small>UP NEXT · ${nextEpisode.code}</small><b>${esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="advance()">${icon('play', 17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
+    nextBox.innerHTML = `<small>${shouldAutoplay(nextEpisode, new Date().toISOString().slice(0,10)) ? 'PLAYS NEXT' : 'UP NEXT'} · ${nextEpisode.code}</small><b>${esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="advance()">${icon('play', 17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
   nextBox.hidden = !show;
   const intro = Boolean(episode && d > 100 && t < 82 && !video.paused && options.hidden && nextBox.hidden);
   skipBox.hidden = !intro;
@@ -4399,7 +4441,12 @@ video.ontimeupdate = () => {
   }
 };
 video.onended = () => {
+  if (player.hidden) return;
   record();
+  if (shouldAutoplay(nextEpisode, new Date().toISOString().slice(0,10))) {
+    advance();
+    return;
+  }
   paintTimeline();
   wake();
 };
@@ -4442,6 +4489,10 @@ document.addEventListener('fullscreenchange', updateFull);
 function captions(i) {
   subtitleChoice++;
   const tracks = window.__subTracks || [];
+  user.captionsOff = i < 0;
+  const lang = tracks[i]?.lang || video.textTracks[i]?.language;
+  if (lang) user.subtitleLanguage = preferredSubLang = lang;
+  save();
   if (tracks.length && tracks.some((t) => t.vttText)) {
     if (i < 0) {
       activeSubCues = [];
@@ -4460,10 +4511,19 @@ function toggleCaptions() {
   const tracks = Array.from(video.textTracks);
   const enabled = activeSubCues.length > 0 || tracks.some((track) => track.mode === 'showing');
   if (enabled) captions(-1);
-  else if ((window.__subTracks || []).length || tracks.length) captions(0);
+  else if ((window.__subTracks || []).length || tracks.length) {
+    const preferred = (window.__subTracks || []).findIndex(s => s.lang === user.subtitleLanguage);
+    captions(Math.max(0, preferred));
+  }
   else playerOptions('tracks');
 }
 function audio(i) {
+  const selected = (hls?.audioTracks?.length ? hls.audioTracks : video.audioTracks)?.[i];
+  const lang = selected?.lang || selected?.language;
+  if (lang) {
+    user.audioLanguage = lang.toLowerCase().split('-')[0];
+    save();
+  }
   if (hls && hls.audioTracks?.length) hls.audioTrack = i;
   else Array.from(video.audioTracks || []).forEach((t, j) => (t.enabled = i === j));
   options.hidden = true;
@@ -4539,7 +4599,7 @@ function playerOptions(kind, refresh = false) {
     } else {
       html += '<small>No quality list available yet</small>';
     }
-    options.innerHTML = html;
+    options.innerHTML = html + '<small>Your quality choice is remembered for HLS streams on this profile.</small>';
   } else if (kind === 'fit') {
     const mode = user.fitMode || 'contain';
     options.innerHTML =
@@ -4589,15 +4649,8 @@ function playerOptions(kind, refresh = false) {
       '<b>Cinema picture</b>' +
       item('Fit · whole movie', "setCinemaFill('fit')", current === 'fit') +
       item('Fill · crop edges (100% screen)', "setCinemaFill('fill')", current === 'fill');
-  } else
-    options.innerHTML =
-      '<b>Playback</b>' +
-      item('Speed · ' + user.rate + '×', "playerOptions('speed')") +
-      item('Quality', "playerOptions('quality')") +
-      item('Picture size', "playerOptions('fit')") +
-      item('Servers', "playerOptions('servers')") +
-      '<hr><b>Auditorium</b>' +
-      item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
+  } else if (kind === 'auditorium') {
+    options.innerHTML = '<b>Cinema settings</b>' +
       item('Cinema scene · ' + (cinemaScene() === 'imax' ? 'IMAX 3D' : 'Classic'), "playerOptions('cinemascene')") +
       item('Reverb · ' + cinemaMix()[1], "playerOptions('reverb')") +
       item('Cinema screen size', "playerOptions('cinemasize')") +
@@ -4606,13 +4659,27 @@ function playerOptions(kind, refresh = false) {
       item('Screen light · ' + Math.round(cinemaSpill() * 100) + '%', "playerOptions('spill')") +
       item('Cinema picture · ' + (cinemaFill() === 'fill' ? 'Fill' : 'Fit'), "playerOptions('cinemafit')") +
       item('Ambilight · ' + (cinemaAmbilight() ? 'On' : 'Off'), 'setCinemaAmbilight(' + !cinemaAmbilight() + ')', cinemaAmbilight()) +
-      '' : '') +
+      '<small>Seat, screen light, picture and Ambilight apply to IMAX 3D.</small>' : '');
+  } else {
+    options.innerHTML =
+      '<b>Playback</b>' +
+      item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
+      item('Cinema settings', "playerOptions('auditorium')") +
+      item('Speed · ' + user.rate + '×', "playerOptions('speed')") +
+      item('Quality', "playerOptions('quality')") +
+      item('Picture size', "playerOptions('fit')") +
+      item('Servers', "playerOptions('servers')") +
+      (episode ? item('Autoplay next episode', 'toggleAutoNext()', !!user.autoNext) : '') +
       '<hr><b>Media</b>' +
       item('Audio & subtitles', "playerOptions('tracks')") +
       item('Open video file', "options.hidden=true;$('file').click()") +
       '<hr><b>Keyboard</b><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>N · Next episode &nbsp; Esc · Close</small>';
+  }
   if (kind !== 'settings') {
-    options.insertAdjacentHTML?.('afterbegin', '<button class="menuBack" onclick="playerOptions(\'settings\')">' + icon('left', 16) + ' Settings</button>');
+    const room = ['view', 'reverb', 'spill', 'cinemascene', 'cinemasize', 'cinemafit'].includes(kind);
+    const parent = room ? 'auditorium' : 'settings';
+    const label = room ? 'Cinema settings' : 'Settings';
+    options.innerHTML = '<button class="menuBack" onclick="playerOptions(\'' + parent + '\')">' + icon('left', 16) + label + '</button>' + options.innerHTML;
   }
   options.scrollTop = 0;
   motion(options, [{ opacity: 0.4, translate: '0 6px' }, {}], 270);
@@ -4893,6 +4960,7 @@ window.VANTA_PLAYER = {
     if (player.hidden) return;
     user.cinemaMode = enabled;
     $('cinemaBtn')?.setAttribute('aria-pressed', String(enabled));
+    if (!options.hidden && options.dataset.kind === 'settings') playerOptions('settings', true);
     save();
   },
 };

@@ -51,6 +51,27 @@ test('native mobile playback remains available without MSE', () => {
   assert.equal(p.video.src, 'https://example.test/master.m3u8');
 });
 
+test('remembered HLS height selects a compatible rendition or automatic adaptation', () => {
+  const p = player(true, true);
+  p.context.user.qualityHeight = 1080;
+  p.events.manifest();
+  assert.equal(p.context.hls.currentLevel, 0);
+  p.context.user.qualityHeight = 480;
+  p.events.manifest();
+  assert.equal(p.context.hls.currentLevel, 0);
+  p.context.user.qualityHeight = 0;
+  p.events.manifest();
+  assert.equal(p.context.hls.currentLevel, -1);
+});
+
+test('saved language chooses alternate audio independent of playlist order', () => {
+  const p = player();
+  p.context.user.audioLanguage = 'ja';
+  p.context.hls.audioTracks = [{lang:'en'}, {lang:'ja-JP'}];
+  p.events.manifest();
+  assert.equal(p.context.hls.audioTrack, 1);
+});
+
 test('an unlabeled source selects 4K when the WebView supports the manifest codec', () => {
   const p = player(true, true);
   p.events.manifest();

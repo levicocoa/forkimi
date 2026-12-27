@@ -2,6 +2,16 @@
 
 VANTA runs as a static web app and as a Tauri v2 desktop app with Discord Rich Presence. Both use the same `index.html`.
 
+## Watching on the web
+
+- Pick a profile to see its Continue Watching row. The info button opens resume, start over, removal and sharing actions. Starting over keeps the current TV episode. My List stays separate from viewing history.
+- Press / for Search and Enter to run a query immediately. Search and My List have type, decade, rating and ordering controls. The six most recent searches are saved locally per profile and can be cleared on Search.
+- Copy a link from title details. For example, `?tmdb=940009` opens a movie after profile selection and `?tmdb=1399&type=tv` opens a series. Links include only the catalog ID and type. Back and Forward navigate title details.
+- The player gear includes Cinema settings, remembered HLS quality, and optional TV autoplay. Dismiss Up Next to skip automatic advancement. The player remembers audio and caption preferences when matching tracks are available. Use Retry servers if playback fails.
+- Cinema Mode starts in IMAX 3D. Choose a seat, drag to look around, scroll or pinch to zoom, and press Escape to leave. Under Cinema settings, adjust screen light, Ambilight, framing and reverb, or select Classic. See [the integration guide](cinema/FORKIMI_INTEGRATION.md) for the rendering and sound contracts.
+
+Run `npm.cmd test`, `npx.cmd tsc -p cinema/tsconfig.json` and `npm.cmd run build` from the repository root on Windows. Local Vite proxies the API. EdgeOne uses the root middleware for production.
+
 ## Discord setup
 
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and select **New Application**. Name it **VANTA**.

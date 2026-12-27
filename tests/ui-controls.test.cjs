@@ -10,7 +10,7 @@ const keyboard = html.slice(html.indexOf("document.addEventListener('keydown'"),
 function controls() {
   let keydown;
   const context = vm.createContext({
-    window: {}, activeSubCues: [], activeSubLang: null, subtitleChoice: 0,
+    window: {}, user: {}, save() {}, preferredSubLang: 'en', activeSubCues: [], activeSubLang: null, subtitleChoice: 0,
     video: { textTracks: [], audioTracks: [], volume: 1 }, hls: null,
     gate: { hidden: true }, player: { hidden: false }, options: { hidden: true, dataset: {} },
     nextBox: { hidden: true }, modal: { open: false }, menu: { hidden: true },
@@ -73,6 +73,36 @@ test('native audio selection still works without HLS.js', () => {
   context.audio(1);
   assert.equal(context.video.audioTracks[0].enabled, false);
   assert.equal(context.video.audioTracks[1].enabled, true);
+});
+
+test('language and caption choices are kept on the active profile', () => {
+  const { context } = controls();
+  context.window.__subTracks = [{ lang: 'en', vttText: 'First' }, { lang: 'es', vttText: 'Second' }];
+  context.captions(1);
+  assert.equal(context.user.subtitleLanguage, 'es');
+  context.captions(-1);
+  assert.equal(context.user.captionsOff, true);
+  context.toggleCaptions();
+  assert.equal(context.activeSubLang, 'es');
+  context.hls = { audioTracks: [{lang:'pt-BR'}] };
+  context.audio(0);
+  assert.equal(context.user.audioLanguage, 'pt');
+});
+
+test('autoplay is opt-in, respects dismissal and skips local files and unconfirmed episodes', () => {
+  const c = vm.createContext({ user: {}, episode:'1x2', suppressNext:false, localFilename:null });
+  vm.runInContext(html.slice(html.indexOf('function shouldAutoplay('),html.indexOf('function toggleAutoNext(')),c);
+  const play = (airDate = '2024-02-01') => c.shouldAutoplay({ airDate }, '2024-02-10');
+  assert.equal(play(), false);
+  c.user.autoNext = true;
+  assert.equal(play(), true);
+  assert.equal(play(null), false);
+  assert.equal(play('2024-02-11'), false);
+  c.suppressNext = true;
+  assert.equal(play(), false);
+  c.suppressNext = false;
+  c.localFilename = 'local.mp4';
+  assert.equal(play(), false);
 });
 
 test('a late episode-list error cannot replace a newer season', async () => {
