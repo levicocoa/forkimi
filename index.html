@@ -4081,6 +4081,18 @@ function setVideoFit(mode) {
   notify(user.fitMode === 'cover' || user.fitMode === 'fill' ? 'Fill screen' : user.fitMode === 'stretch' ? 'Stretch' : 'Fit (black bars)');
 }
 
+// Upstream playlists embed absolute http:// proxy URLs, which browsers block as
+// mixed content on this HTTPS site. Route those requests through this origin.
+const STREAM_API_HOSTS = new Set(['movies.go.altare.global']);
+function sameOriginStreamUrl(raw) {
+  if (typeof raw !== 'string' || !raw) return raw;
+  try {
+    const parsed = new URL(raw, window.location.href);
+    if (STREAM_API_HOSTS.has(parsed.hostname)) return parsed.pathname + parsed.search;
+  } catch {}
+  return raw;
+}
+
 function loadVideo(url, isHls = false, source = null) {
   const attempt = ++loadAttempt;
   video.onerror = null;
@@ -4107,6 +4119,14 @@ function loadVideo(url, isHls = false, source = null) {
   let mediaRetries = 0;
   let networkRetries = 0;
   if (isHls && window.Hls && Hls.isSupported()) {
+    class SameOriginHlsLoader extends Hls.DefaultConfig.loader {
+      load(context, config, callbacks) {
+        if (context && typeof context.url === 'string') {
+          context.url = sameOriginStreamUrl(context.url);
+        }
+        return super.load(context, config, callbacks);
+      }
+    }
     hls = new Hls({
       enableWorker: true,
       lowLatencyMode: false,
@@ -4119,6 +4139,7 @@ function loadVideo(url, isHls = false, source = null) {
       startLevel: -1,
       autoStartLoad: true,
       capLevelToPlayerSize: false,
+      loader: SameOriginHlsLoader,
     });
     hls.loadSource(url);
     hls.attachMedia(video);
