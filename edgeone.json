@@ -2,7 +2,7 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "nodeVersion": "22.16.0",
+  "nodeVersion": "22.17.1",
   "headers": [
     {
       "source": "/api/*",
