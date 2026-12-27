@@ -103,6 +103,9 @@ export class Cinema {
     this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.domElement.addEventListener('webglcontextlost', () => {
+      this.failTexture('The 3D renderer is unavailable. Continuing in the normal player.');
+    }, { signal: this.abort.signal });
     this.renderer.domElement.className = "block h-full w-full touch-none";
     this.renderer.domElement.setAttribute("aria-label", "3D IMAX auditorium. Drag to look around.");
     container.appendChild(this.renderer.domElement);
@@ -363,7 +366,7 @@ export class Cinema {
 
   /* ------------------------------------------------ camera ----------------------------------------------- */
 
-  /** Level camera with a lens shift, so verticals stay vertical like an architectural photograph. */
+  /** Symmetric frustum centered on the chosen sightline. */
   private updateCamera() {
     const W = this.container.clientWidth || 1;
     const H = this.container.clientHeight || 1;
@@ -390,7 +393,7 @@ export class Cinema {
   private goTo(to: Pose, label: string, immediate = false) {
     const from = clonePose(this.pose);
     const inBooth = (p: Pose) => p.pos.z > ROOM.rear;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = document.body.classList.contains("reduce") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.timers.forEach(clearTimeout);
     this.timers = [];
     this.tween = null;

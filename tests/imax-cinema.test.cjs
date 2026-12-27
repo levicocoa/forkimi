@@ -200,7 +200,7 @@ test('Cinema Mode can switch between the IMAX and classic auditoriums', () => {
   assert.match(html, /function setCinemaScene\(scene\) \{[\s\S]*?user\.cinemaScene = v;\s*\n\s*save\(\);\s*\n\s*window\.forkimiCinema\?\.setScene\(v\);/);
   assert.match(html, /getCinemaScene: \(\) => \(user \? cinemaScene\(\) : 'imax'\),/);
   assert.match(html, /getScene: bindings\.getCinemaScene,/);
-  assert.match(html, /setScene\(scene\) \{\s*\n\s*cinemaInstallation\?\.setScene\(scene === 'classic' \? 'classic' : 'imax'\);/);
+  assert.match(html, /setScene\(scene\) \{\s*if \(!cinemaInstallation\) pendingScene = scene === 'classic' \? 'classic' : 'imax';\s*cinemaInstallation\?\.setScene\(scene === 'classic' \? 'classic' : 'imax'\);/);
   assert.match(html, /'<b>Cinema scene<\/b>' \+\s*\n\s*item\('IMAX 3D auditorium', "setCinemaScene\('imax'\)", current === 'imax'\) \+\s*\n\s*item\('Classic auditorium', "setCinemaScene\('classic'\)", current === 'classic'\);/);
 
   // Unknown/missing preference means the new IMAX scene; 'classic' keeps the old one.
@@ -303,7 +303,7 @@ test('Cinema picture Fill covers 100% of the IMAX screen by cropping, never dist
   assert.match(html, /setFill\(mode\) \{\s*\n\s*cinemaInstallation\?\.setFill\(mode === 'fill'\);/);
   assert.match(bridge, /getFill\?: \(\) => boolean;/);
   assert.match(bridge, /screenFill: bindings\.getFill\?\.\(\) \?\? false,/);
-  assert.match(bridge, /setFill: \(fill: boolean\) => cinema\?\.setSettings\(\{ screenFill: fill \}\),/);
+  assert.match(bridge, /setFill: \(fill: boolean\) => current\(\)\?\.setSettings\(\{ screenFill: fill \}\),/);
 });
 
 test('screen-light spill is sampled every frame and eased instead of stepping every 200 ms', () => {
@@ -400,7 +400,7 @@ test('Ambilight is an off-by-default toggle that feeds the walls and ceiling fro
   assert.match(adapter, /if \(patch\.ambilight !== undefined\) \{\s*\n\s*settings\.ambilight = !!patch\.ambilight;\s*\n\s*cinema\.setAmbilight\(settings\.ambilight\);/);
   assert.match(bridge, /getAmbilight\?: \(\) => boolean;/);
   assert.match(bridge, /ambilight: bindings\.getAmbilight\?\.\(\) \?\? false,/);
-  assert.match(bridge, /setAmbilight: \(enabled: boolean\) => cinema\?\.setSettings\(\{ ambilight: enabled \}\),/);
+  assert.match(bridge, /setAmbilight: \(enabled: boolean\) => current\(\)\?\.setSettings\(\{ ambilight: enabled \}\),/);
   assert.match(html, /function cinemaAmbilight\(\) \{\s*\n\s*return !!\(user && user\.cinemaAmbilight\);\s*\n\}/);
   assert.match(html, /function setCinemaAmbilight\(on\) \{[\s\S]*?user\.cinemaAmbilight = v;\s*\n\s*save\(\);\s*\n\s*window\.forkimiCinema\?\.setAmbilight\(v\);/);
   assert.match(html, /item\('Ambilight · ' \+ \(cinemaAmbilight\(\) \? 'On' : 'Off'\), 'setCinemaAmbilight\(' \+ !cinemaAmbilight\(\) \+ '\)', cinemaAmbilight\(\)\) \+/);

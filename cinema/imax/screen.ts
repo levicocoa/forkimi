@@ -297,6 +297,7 @@ export function createScreen(hooks?: ScreenHooks) {
     }
     if (attached) detachVideo(true);
     attached = element;
+    if (sampleBroken) probe.width = PROBE;
     sampleBroken = false;
     lastSample = 0; // first frame of a new video snaps the spill instead of gliding from the old one
     attachedTex = new THREE.VideoTexture(element);
@@ -354,6 +355,11 @@ export function createScreen(hooks?: ScreenHooks) {
       return true;
     },
     setSource(next: ScreenSource) {
+      if (next === "video" && sampleBroken) {
+        // A tainted canvas retains its origin flag until its storage is reset.
+        probe.width = PROBE;
+        sampleBroken = false;
+      }
       source = next;
       lastSample = 0; // a new source snaps the spill to its first frame
       if (next === "house") {

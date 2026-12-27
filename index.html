@@ -4717,10 +4717,10 @@ $('subs').onchange = (e) => {
   e.target.value = '';
 };
 function exitPlayer() {
-  window.forkimiCinema?.close();
   record();
-  if (document.fullscreenElement) document.exitFullscreen();
   player.hidden = true;
+  window.forkimiCinema?.close();
+  if (document.fullscreenElement) document.exitFullscreen();
   queuePresence();
   resetMedia();
   document.body.style.overflow = '';
@@ -4970,6 +4970,7 @@ window.VANTA_PLAYER = {
 
   const bindings = window.VANTA_PLAYER;
   let cinemaInstallation = null;
+  let pendingScene = null;
 
   function ensureCinema() {
     if (cinemaInstallation) return cinemaInstallation;
@@ -4993,6 +4994,8 @@ window.VANTA_PLAYER = {
       getFill: bindings.getCinemaFill,
       onSettingChange: bindings.setCinemaPreference,
     });
+    if (pendingScene) cinemaInstallation?.setScene(pendingScene);
+    pendingScene = null;
     return cinemaInstallation;
   }
 
@@ -5017,6 +5020,7 @@ window.VANTA_PLAYER = {
       cinemaInstallation?.setScreenSize(size);
     },
     setScene(scene) {
+      if (!cinemaInstallation) pendingScene = scene === 'classic' ? 'classic' : 'imax';
       cinemaInstallation?.setScene(scene === 'classic' ? 'classic' : 'imax');
     },
     setAmbilight(on) {
@@ -5028,6 +5032,7 @@ window.VANTA_PLAYER = {
     destroy() {
       cinemaInstallation?.destroy();
       cinemaInstallation = null;
+      pendingScene = null;
     },
   };
 </script></body></html>

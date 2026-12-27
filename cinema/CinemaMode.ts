@@ -583,7 +583,8 @@ export function initCinemaMode(options: CinemaModeOptions): CinemaMode {
   };
 
   const open = () => {
-    if (destroyed || state.isOpen) return;
+    if (destroyed || (state.isOpen && !isClosing)) return;
+    if (isClosing) cancelAnimationFrame(animationFrame);
     window.clearTimeout(closeTimer);
     isClosing = false;
     state.isOpen = true;

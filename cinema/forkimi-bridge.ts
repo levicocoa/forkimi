@@ -117,6 +117,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
 
   const close = () => {
     if (hasScene) cinema.close();
+    if (bindings.player.hidden) setActive(false);
   };
   const onEscape = (event: KeyboardEvent) => {
     if (!active || event.key !== 'Escape' || bindings.isPlayerOptionsOpen()) return;
@@ -160,7 +161,6 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
   // Settings switches the auditorium). Both scenes share the same host and contract.
   const createScene = (): CinemaMode => {
     const scene = currentScene;
-    currentScene = scene;
     const built = scene === 'classic' ? initCinemaMode(sceneOptions()) : initImaxCinema(sceneOptions());
     paintSceneClasses();
     return built;
@@ -209,6 +209,9 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
       bindings.notify(error instanceof Error ? error.message : String(error));
     }
   };
+  // Closed swaps dispose the renderer immediately. Until the next open,
+  // preferences live in the profile and must not reach a destroyed renderer.
+  const current = () => hasScene ? cinema : null;
   const installation: ForkimiCinemaInstallation = {
     get cinema() {
       return cinema;
@@ -217,12 +220,12 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
     close,
     toggle: () => (active ? close() : open()),
     setMix: scale => audio?.setMix(scale),
-    setView: view => { if (hasScene) cinema.setView?.(view); },
-    setSpill: screenSpill => { if (hasScene) cinema.setSettings({ screenSpill }); },
+    setView: view => current()?.setView?.(view),
+    setSpill: screenSpill => current()?.setSettings({ screenSpill }),
     syncTitle,
-    setScreenSize: (size: number) => cinema?.setSettings({ screenSize: size }),
-    setAmbilight: (enabled: boolean) => cinema?.setSettings({ ambilight: enabled }),
-    setFill: (fill: boolean) => cinema?.setSettings({ screenFill: fill }),
+    setScreenSize: (size: number) => current()?.setSettings({ screenSize: size }),
+    setAmbilight: (enabled: boolean) => current()?.setSettings({ ambilight: enabled }),
+    setFill: (fill: boolean) => current()?.setSettings({ screenFill: fill }),
     setScene,
     destroy: () => {
       document.removeEventListener('keydown', onEscape, true);
