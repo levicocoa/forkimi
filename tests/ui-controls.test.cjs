@@ -107,12 +107,12 @@ test('autoplay is opt-in, respects dismissal and skips local files and unconfirm
 
 test('a late episode-list error cannot replace a newer season', async () => {
   let rejectFirst;
-  const element = { innerHTML: '' };
+  const element = { innerHTML: '', dataset:{} };
   let calls = 0;
   const context = vm.createContext({
-    $: () => element, modal: { open: true }, library: new Map([['show', { id: 1 }]]),
+    $: () => element, user:{history:[]},modal: { open: true, querySelector:()=>null }, library: new Map([['show', { id: 1 }]]), img:()=>'',
     api: () => ++calls === 1 ? new Promise((resolve, reject) => { rejectFirst = reject; })
-      : Promise.resolve({ episodes: [{ episode_number: 1, name: 'New season' }] }),
+      : Promise.resolve({ episodes: [{ episode_number: 1, name: 'New season', air_date:'2020-02-03' }] }),
     esc: (text) => String(text), icon: () => '',
   });
   const code = html.slice(html.indexOf('let epVersion = 0;'), html.indexOf('// Profile gate'));

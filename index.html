@@ -821,13 +821,6 @@ dialog.closing {
 .danger {
   color: #ffaaaa;
 }
-.episode {
-  border-bottom: 1px solid #ffffff18;
-}
-.episode img {
-  width: 25%;
-  border-radius: 7px;
-}
 /* Cinema layer */
 #player {
   position: fixed;
@@ -1015,13 +1008,13 @@ dialog.closing {
   pointer-events: none;
 }
 #controls {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
-  margin-top: 10px;
+  gap:clamp(10px,1.5vw,24px);
+  margin-top: 6px;
 }
 #controls > div:last-child {
-  justify-content: flex-end;
+  margin-left: auto;
 }
 #player .icon {
   width: 44px;
@@ -1058,13 +1051,7 @@ dialog.closing {
   left: 0;
   right: auto;
 }
-#player #pauseBtn {
-  width: 60px;
-  height: 60px;
-  color: #101011;
-  background: white;
-  box-shadow: 0 5px 40px #ffffff1c;
-}
+#player #pauseBtn { width:44px; height:44px }
 #pauseBtn svg {
   position: absolute;
   transition:
@@ -1154,9 +1141,7 @@ dialog.closing {
   font-variant-numeric: tabular-nums;
   gap: 18px;
 }
-.transport {
-  gap: 22px;
-}
+#controls .flex { gap:clamp(4px,.7vw,16px) }
 #playerMenu {
   position: absolute;
   bottom: calc(125px + 4vh);
@@ -1213,14 +1198,6 @@ dialog.closing {
 #upNext .btn {
   height: 40px;
 }
-#skipIntro {
-  position: absolute;
-  right: var(--edge);
-  bottom: calc(145px + 4vh);
-}
-#skipIntro .btn {
-  height: 42px;
-}
 @media (max-width: 800px) {
   #controls .flex {
     gap: 3px;
@@ -1228,10 +1205,7 @@ dialog.closing {
   #player .icon {
     width: 36px;
   }
-  #player #pauseBtn {
-    width: 48px;
-    height: 48px;
-  }
+
   .wordmark {
     display: none;
   }
@@ -1252,12 +1226,13 @@ dialog.closing {
     translate: -50% 50%;
     gap: 12px;
   }
-  #player .transport .icon {
-    background: #0005;
-  }
+  #player .transport .icon { background:#0007; width:44px }
+  #player .transport .icon:nth-child(2) { order:-1 }
   #player #pauseBtn {
-    width: 54px;
-    height: 54px;
+    width: 56px;
+    height: 56px;
+    color:#101011;
+    background:white;
   }
   #player:has(#sourceBox:not([hidden])) .transport,
   #player:has(#buffer:not([hidden])) .transport,
@@ -1291,9 +1266,7 @@ dialog.closing {
     gap: 6px;
     top: 44%;
   }
-  #sourceBox p {
-    display: none;
-  }
+  #sourceBox p { font-size:13px }
   #player #pauseBtn {
     width: 42px;
     height: 42px;
@@ -1852,7 +1825,6 @@ button:not([data-list]):hover > svg:has(path[d^='M5 12h14']) {
   }
 }
 #extra > *,
-#episodes button,
 .menu button,
 .chips button {
   animation: pop 0.36s var(--ease) backwards;
@@ -2050,7 +2022,6 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
 <style id="cinemaUiHide">
 #player.cinema-active #controls, #player.cinema-active #controls .flex { pointer-events:none }
 #player.cinema-active:not(.idle) #controls :is(button,input) { pointer-events:auto }
-#player.cinema-imax #skipIntro { z-index:8 }
 @media(max-width:630px) {
   #player.cinema-imax .transport { bottom:24dvh }
   #player.cinema-imax #subOverlay { bottom:32dvh }
@@ -2073,14 +2044,16 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
 <dialog id="modal"></dialog><div id="toast" class="toast" role="status" hidden></div>
 <section id="player" hidden tabindex="-1" aria-label="Video player">
  <img id="still" class="art" alt=""><video id="video" playsinline crossorigin="anonymous"></video><div id="subOverlay" aria-live="polite"></div>
- <div id="sourceBox" class="center stack"><h2 id="playingTitle"></h2><p>No streaming source connected. Choose a video from your device to watch here.</p><div class="actions"><button class="btn primary" onclick="retryServers()">Retry servers</button><button class="btn" id="openFile">Open video file</button></div></div>
- <div id="feedback" class="center"></div><div id="buffer" hidden class="center spinner" role="status" aria-label="Buffering"></div>
+ <div id="sourceBox" hidden class="center stack" role="status"><h2 id="playingTitle"></h2><p></p>
+   <div class="actions"><button class="btn primary" id="retryStream" onclick="retryServers()">Retry servers</button><button class="btn" id="problemEpisodes" onclick="playerOptions('episodes')">Episodes</button><button class="btn" id="problemBack" onclick="exitPlayer()">Go back</button></div>
+ </div>
+ <div id="feedback" class="center"></div><div id="buffer" hidden class="center" role="status" aria-label="Buffering"><div class="spinner"></div><span>Finding a stream…</span></div>
  <div class="bar flex" id="playerTop"></div>
  <div class="bar bottom">
   <div class="time flex"><span id="elapsed">0:00</span><div id="scrub"><input aria-label="Seek" id="seek" type="range" min="0" max="100" step="0.05" value="0"><output hidden id="cue"></output></div><button id="total" title="Switch duration and remaining time" onclick="user.remaining=!user.remaining;save();paintTimeline()">0:00</button></div>
   <div id="controls"></div>
  </div>
- <aside id="upNext" hidden></aside><aside id="skipIntro" hidden><button class="btn" onclick="skipIntro()">Skip intro</button></aside><div class="menu" hidden id="playerMenu"></div>
+ <aside id="upNext" hidden></aside><div class="menu" hidden id="playerMenu"></div>
  <input hidden id="file" type="file" accept="video/*"><input hidden id="subs" type="file" accept=".vtt">
 </section>
 <script>
@@ -2866,6 +2839,8 @@ function resumeCard(entry) {
   </article>`;
 }
 function forgetProgress(k) {
+  const last = user.history.find(x=>x.key===k);
+  if (last?.episode && user.episodeProgress?.[k]) delete user.episodeProgress[k][last.episode];
   user.history = user.history.filter(x => x.key !== k);
   save();
   refreshWatching();
@@ -3310,9 +3285,8 @@ async function details(k) {
   if (route === 'search' && !modal.open) rememberQuery($('query')?.value.trim());
   if (readTitleLink(location.href) !== k) history.pushState({ titleKey: k }, '', titleURL(x));
   const prior = user.history.find((item) => item.key === k);
-  const nextEpisode = prior?.episode || (x.type === 'tv' ? '1x1' : '');
-  // Find streams while the viewer reads the details, sharing work with Play.
-  fetchStreams(x, nextEpisode).catch(() => {});
+  // A TV stream is requested only after its catalog air date has been checked.
+  if (x.type !== 'tv') fetchStreams(x, '').catch(() => {});
   show(
     `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="libraryActions">${libraryActions(k)}</div>${detailMarks(k)}<p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
     false,
@@ -3324,6 +3298,7 @@ async function details(k) {
     const d = await api(`${x.type}/${x.id}`, { append_to_response: 'credits,recommendations,similar' });
     if (id !== detailId) return;
     x = track(d, x.type);
+    if (x.type === 'tv') rememberSeasons(k,d);
     x.duration = d.runtime
       ? `${Math.floor(d.runtime / 60)}h ${d.runtime % 60}m`
       : d.number_of_seasons
@@ -3350,15 +3325,9 @@ async function details(k) {
     }
     $('extra').innerHTML =
       `<p class="muted">${esc(d.release_date || d.first_air_date)} · ${esc(d.genres.map((g) => g.name).join(' · '))}${crew ? `<br>${x.type === 'tv' ? 'Created' : 'Directed'} by ${esc(crew)}` : ''}</p>${
-        d.seasons?.length
-          ? `<div class="spread"><h2>Episodes</h2><select aria-label="Season" onchange="episodes('${k}',this.value)">${d.seasons
-              .slice()
-              .sort((a, b) => !a.season_number - !b.season_number)
-              .map((s) => `<option value="${s.season_number}">${esc(s.name)}</option>`)
-              .join('')}</select></div><div id="episodes"></div>`
-          : ''
+        x.type === 'tv' ? episodeSection(k,prior?.episode) : ''
       }${cast.length ? `<h2>Cast</h2><div class="cast">${cast.map((a) => `<button class="person" aria-label="More with ${esc(a.name)}" onclick="castTitles(${Number(a.id)},this)">${a.profile_path ? `<img loading="lazy" src="${img(a.profile_path, 'w185')}" alt="">` : ''}${esc(a.name)}<small>${esc(a.character)}</small></button>`).join('')}</div><section id="filmography" hidden></section>` : ''}${related}`;
-    if ($('episodes')) episodes(k, modal.querySelector('select').value);
+    if ($('episodes')) episodes(k, $('episodes').dataset.season);
   } catch {
     if (id === detailId)
       $('extra').innerHTML =
@@ -3392,25 +3361,127 @@ async function castTitles(personId,button) {
 }
 let castVersion = 0;
 let epVersion = 0;
-async function episodes(k, s) {
-  const el = $('episodes'),
-    n = ++epVersion;
-  if (!el) return;
-  const isCurrent = () => n === epVersion && el === $('episodes') && modal.open;
-  el.innerHTML = '<div class="skeleton" style="height:75px"></div>';
-  try {
-    const d = await api(`tv/${library.get(k).id}/season/${s}`);
-    if (isCurrent())
-      el.innerHTML =
-        (d.episodes || [])
-          .map(
-            (e) =>
-              `<button class="option episode" onclick="start('${k}', '${s}x${e.episode_number}')">${e.still_path ? `<img src="${img(e.still_path, 'w300')}" loading="lazy" alt="">` : icon('play')}<span>${e.episode_number}. ${esc(e.name)}<br><small>${e.runtime ? e.runtime + ' min' : ''}</small></span></button>`,
-          )
-          .join('') || 'No episodes yet.';
-  } catch {
-    if (isCurrent()) el.innerHTML = `<button onclick="episodes('${k}',${s})">Episodes unavailable · Retry</button>`;
+const showSeasons = new Map();
+function localDay(now = new Date()) {
+  return [now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+}
+function validDay(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const d = new Date(date+'T00:00:00Z');
+  return Number.isFinite(+d) && d.toISOString().slice(0,10) === date;
+}
+function dateLabel(day,short=false) {
+  if (!validDay(day)) return 'Date to be announced';
+  return new Date(day+'T00:00:00Z').toLocaleDateString('en-US',{month:short?'short':'long',day:'numeric',year:'numeric',timeZone:'UTC'});
+}
+function episodeList(data,season,today=localDay()) {
+  return (data.episodes || []).filter(e=>Number.isInteger(e.episode_number) && e.episode_number>0)
+    .map(e=>({
+      code:season+'x'+e.episode_number, number:e.episode_number,
+      name:e.name || 'Episode '+e.episode_number, summary:e.overview, still:e.still_path,
+      length:Number.isFinite(e.runtime) && e.runtime>0 ? e.runtime : null, airDate:validDay(e.air_date) ? e.air_date : null,
+      released:validDay(e.air_date) && e.air_date <= today,
+    })).sort((a,b)=>a.number-b.number);
+}
+function rememberSeasons(k,data) {
+  const seasons = (data.seasons || []).filter(s=>Number.isInteger(s.season_number))
+    .sort((a,b)=>(a.season_number||Infinity)-(b.season_number||Infinity));
+  if (seasons.length) showSeasons.set(k,seasons);
+}
+function episodeSection(k,code,drawer=false) {
+  const seasons = showSeasons.get(k) || [];
+  const wanted = Number(code?.split('x')[0]);
+  const s = seasons.find(i=>i.season_number===wanted)?.season_number ?? seasons[0]?.season_number ?? (Number.isInteger(wanted)?wanted:1);
+  const target = drawer ? 'playerEpisodes' : 'episodes';
+  const label = n=>n===0 ? 'Specials' : 'Season '+n;
+  const selector = seasons.length>1 ? `<label class="seasonSelect"><select aria-label="Season" onchange="episodes('${k}',this.value,${drawer})">${seasons.map(i=>`<option value="${i.season_number}" ${i.season_number===s?'selected':''}>${label(i.season_number)}</option>`).join('')}</select>${icon('down',16)}</label>` : `<span class="singleSeason">${label(s)}</span>`;
+  return `<section class="episodeSection"><div class="seasonHead"><h2>Episodes</h2>${selector}</div>
+    <div class="seasonBody" id="${target}" data-season="${s}"></div></section>`;
+}
+function releaseNotice(upcoming) {
+  if (!upcoming.length) return '';
+  const next = upcoming.filter(e=>e.airDate).sort((a,b)=>a.airDate.localeCompare(b.airDate))[0] || upcoming[0];
+  const heading = next.airDate ? `Episode ${next.number} arrives <time datetime="${next.airDate}">${dateLabel(next.airDate)}</time>` : 'Coming soon · Date to be announced';
+  const notice = `${icon('calendar',20)}<span>${heading}</span>`;
+  if (upcoming.length===1) return `<div class="premiere">${notice}</div>`;
+  return `<details class="schedule"><summary class="premiere">${notice}${icon('down',17)}</summary>
+    <ol>${upcoming.map(e=>`<li>Episode ${e.number}<span>${dateLabel(e.airDate,true)}</span></li>`).join('')}</ol></details>`;
+}
+function episodeProgress(k,code) {
+  return user.episodeProgress?.[k]?.[code] || user.history.find(x=>x.key===k && x.episode===code);
+}
+function episodeTile(x,e,drawer) {
+  const playing = drawer && e.code===episode && $('sourceBox').hidden && !localFilename;
+  const prior = playing && video.duration ? {time:video.currentTime,total:video.duration} : episodeProgress(x.key,e.code);
+  const percent = prior?.total ? Math.min(100,100*prior.time/prior.total) : 0;
+  const finished = percent>=98;
+  const tag = playing ? 'Now playing' : finished ? 'Watched' : percent ? 'Resume '+clock(prior.time) : dateLabel(e.airDate,true);
+  const action = playing ? 'options.hidden=true;player.focus()' : `start('${x.key}','${e.code}')`;
+  const still = img(e.still || x.art || x.poster, 'w300');
+  return `<button class="episodeTile" onclick="${action}" aria-current="${playing}" data-code="${e.code}">
+    <span class="epImage">${still ? `<img src="${still}" loading="lazy" alt="" onerror="this.remove()">` : ''}
+      <span class="epPlay">${icon(playing?'sound':finished?'replay':'play',16)}</span>
+      ${e.length ? `<span class="epDuration">${e.length} min</span>` : ''}
+      ${percent ? `<span class="epProgress"><i style="width:${finished?100:percent}%"></i></span>` : ''}</span>
+    <span class="epText"><span class="epMeta">Episode ${e.number}<i></i>${tag}</span>
+      <strong>${esc(e.name)}</strong>${e.summary ? `<span class="epSynopsis">${esc(e.summary)}</span>` : ''}</span>
+  </button>`;
+}
+function seasonMarkup(x,list,drawer) {
+  const available = list.filter(e=>e.released);
+  const upcoming = list.filter(e=>!e.released);
+  return `<div class="epCount">${available.length}${upcoming.length ? ' of '+list.length : ''} episode${list.length===1?'':'s'} released</div>
+    ${releaseNotice(upcoming)}<div class="epRows">${available.map(e=>episodeTile(x,e,drawer)).join('')}</div>
+    ${list.length ? '' : '<p class="epNotice">Coming soon · No air dates announced yet.</p>'}`;
+}
+function updateSeriesAction(x,list,s) {
+  const prior = user.history.find(a=>a.key===x.key);
+  const code = prior?.episode || '1x1';
+  if (Number(code.split('x')[0])!==Number(s)) return;
+  const first = list.find(e=>e.code===code);
+  const button = modal.querySelector('.detailHero .primary');
+  if (!button) return;
+  if (first?.released) {
+    fetchStreams(x,code).catch(()=>{});
+    if (!prior) button.innerHTML = icon('play',18)+'Play episode 1';
+  } else {
+    button.innerHTML = icon('calendar',18)+(first?.airDate ? 'Coming '+dateLabel(first.airDate,true) : 'View episodes');
+    button.onclick = () => modal.querySelector('.episodeSection')?.scrollIntoView({behavior:reduced()?'instant':'smooth',block:'start'});
+    modal.querySelector('.detailHero .primary + .btn:not(.round)')?.remove();
   }
+}
+async function episodes(k,s,drawer=false) {
+  const target = drawer ? 'playerEpisodes' : 'episodes';
+  const el = $(target), n = ++epVersion, x=library.get(k);
+  if (!el || !x) return;
+  const isCurrent = () => n === epVersion && el === $(target) && (drawer ? !options.hidden : modal.open);
+  el.dataset.season = s;
+  el.innerHTML = '<div class="epLoading skeleton"></div>'.repeat(2);
+  try {
+    const d = await api(`tv/${x.id}/season/${s}`);
+    if (!isCurrent()) return;
+    const list = episodeList(d,s);
+    el.innerHTML = seasonMarkup(x,list,drawer);
+    if (!drawer) updateSeriesAction(x,list,s);
+    else {
+      const active = el.querySelector('[aria-current=true]');
+      if (active && active.offsetTop+active.offsetHeight > el.clientHeight) el.scrollTop = active.offsetTop - 18;
+    }
+  } catch {
+    if (isCurrent()) el.innerHTML = `<button class="epRetry" onclick="episodes('${k}',${s},${drawer})">Episodes unavailable · Retry</button>`;
+  }
+}
+async function episodeDrawer() {
+  const x = current, owner = session;
+  const title = `<div class="drawerTitle"><span>${esc(x.title)}</span>${ib('close','Close episodes','options.hidden=true;player.focus()','icon',18)}</div>`;
+  options.innerHTML = title+'<div class="epLoading skeleton"></div>';
+  if (!showSeasons.has(x.key)) {
+    try { rememberSeasons(x.key,await api('tv/'+x.id)); } catch { /* Current season remains accessible. */ }
+  }
+  if (owner!==session || options.hidden || options.dataset.kind!=='episodes') return;
+  options.innerHTML = title+episodeSection(x.key,episode,true);
+  options.scrollTop=0;
+  episodes(x.key,$('playerEpisodes').dataset.season,true);
 }
 // Profile gate and launch choreography
 $('gate').querySelector('.brand').innerHTML =
@@ -3567,7 +3638,7 @@ function setReducedMotion(value) {
   queueHero();
 }
 function settings() {
-  show(`<div class="stack"><h2>Settings</h2><section class="settingsSection"><h3>Appearance</h3><div class="themes">${themes.map(([id,name,top,bottom])=>`<button class="theme ${(user.theme||'original')===id?'active':''}" data-theme="${id}" aria-pressed="${(user.theme||'original')===id}" onclick="setTheme('${id}')"><span class="swatch" style="background:radial-gradient(ellipse at 50% 0,${top},transparent 95%),${bottom}"></span><small>${name}${(user.theme||'original')===id?icon('check',15):''}</small></button>`).join('')}</div></section><section class="settingsSection"><h3>Playback & accessibility</h3><label class="spread">Play startup intro<input type="checkbox" ${user.intro !== false ? 'checked' : ''} onchange="user.intro=this.checked;save()"></label><label class="spread">Reduce motion<input type="checkbox" ${user.reduce ? 'checked' : ''} onchange="setReducedMotion(this.checked)"></label><label class="spread">Playback speed<select onchange="user.rate=+this.value;save()">${rates()}</select></label><label class="spread">Default volume<input type="range" min="0" max="1" step=".01" value="${user.volume}" oninput="user.volume=+this.value;save()"></label></section><div class="settingsFoot"><button class="btn" onclick="profiles(true)">Manage profiles</button><button class="plain" ${user.history.length ? '' : 'disabled'} onclick="user.history=[];save();go(route);notify('Viewing history cleared')">Clear history</button></div></div>`,true);
+  show(`<div class="stack"><h2>Settings</h2><section class="settingsSection"><h3>Appearance</h3><div class="themes">${themes.map(([id,name,top,bottom])=>`<button class="theme ${(user.theme||'original')===id?'active':''}" data-theme="${id}" aria-pressed="${(user.theme||'original')===id}" onclick="setTheme('${id}')"><span class="swatch" style="background:radial-gradient(ellipse at 50% 0,${top},transparent 95%),${bottom}"></span><small>${name}${(user.theme||'original')===id?icon('check',15):''}</small></button>`).join('')}</div></section><section class="settingsSection"><h3>Playback & accessibility</h3><label class="spread">Play startup intro<input type="checkbox" ${user.intro !== false ? 'checked' : ''} onchange="user.intro=this.checked;save()"></label><label class="spread">Reduce motion<input type="checkbox" ${user.reduce ? 'checked' : ''} onchange="setReducedMotion(this.checked)"></label><label class="spread">Playback speed<select onchange="user.rate=+this.value;save()">${rates()}</select></label><label class="spread">Default volume<input type="range" min="0" max="1" step=".01" value="${user.volume}" oninput="user.volume=+this.value;save()"></label></section><div class="settingsFoot"><button class="btn" onclick="profiles(true)">Manage profiles</button><button class="plain" ${user.history.length || Object.keys(user.episodeProgress || {}).length ? '' : 'disabled'} onclick="user.history=[];user.episodeProgress={};save();go(route);notify('Viewing history cleared')">Clear history</button></div></div>`,true);
   modal.classList.add('settingsPanel');
 }
 // HTML5 player. Local files are never uploaded or persisted.
@@ -3586,27 +3657,28 @@ function rates() {
 }
 const seek = $('seek'),
   options = $('playerMenu'),
-  nextBox = $('upNext'),
-  skipBox = $('skipIntro');
-let queue = [],
-  nextEpisode,
+  nextBox = $('upNext');
+let nextEpisode,
   session = 0,
   suppressNext = false;
 Object.assign(icons, {
   next: '<path fill="currentColor" d="M5 5l11 7-11 7Z"/><path d="M19 5v14"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 14h2m4 0h2m-8 3h2"/>',
+  replay: '<path d="M3 11a9 9 0 1 1 1 6M3 5v6h6"/>',
   episodes: '<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M5 6h14M8 3h8"/>',
   shrink: '<path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>',
 });
+let videoClickTimer;
 function resetMedia() {
+  clearTimeout(videoClickTimer);
   streamDiscoveryRun++;
   streamDiscoveryTask = null;
   session++;
   loadAttempt++;
   refreshedStreams = false;
-  queue = [];
   nextEpisode = null;
   suppressNext = false;
-  options.hidden = nextBox.hidden = skipBox.hidden = $('buffer').hidden = true;
+  options.hidden = nextBox.hidden = $('buffer').hidden = true;
   video.pause();
   if (hls) { try { hls.destroy(); } catch {} hls = null; }
   video.removeAttribute('src');
@@ -3982,8 +4054,8 @@ function start(k, ep, fromBeginning = false) {
   modal.close();
   modal.replaceChildren();
   current = library.get(k);
-  const prior = user.history.find((x) => x.key === k);
-  ({ code: episode, time: resume } = playbackPosition(current, ep, prior, fromBeginning));
+  const prior = (ep && episodeProgress(k,ep)) || user.history.find((x) => x.key === k);
+  ({ code: episode, time: resume } = playbackPosition(current, ep, prior, fromBeginning || prior?.time >= prior?.total * .98));
   const [season, num] = episode.split('x');
   player.hidden = false;
   queuePresence();
@@ -3999,7 +4071,7 @@ function start(k, ep, fromBeginning = false) {
   main.inert = $('header').inert = true;
 
   // Backdrop + spinner immediately (hide old no-source screen)
-  $('still').src = img(current.art, 'original');
+  $('still').src = img(current.art || current.poster, 'w1280');
   $('still').hidden = false;
   $('sourceBox').hidden = true;
   $('buffer').hidden = false;
@@ -4007,12 +4079,27 @@ function start(k, ep, fromBeginning = false) {
   $('playingTitle').textContent = current.title;
   $('playerTop').innerHTML =
     ib('back', 'Exit player', 'exitPlayer()') +
-    `<div style="min-width:0"><b>${esc(current.title)}</b><small>${episode ? 'Season ' + season + ' · Episode ' + num : esc(current.year || 'Movie')}</small></div><div class="sessionTools"><button id="sleepStatus" hidden onclick="playerOptions('sleep')"></button>${ib('bookmark','Scene bookmarks',"playerOptions('marks')")}<span class="wordmark">VANTA</span></div>`;
+    `<div style="min-width:0"><b>${esc(current.title)}</b><small id="playerEpisode">${episode ? 'Season ' + season + ' · Episode ' + num : esc(current.year || 'Movie')}</small></div><div class="sessionTools"><button id="sleepStatus" hidden onclick="playerOptions('sleep')"></button>${ib('bookmark','Scene bookmarks',"playerOptions('marks')")}<span class="wordmark">VANTA</span></div>`;
   updateSleepStatus();
-  $('controls').innerHTML =
-    `<div class="flex"><button class="icon" aria-label="Mute" title="Mute" id="sound" onclick="video.muted=!video.muted"></button><input aria-label="Volume" id="volume" class="volume" type="range" min="0" max="1" step=".01" oninput="volumeTo(+this.value)"></div>
- <div class="transport flex">${ib('rew', 'Back 10 seconds', 'skip(-10)', 'icon', 25)}<button class="icon" aria-label="Play or pause" id="pauseBtn" onclick="togglePlay()">${icon('play', 29)}${icon('pause', 26)}</button>${ib('fwd', 'Forward 10 seconds', 'skip(10)', 'icon', 25)}</div>
- <div class="flex">${episode ? ib('next', 'Next episode', 'advance()') + ib('episodes', 'Episodes', "playerOptions('episodes')") : ''}${ib('cc', 'Audio and subtitles', "playerOptions('tracks')")}<button class="icon" id="cinemaBtn" title="Cinema mode" aria-label="Cinema mode" onclick="window.forkimiCinema?.toggle()">${icon('cinema')}</button>${ib('settings', 'Settings', "playerOptions('settings')")}${ib('full', 'Fullscreen', 'full()')}</div>`;
+  $('controls').innerHTML = `
+    <div class="transport flex">
+      <button class="icon" aria-label="Play or pause" id="pauseBtn" onclick="togglePlay()">${icon('play',26)}${icon('pause',23)}</button>
+      ${ib('rew','Back 10 seconds','skip(-10)','icon',25)}
+      ${ib('fwd','Forward 10 seconds','skip(10)','icon',25)}
+      ${episode ? `<button id="nextControl" class="icon" title="Next episode" aria-label="Next episode" onclick="advance()" hidden>${icon('next',22)}</button>` : ''}
+    </div>
+    <div class="volumeGroup flex">
+      <button class="icon" aria-label="Mute" title="Mute" id="sound" onclick="video.muted=!video.muted"></button>
+      <input aria-label="Volume" id="volume" class="volume" type="range" min="0" max="1" step=".01" oninput="volumeTo(+this.value)">
+    </div>
+    <div class="playTools flex">
+      ${episode ? `<button class="icon episodeSwitch" aria-label="Episodes" onclick="playerOptions('episodes')">${icon('episodes')}<span>Episodes</span></button>` : ''}
+      <button id="speedButton" aria-label="Playback speed" onclick="playerOptions('speed')">${user.rate}×</button>
+      ${ib('cc','Audio and subtitles',"playerOptions('tracks')")}
+      <button class="icon" id="cinemaBtn" title="Cinema mode" aria-label="Cinema mode" onclick="window.forkimiCinema?.toggle()">${icon('cinema')}</button>
+      ${ib('settings','Settings',"playerOptions('settings')")}
+      ${ib('full','Fullscreen','full()')}
+    </div>`;
   video.volume = user.volume;
   video.muted = false;
   video.onvolumechange();
@@ -4021,14 +4108,7 @@ function start(k, ep, fromBeginning = false) {
   paintTimeline();
   updateFull();
   wake();
-  if (episode) loadQueue(session, +season, +num);
-  const id = session;
-  loadStreamsForCurrent(id);
-  // OpenSubtitles in parallel (no API key)
-  const subtitleRequest = subtitleChoice;
-  fetchExternalSubs(current, episode).then((tracks) => {
-    if (session === id && subtitleRequest === subtitleChoice) attachSubTracks(tracks);
-  });
+  loadStreamsForCurrent(session);
   window.forkimiCinema?.syncTitle();
   if (user.cinemaMode) window.forkimiCinema?.open();
 }
@@ -4038,6 +4118,21 @@ async function loadStreamsForCurrent(id, refresh = false) {
   try {
     $('sourceBox').hidden = true;
     $('buffer').hidden = false;
+    if (episode) {
+      const [s,n] = episode.split('x').map(Number);
+      const selected = await loadQueue(id,s,n);
+      if (session !== id || loadAttempt !== attempt) return;
+      if (!selected?.released) {
+        const message = selected?.airDate ? 'This episode arrives '+dateLabel(selected.airDate)+'.' : 'This episode has no confirmed air date yet.';
+        return sourceProblem('Coming soon', message, true);
+      }
+    }
+    if (!refresh || (!window.__subTracks?.length && !captionURL && !user.captionsOff)) {
+      const choice = subtitleChoice;
+      fetchExternalSubs(current,episode).then(tracks=>{
+        if (session===id && choice===subtitleChoice) attachSubTracks(tracks);
+      });
+    }
     const raw = await fetchStreams(current, episode, refresh);
     if (session !== id || loadAttempt !== attempt) return;
     currentStreams = buildCandidateList(raw);
@@ -4047,25 +4142,22 @@ async function loadStreamsForCurrent(id, refresh = false) {
     streamDiscoveryTask = continueStreamDiscovery(current, episode, id).catch(() => {});
     await streamDiscoveryTask;
     if (session !== id || loadAttempt !== attempt) return;
-    if (!currentStreams.length) {
-      $('buffer').hidden = true;
-      $('still').hidden = false;
-      $('sourceBox').hidden = false;
-      const p = $('sourceBox').querySelector('p');
-      if (p) p.textContent = 'No streams found for this title. You can still open a local video file.';
-      notify('No streams found');
-      return;
-    }
+    if (!currentStreams.length) return sourceProblem('No streams available', 'We couldn’t find a working server for this title.');
     playStreamAt(0);
   } catch (err) {
     if (session !== id || loadAttempt !== attempt) return;
-    $('buffer').hidden = true;
-    $('still').hidden = false;
-    $('sourceBox').hidden = false;
-    const p = $('sourceBox').querySelector('p');
-    if (p) p.textContent = 'Could not reach the stream server. You can open a local video file instead.';
-    notify('Stream fetch failed');
+    sourceProblem('Couldn’t connect', 'Check your connection and try again.');
   }
+}
+function sourceProblem(title,message,unreleased=false) {
+  $('buffer').hidden = true;
+  $('still').hidden = $('sourceBox').hidden = false;
+  $('playingTitle').textContent = title;
+  $('sourceBox').querySelector('p').textContent = message;
+  $('retryStream').hidden = unreleased;
+  $('problemEpisodes').hidden = !episode;
+  $('problemBack').hidden = Boolean(episode);
+  wake();
 }
 
 function retryServers() {
@@ -4087,40 +4179,33 @@ function playStreamAt(idx) {
   loadVideo(proxyUrl(src.url, src.headers), src.isHls, src);
 }
 
-async function loadQueue(id, s, n) {
-  const tv = current.id;
-  try {
-    const data = await api(`tv/${tv}/season/${s}`);
-    if (session !== id) return;
-    const parse = (d) =>
-      d.episodes.map((e) => ({ code: e.season_number + 'x' + e.episode_number, name: e.name, airDate: e.air_date }));
-    queue = parse(data);
-    if (!options.hidden && options.dataset.kind === 'episodes') playerOptions('episodes', true);
-    nextEpisode = queue.find((x) => +x.code.split('x')[1] > n);
-    if (!nextEpisode && s) {
-      const info = await api(`tv/${tv}`);
-      if (session !== id) return;
-      if (info.seasons.some((x) => x.season_number === s + 1)) {
-        const more = await api(`tv/${tv}/season/${s + 1}`);
-        if (session !== id) return;
-        nextEpisode = parse(more)[0];
-        if (nextEpisode) queue.push(nextEpisode);
-      }
-    }
-  } catch {
-    if (session !== id) return;
-    if (!queue.length)
-      queue = [
-        ...(n > 1 ? [{ code: s + 'x' + (n - 1), name: 'Previous episode' }] : []),
-        { code: episode, name: 'Current episode' },
-      ];
-    nextEpisode = { code: s + 'x' + (n + 1), name: 'Next episode' };
-    queue.push(nextEpisode);
-  }
-  if (!queue.length) queue = [{ code: episode, name: 'Current episode' }];
-  const nextControl = player.querySelector('[aria-label="Next episode"]');
-  if (nextControl) nextControl.hidden = !nextEpisode;
-  if (!options.hidden && options.dataset.kind === 'episodes') playerOptions('episodes', true);
+async function loadQueue(id,s,n) {
+  const x = current;
+  const data = await api(`tv/${x.id}/season/${s}`);
+  if (session!==id) return;
+  const list = episodeList(data,s);
+  const selected = list.find(e=>e.number===n);
+  if (!selected?.released) return selected;
+  const title = $('playerEpisode');
+  if (title) title.textContent = `S${s} E${n}  ·  ${selected.name}`;
+  const next = list.find(e=>e.number>n);
+  if (next?.released && next.number===n+1) setNextEpisode(next);
+  // Looking up another season must never delay or break playback of this one.
+  if (!next && s>0) nextSeason(x,s,id).catch(()=>{});
+  return selected;
+}
+async function nextSeason(x,s,id) {
+  if (!showSeasons.has(x.key)) rememberSeasons(x.key,await api('tv/'+x.id));
+  if (session!==id || !showSeasons.get(x.key)?.some(a=>a.season_number===s+1)) return;
+  const data = await api(`tv/${x.id}/season/${s+1}`);
+  if (session!==id || localFilename) return;
+  const first = episodeList(data,s+1)[0];
+  if (first?.number===1 && first.released) setNextEpisode(first);
+}
+function setNextEpisode(next) {
+  nextEpisode = next;
+  const button = $('nextControl');
+  if (button) button.hidden = !next;
   paintTimeline();
 }
 function shouldAutoplay(next, today) {
@@ -4132,15 +4217,9 @@ function toggleAutoNext() {
   playerOptions('settings', true);
 }
 function advance() {
-  if (nextEpisode) start(current.key, nextEpisode.code);
+  if (nextEpisode?.released && !localFilename) start(current.key, nextEpisode.code);
   else playerOptions('episodes', true);
 }
-function skipIntro() {
-  if (Number.isFinite(video.duration)) video.currentTime = Math.min(video.duration - 1, 90);
-  skipBox.hidden = true;
-  wake();
-}
-
 function hlsLevelHeight(l) {
   if (!l) return 0;
   if (l.height) return l.height;
@@ -4446,15 +4525,16 @@ function loadVideo(url, isHls = false, source = null) {
   }
 }
 
-$('openFile').onclick = () => $('file').click();
 $('file').onchange = (e) => {
   const f = e.target.files[0];
   if (f) {
-    if (objectURL) URL.revokeObjectURL(objectURL);
-    objectURL = URL.createObjectURL(f);
     record();
+    resetMedia();
+    objectURL = URL.createObjectURL(f);
     resume = 0;
     localFilename = f.name;
+    setNextEpisode(null);
+    $('playerEpisode').textContent = f.name;
     loadVideo(objectURL);
     queuePresence();
   }
@@ -4530,10 +4610,7 @@ async function recoverPlayback(attempt, source) {
     loadStreamsForCurrent(session, true);
     return;
   }
-  $('buffer').hidden = true;
-  $('still').hidden = $('sourceBox').hidden = false;
-  $('playingTitle').textContent = 'Unable to play this source';
-  $('sourceBox').querySelector('p').textContent = 'Try the servers again or open a file from your device.';
+  sourceProblem('Playback unavailable','The stream stopped responding. Retry to find another server.');
 }
 function flash(name) {
   const el = $('feedback');
@@ -4549,19 +4626,23 @@ function flash(name) {
   );
 }
 function togglePlay() {
-  if (!video.src || video.error) return $('file').click();
+  if (player.hidden) return;
+  if (!video.src || video.error || !$('sourceBox').hidden) {
+    wake();
+    return;
+  }
   sleepPaused = false;
   flash(video.paused ? 'play' : 'pause');
   if (video.paused) video.play().catch(wake);
   else video.pause();
 }
 function skip(n) {
-  if (video.duration) {
+  if (Number.isFinite(video.duration) && video.duration>0) {
     video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + n));
     flash(n > 0 ? 'fwd' : 'rew');
   }
 }
-video.onclick = () => {
+video.onclick = (e) => {
   if (tapToWake) {
     tapToWake = false;
     return;
@@ -4570,9 +4651,17 @@ video.onclick = () => {
     options.hidden = true;
     return;
   }
-  togglePlay();
+  clearTimeout(videoClickTimer);
+  if (!e.detail || !video.src || video.error) togglePlay();
+  else if (e.detail === 1) videoClickTimer = setTimeout(togglePlay,220);
 };
-video.ondblclick = full;
+video.ondblclick = () => {
+  clearTimeout(videoClickTimer);
+  full();
+};
+video.onratechange = () => {
+  if ($('speedButton')) $('speedButton').textContent = video.playbackRate+'×';
+};
 video.onplay = video.onpause = () => {
   if (!video.paused) sleepPaused = false;
   const button = $('pauseBtn');
@@ -4704,6 +4793,11 @@ function clock(s) {
 }
 function record() {
   if (player.hidden || localFilename || !Number.isFinite(video.duration) || video.duration <= 0 || video.currentTime < 0.5) return;
+  if (episode) {
+    user.episodeProgress ??= {};
+    user.episodeProgress[current.key] ??= {};
+    user.episodeProgress[current.key][episode] = {episode, time:video.currentTime,total:video.duration};
+  }
   user.history = user.history.filter((x) => x.key !== current.key);
   if (video.currentTime < video.duration * 0.98)
     user.history.unshift({ ...current, time: video.currentTime, total: video.duration, episode });
@@ -4726,10 +4820,9 @@ function paintTimeline() {
   $('total').setAttribute('aria-label',(user.remaining ? 'Remaining time ' : 'Duration ') + $('total').textContent + '. Switch time display');
   const show = sleepUntil !== -1 && nextEpisode && d && d - t <= Math.min(25, d * 0.18) && !suppressNext && options.hidden;
   if (show && nextBox.hidden)
-    nextBox.innerHTML = `<small>${shouldAutoplay(nextEpisode, new Date().toISOString().slice(0,10)) ? 'PLAYS NEXT' : 'UP NEXT'} · ${nextEpisode.code}</small><b>${esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="advance()">${icon('play', 17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
+    nextBox.innerHTML = `<small>${shouldAutoplay(nextEpisode, localDay()) ? 'PLAYS NEXT' : 'UP NEXT'} · S${nextEpisode.code.replace('x',' E')}</small><b>${esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="advance()">${icon('play', 17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
   nextBox.hidden = !show;
-  const intro = Boolean(episode && d > 100 && t < 82 && !video.paused && options.hidden && nextBox.hidden);
-  skipBox.hidden = !intro;
+
 }
 video.ontimeupdate = () => {
   if (player.hidden) return;
@@ -4744,7 +4837,7 @@ video.onended = () => {
   record();
   if (sleepUntil === -1 || (sleepUntil && Date.now() >= sleepUntil)) return finishSleep();
   if (sleepPaused) return;
-  if (shouldAutoplay(nextEpisode, new Date().toISOString().slice(0,10))) {
+  if (shouldAutoplay(nextEpisode, localDay())) {
     advance();
     return;
   }
@@ -4837,8 +4930,11 @@ function playerOptions(kind, refresh = false) {
   options.dataset.kind = kind;
   options.hidden = false;
   nextBox.hidden = true;
-  const item = (label, action, on = false) =>
-    `<button class="${on ? 'chosen' : ''}" onclick="${action}">${esc(label)}${on ? icon('check', 16) : ''}</button>`;
+  const item = (label, action, on = false) => {
+    const link = action.startsWith('playerOptions(');
+    const parts = link ? label.split(' · ') : [label];
+    return `<button class="${on ? 'chosen' : ''}" onclick="${action}">${esc(parts[0])}${parts[1] ? `<span class="optionValue">${esc(parts[1])}</span>` : ''}${link ? icon('right',16) : on ? icon('check',16) : ''}</button>`;
+  };
   if (kind === 'tracks') {
     const os = window.__subTracks || [];
     const subs = Array.from(video.textTracks);
@@ -4873,12 +4969,10 @@ function playerOptions(kind, refresh = false) {
       [15,30,45,60,90].map(m=>item(m+' minutes','setSleep('+m+')')).join('')+
       item(episode?'End of episode':'End of movie','setSleep(-1)',sleepUntil===-1)+
       '<small>Pauses playback. Leaving the player cancels the timer.</small>';
-  } else if (kind === 'episodes')
-    options.innerHTML =
-      '<b>Episodes</b>' +
-      (queue
-        .map((e) => item(e.code + ' · ' + e.name, `start(current.key,'${e.code}')`, episode === e.code))
-        .join('') || '<div class="skeleton" style="height:80px"></div>');
+  } else if (kind === 'episodes') {
+    episodeDrawer();
+    return;
+  }
   else if (kind === 'speed')
     options.innerHTML =
       '<b>Playback speed</b>' +
@@ -4992,7 +5086,7 @@ function playerOptions(kind, refresh = false) {
       '<hr><b>Media</b>' +
       item('Audio & subtitles', "playerOptions('tracks')") +
       item('Open video file', "options.hidden=true;$('file').click()") +
-      '<hr><b>Keyboard</b><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>B · Save scene<br>N · Next episode &nbsp; Esc · Close</small>';
+      '<hr><details class="keys"><summary>Keyboard shortcuts</summary><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>B · Save scene<br>N · Next episode &nbsp; Esc · Close</small></details>';
   }
   if (kind !== 'settings') {
     const room = ['view', 'reverb', 'spill', 'cinemascene', 'cinemasize', 'cinemafit'].includes(kind);
@@ -5004,7 +5098,7 @@ function playerOptions(kind, refresh = false) {
   motion(options, [{ opacity: 0.4, translate: '0 6px' }, {}], 270);
 }
 player.addEventListener('click', (e) => {
-  if (!e.composedPath().includes(options) && !e.composedPath().includes($('controls')) && !e.target.closest('.sessionTools')) options.hidden = true;
+  if (!e.composedPath().includes(options) && !e.composedPath().includes($('controls')) && !e.target.closest('.sessionTools,#problemEpisodes')) options.hidden = true;
 });
 
 $('subs').onchange = (e) => {
