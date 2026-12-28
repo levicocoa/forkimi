@@ -15,13 +15,15 @@ test('intro can be skipped, times out, and honors both motion settings', () => {
     let entered = 0, timer, key;
     const el = {setAttribute(){},remove(){}};
     const c = run('function startup()', 'startup();', {
-      state:{profiles:[{}]},gate:{},user:{intro:mode !== 'disabled'},vantaLogo:'',
+      state:{profiles:[{}]},gate:{},user:{intro:mode !== 'disabled'},kipLogo:'<svg></svg>',
       reduced:()=>mode === 'reduce', profiles(){ entered++; },
       window:{addEventListener(_,fn){key=fn}, removeEventListener(){key=null}},
       document:{createElement:()=>el,body:{append(){}}},
       setTimeout(fn,ms){assert.ok(ms <= 2000); timer=fn},clearTimeout(){timer=null}
     });
     c.startup();
+    if (mode==='reduce'||mode==='disabled') assert.equal(el.innerHTML,undefined);
+    else assert.equal(el.innerHTML,'<span class="signature"><svg></svg></span>');
     if (mode==='click') el.onclick();
     if (mode==='Escape') key({key:mode,preventDefault(){},stopPropagation(){}});
     if (mode==='timer') timer();
@@ -167,4 +169,17 @@ test('toggling the timeline switches between duration and remaining, clamped at 
   c.paintTimeline(); assert.equal(total.textContent,'2:30');
   c.user.remaining=true; c.paintTimeline(); assert.equal(total.textContent,'−1:20');
   c.video.currentTime=200; c.paintTimeline(); assert.equal(total.textContent,'−0:00');
+});
+
+
+test('Kip shares a local mark across startup, profiles, navigation and tab without migrating profiles',()=>{
+  const c=run('const kipPaths =','const ib =');
+  const mark=vm.runInContext('kipLogo',c);
+  assert.equal((mark.match(/<path /g)||[]).length,3);
+  assert.doesNotMatch(mark,/url\(|href|<text/);
+  assert.ok(html.includes("$('gate').querySelector('.brand').innerHTML = kipLogo"));
+  assert.match(html,/aria-label="Kip home".*kipLogo/);
+  assert.match(html,/tabIcon.href = 'data:image\/svg\+xml,[\s\S]+?kipPaths/);
+  assert.match(html,/localStorage\.getItem\('vanta-1'\)/);
+  assert.match(html,/localStorage\.setItem\('vanta-1'/);
 });

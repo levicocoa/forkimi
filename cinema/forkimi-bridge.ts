@@ -132,7 +132,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
   const sceneOptions = (): CinemaModeOptions => ({
     videoElement: bindings.video,
     container: host,
-    title: bindings.getTitle?.() || bindings.player.querySelector('#playerTop b')?.textContent || 'VANTA Cinema',
+    title: bindings.getTitle?.() || bindings.player.querySelector('#playerTop b')?.textContent || 'Kip Cinema',
     // VANTA's own controls stay authoritative: no second cinema overlay/UI is drawn.
     controls: false,
     uiMode: 'view',
@@ -168,7 +168,7 @@ export function installForkimiCinema(bindings: ForkimiCinemaBindings): ForkimiCi
 
   const syncTitle = () => {
     if (hasScene)
-      cinema.setTitle(bindings.getTitle?.() || bindings.player.querySelector('#playerTop b')?.textContent || 'VANTA Cinema');
+      cinema.setTitle(bindings.getTitle?.() || bindings.player.querySelector('#playerTop b')?.textContent || 'Kip Cinema');
   };
   const open = () => {
     if (bindings.player.hidden) {

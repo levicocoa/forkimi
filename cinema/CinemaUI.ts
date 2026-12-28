@@ -61,7 +61,7 @@ export function createCinemaUI(seats: readonly CinemaSeat[], handlers: UIHandler
     <div class="vanta-cinema-topbar">
       <div class="vanta-cinema-brand">
         <span class="vanta-cinema-brandmark"><i></i><i></i></span>
-        <div><strong>VANTA <em>CINEMA</em></strong><span data-role="title">Now playing</span></div>
+        <div><strong>Kip <em>CINEMA</em></strong><span data-role="title">Now playing</span></div>
       </div>
       <div class="vanta-cinema-top-actions">
         <div class="vanta-cinema-signal"><span></span><b data-role="texture">VIDEO TEXTURE</b><small data-role="resolution">Waiting for metadata</small></div>

@@ -1,6 +1,6 @@
-# VANTA
+# Kip
 
-VANTA runs as a static web app and as a Tauri v2 desktop app with Discord Rich Presence. Both use the same `index.html`.
+Kip is the web app in forkimi. It shares `index.html` with the VANTA desktop app. The web rename keeps the existing `vanta-1` profile data, shared links and `window.VANTA_PLAYER` cinema integration intact.
 
 ## Watching on the web
 
@@ -10,7 +10,7 @@ VANTA runs as a static web app and as a Tauri v2 desktop app with Discord Rich P
 - **My List** groups Saved, Favorites, Continue and Watched for each profile. You can favorite a title and mark it watched independently. Movies become watched at 98% completion. Finishing one episode never marks the whole series watched.
 - Press **B** or use the bookmark menu to save a scene in a stream. Revisit it from the title page or jump to and remove it from the player. Local files stay out of bookmarks and watch history.
 - Click the duration to toggle time remaining. In player settings, set a sleep timer for 15–90 minutes or stop at the end of the current title before autoplay. Exiting the player clears the timer.
-- Under **Audio and subtitles → Subtitle appearance & sync**, adjust VANTA subtitle size, contrast and timing. Timing changes in 0.25 second steps and resets on the next title or episode. Native tracks and Classic’s own caption rendering use separate styles.
+- Under **Audio and subtitles → Subtitle appearance & sync**, adjust Kip subtitle size, contrast and timing. Timing changes in 0.25 second steps and resets on the next title or episode. Native tracks and Classic’s own caption rendering use separate styles.
 
 - Pick a profile to see its Continue Watching row. The info button opens resume, start over, removal and sharing actions. Starting over keeps the current TV episode. My List stays separate from viewing history.
 - Press / for Search and Enter to run a query immediately. Search and My List have type, decade, rating and ordering controls. The six most recent searches are saved locally per profile and can be cleared on Search.
