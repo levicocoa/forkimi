@@ -145,3 +145,38 @@ header.solid { box-shadow:0 1px #ffffff0d }
   .nightCard .resumeTime { display:none }
   .nightCard p { -webkit-line-clamp:3 }
 }
+
+/* Library and title pages */
+.shelves,#libraryActions { display:flex; align-items:center; gap:clamp(16px,2.5vw,36px) }
+.shelves { margin-top:20px; overflow-x:auto; scrollbar-width:none }
+.shelves button,#libraryActions button { min-height:44px; font-weight:700; position:relative; color:#aaa }
+.shelves button:after { content:''; background:var(--accent); height:2px; border-radius:2px; position:absolute; inset:auto 0 0; transform:scaleX(0); transition:transform .32s var(--ease) }
+.shelves button[aria-pressed=true]:after { transform:scaleX(1) }
+.shelves button:hover,#libraryActions button:hover,.shelves [aria-pressed=true],#libraryActions [aria-pressed=true] { color:var(--accent) }
+.shelves+.resultTools { margin-top:0; margin-bottom:16px; border-bottom:0 }
+.grid.resumeGrid { grid-template-columns:repeat(auto-fill,minmax(min(286px,100%),1fr)) }
+#moreResults { margin:32px auto 0; border-radius:28px; width:180px }
+#moreResults:not([hidden]) { display:flex }
+#libraryActions { border-block:1px solid #ffffff14; margin-top:-6px }
+#libraryActions button { font-size:14px; gap:7px }
+#libraryActions [data-shelf=favorites][aria-pressed=true] svg { fill:currentColor }
+.detailHero:after { background:linear-gradient(0deg,var(--panel) 1%,transparent 93%),linear-gradient(90deg,#0009,transparent 78%) }
+.detailHero .btn:not(.primary) { background:#19191a85 }
+.detailHero .btn:not(.primary):hover { background:#ffffff28 }
+.detailHero h1 { text-wrap:balance }
+.body #overview { font-size:15px; color:#eee; line-height:1.7 }
+.cast { gap:18px; padding-top:5px }
+.cast .person { display:flex; flex-direction:column; justify-content:flex-start; gap:4px; font-weight:700; line-height:1.4 }
+.cast .person img { transition:box-shadow .3s, transform .4s var(--ease) }
+.cast .person:is(:hover,[aria-expanded=true]) img { box-shadow:0 0 0 2px var(--accent); transform:scale(.94) }
+.cast .person small { font-size:11px; font-weight:500 }
+#filmography:not([hidden]) { animation:liftIn .4s var(--ease) }
+#filmography h2 { margin:8px 0 18px }
+@media(max-width:620px) {
+  .shelves { font-size:13px; justify-content:space-between; gap:12px }
+  .shelves button { height:46px }
+  #libraryActions { justify-content:center; gap:20px }
+  #libraryActions button { font-size:13px }
+  .detailHero { padding-top:128px }
+  .body #overview { font-size:14px }
+}

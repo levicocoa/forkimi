@@ -76,3 +76,48 @@ test('expanding and collapsing a row toggles layout and accessible state', () =>
   c.expandRow('rail0',button); assert.equal(button['aria-expanded'],true);
   c.expandRow('rail0',button); assert.equal(button['aria-expanded'],false);
 });
+
+test('a finished movie moves to Watched once, an episode never marks a series complete, local files stay private', () => {
+  const profile={history:[{key:'movie-1'}],list:[]};
+  const c=run('function shelfTitles(', 'function libraryActions(', {user:profile, save(){},player:{hidden:false},localFilename:null,
+    video:{currentTime:99,duration:100},current:{key:'movie-1',type:'movie'},episode:''});
+  runIn(c,'function record()', 'function paintTimeline()');
+  c.record(); c.record();
+  assert.equal(profile.history.length,0);
+  assert.equal(profile.watched.length,1);
+  c.current={key:'tv-2',type:'tv'};
+  c.record(); assert.equal(profile.watched.length,1);
+  c.video.currentTime=60; c.localFilename='local'; c.record(); assert.equal(profile.history.length,0);
+  c.localFilename=null; c.record(); assert.equal(profile.history[0].key,'tv-2');
+  assert.equal(c.shelfTitles({},'watched').length,0);
+});
+function runIn(c,start,end){vm.runInContext(html.slice(html.indexOf(start),html.indexOf(end,html.indexOf(start)+1)),c)}
+
+test('favorite and watched flags are independent of saved titles, other profiles and playback progress', () => {
+  const x={key:'movie-5'}, user={list:[x],history:[x]};
+  const c=run('function shelfTitles(', 'function switchShelf(', {user,library:new Map([[x.key,x]]),save(){},icon(){},motion(){},
+    route:'home',$:()=>({querySelector:()=>({focus(){}})})});
+  c.toggleShelf('favorites',x.key); c.toggleShelf('watched',x.key);
+  assert.equal(user.favorites[0],x);
+  c.toggleShelf('favorites',x.key);
+  assert.equal(user.favorites.length,0);
+  assert.equal(user.watched[0],x); assert.equal(user.list[0],x); assert.equal(user.history[0],x);
+  c.user={}; assert.equal(c.onShelf('watched',x.key),false);
+});
+
+test('next search page merges without losing earlier titles or conflating movies and series', () => {
+  const c=run('function mergeResults(', 'async function search(');
+  const previous=[{key:'movie-1'}];
+  const merged=c.mergeResults(previous,[{key:'movie-1'},{key:'movie-2'},{key:'tv-1'},{key:'movie-2'}]);
+  assert.deepEqual(merged.map(x=>x.key),['movie-1','movie-2','tv-1']);
+  assert.equal(previous.length,1);
+});
+
+test('cast lookup hides the current title, duplicates and adult entries', async()=>{
+  const panel={firstChild:{},lastChild:{},isConnected:true};
+  const cast = [1,2,2,3].map(id=>({key:'tv-'+id,media_type:'tv',poster_path:'p',adult:id===3}));
+  const c=run('async function castTitles(', 'let epVersion', {location:{},$:()=>panel,modal:{querySelectorAll:()=>[]},
+    skeleton:()=>'', api:async()=>({cast}),track:x=>x,readTitleLink:()=>'tv-1',cards:xs=>xs.map(x=>x.key).join(',')});
+  await c.castTitles(1,{getAttribute:()=>''});
+  assert.equal(panel.lastChild.innerHTML,'tv-2');
+});

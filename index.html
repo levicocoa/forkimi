@@ -2416,7 +2416,7 @@ dune.desc =
   'Paul Atreides unites with Chani and the Fremen while on a warpath of revenge against the conspirators who destroyed his family.';
 dune.duration = '2h 46m';
 function restore() {
-  for (const x of [...user.list, ...user.history]) if (!library.has(x.key)) library.set(x.key, x);
+  for (const x of [...user.list, ...user.history, ...(user.favorites || []), ...(user.watched || [])]) if (!library.has(x.key)) library.set(x.key, x);
   document.body.classList.toggle('reduce', user.reduce);
   document.body.dataset.theme = user.theme || 'original';
 }
@@ -2457,6 +2457,9 @@ async function api(path, params = {}) {
 }
 async function fetchItems(path, type, params) {
   const data = await api(path, params);
+  return catalogItems(data, type);
+}
+function catalogItems(data, type) {
   return data.results
     .filter((x) => !x.adult && x.media_type !== 'person' && (x.title || x.name))
     .map((x) => track(x, type));
@@ -2483,7 +2486,7 @@ function toggleList(k) {
     motion(el.firstChild, [{ scale: '.6', rotate:'-35deg' }, { scale:'1.18' }, {}], 330);
   });
 
-  if (route === 'list') showList();
+  if (route === 'list') applyResults();
   if (!modal.open) notify(saved(k) ? 'Added to My List' : 'Removed from My List');
 }
 function playButton(k) {
@@ -2983,16 +2986,54 @@ function applyResults() {
   const list = route === 'list';
   const results = $('results');
   if (!list && results.getAttribute('aria-busy') === 'true') return;
-  const items = list ? user.list : resultItems;
+  const items = list ? shelfTitles(user, shelf) : resultItems;
   const matches = filterResults(items);
   $('resultCount').textContent = matches.length + (matches.length === 1 ? ' title' : ' titles');
   const empty = items.length ? '<p>No titles match these filters.</p><button class="btn" onclick="resetResults()">Reset filters</button>'
-    : list ? `<p>Save movies and series with the + button.</p><button class="btn" onclick="go('home')">Browse titles</button>`
+    : list ? `<p>${shelfEmpty[shelf]}</p><button class="btn" onclick="go('home')">Browse titles</button>`
     : '<p>' + (resultOffline ? 'No local matches.' : 'No titles found. Try another title or spelling.') + '</p>';
-  results.innerHTML = cards(matches) || `<div class="empty">${empty}</div>`;
+  results.classList.toggle('resumeGrid', list && shelf === 'history');
+  results.innerHTML = cards(matches, list && shelf === 'history') || `<div class="empty">${empty}</div>`;
+}
+let shelf = 'list';
+const shelves = {list:'Saved', favorites:'Favorites', history:'Continue', watched:'Watched'};
+const shelfEmpty = {
+  list:'Use + on a movie or series to save it here.', favorites:'Tap Favorite on a title you love.',
+  history:'Movies and episodes you start will appear here.', watched:'Finish a movie or mark a title as watched.'
+};
+function shelfTitles(profile, key) {
+  return profile[key] || [];
+}
+function onShelf(key,k) {
+  return shelfTitles(user,key).some(x=>x.key === k);
+}
+function libraryActions(k) {
+  return ['favorites','watched'].map(key => {
+    const active = onShelf(key,k);
+    const label = key === 'favorites' ? (active ? 'Favorited' : 'Favorite') : (active ? 'Watched' : 'Mark watched');
+    return `<button aria-pressed="${active}" data-shelf="${key}" onclick="toggleShelf('${key}','${k}')">${icon(key==='favorites'?'heart':'check',17)}${label}</button>`;
+  }).join('');
+}
+function toggleShelf(key,k) {
+  if (!['favorites','watched'].includes(key) || !library.has(k)) return;
+  if (onShelf(key,k)) user[key] = user[key].filter(x=>x.key !== k);
+  else user[key] = [library.get(k), ...shelfTitles(user,key)];
+  save();
+  $('libraryActions').innerHTML = libraryActions(k);
+  const changed = $('libraryActions').querySelector(`[data-shelf="${key}"]`);
+  changed.focus({preventScroll:true});
+  motion(changed.firstChild,[{scale:'.75'},{scale:'1.25'},{}],330);
+  if (route === 'list') applyResults();
+}
+function switchShelf(key) {
+  shelf = key;
+  document.querySelectorAll('.shelves button').forEach(button=>button.setAttribute('aria-pressed',button.dataset.key===key));
+  resetResults();
 }
 function showList() {
-  main.innerHTML = `<section class="page enter"><div class="spread"><h1>My List</h1><small id="resultCount" role="status"></small></div>${resultTools()}<div class="grid" id="results"></div></section>`;
+  main.innerHTML = `<section class="page enter"><div class="spread"><h1>My List</h1><small id="resultCount" role="status"></small></div>
+    <div class="shelves" role="group" aria-label="My List sections">${Object.entries(shelves).map(([key,name])=>`<button data-key="${key}" aria-pressed="${shelf===key}" onclick="switchShelf('${key}')">${name}</button>`).join('')}</div>
+    ${resultTools()}<div class="grid" id="results"></div></section>`;
   applyResults();
 }
 function renderSearch(items, offline = false) {
@@ -3023,34 +3064,47 @@ function runQuery(q) {
   search(value);
 }
 let queryVersion = 0;
-async function search(q = '') {
-  const n = ++queryVersion,
-    genreMode = route === 'genre';
-  $('results').setAttribute('aria-busy','true');
-  $('resultCount').textContent = 'Searching…';
+function mergeResults(previous, incoming) {
+  const seen = new Set(previous.map(x=>x.key));
+  return previous.concat(incoming.filter(x=>!seen.has(x.key) && seen.add(x.key)));
+}
+async function search(q = '', page = 1) {
+  const n = ++queryVersion, genreMode = route === 'genre';
+  const more = $('moreResults');
+  const next = (label,target) => {
+    more.textContent = label;
+    more.onclick = () => search(q,target);
+    more.disabled = more.hidden = false;
+  };
   $('searchMessage').replaceChildren();
-  if ($('recent')) $('recent').hidden = !!q;
-  $('results').innerHTML = skeleton();
-  $('resultTitle').textContent = genreMode ? 'Movies & TV Shows' : q ? 'Search results' : 'Trending searches';
+  if (page === 1) {
+    more.hidden = true;
+    $('results').setAttribute('aria-busy','true');
+    $('resultCount').textContent = 'Searching…';
+    if ($('recent')) $('recent').hidden = !!q;
+    $('results').innerHTML = skeleton();
+    $('resultTitle').textContent = genreMode ? 'Movies & TV Shows' : q ? 'Search results' : 'Trending searches';
+  } else {
+    more.disabled = true;
+    more.textContent = 'Loading…';
+  }
   try {
-    let results;
-    if (genreMode) {
-      const tvGenre = { 28: 10759, 12: 10759, 14: 10765, 878: 10765, 10752: 10768 }[genre] || genre;
-      const [a, b] = await Promise.all([
-        fetchItems('discover/movie', 'movie', { with_genres: genre }),
-        fetchItems('discover/tv', 'tv', { with_genres: tvGenre }),
-      ]);
-      results = a
-        .flatMap((x, i) => [x, b[i]])
-        .filter(Boolean)
-        .concat(b.slice(a.length));
-    } else results = await fetchItems(q ? 'search/multi' : 'trending/all/week', null, q ? { query: q } : {});
-    if (n === queryVersion) renderSearch(results);
+    const tvGenre = {28:10759,12:10759,14:10765,878:10765,10752:10768}[genre] || genre;
+    const responses = await Promise.all(genreMode ? [
+      api('discover/movie',{with_genres:genre,page}),api('discover/tv',{with_genres:tvGenre,page})
+    ] : [api(q ? 'search/multi' : 'trending/all/week',q ? {query:q,page} : {page})]);
+    if (n !== queryVersion) return;
+    const a = catalogItems(responses[0],genreMode ? 'movie' : null);
+    const b = genreMode ? catalogItems(responses[1],'tv') : [];
+    const batch = a.flatMap((x,i)=>[x,b[i]]).filter(Boolean).concat(b.slice(a.length));
+    renderSearch(mergeResults(page===1 ? [] : resultItems,batch));
+    if (responses.some(data=>page < Math.min(data.total_pages,500))) next('Load more',page+1);
+    else more.hidden = true;
   } catch {
     if (n !== queryVersion) return;
-    const local = [...library.values()].filter((x) =>
-      genreMode ? x.genres?.includes(genre) : x.title.toLowerCase().includes(q.toLowerCase()),
-    );
+    if (page>1) return next('Retry loading more', page);
+    const local = [...library.values()].filter(x =>
+      genreMode ? x.genres?.includes(genre) : x.title.toLowerCase().includes(q.toLowerCase()));
     renderSearch(local, true);
   }
 }
@@ -3063,6 +3117,7 @@ function go(id) {
   menu.hidden = true;
   clearTimeout(searchTimer);
   if (route !== id) {
+    shelf = 'list';
     resultType = 'all';
     // Keep local grid filters from replacing the home rails after a search.
     if (['list','genre','search'].includes(route)) sortBy = minScore = era = 0;
@@ -3085,7 +3140,7 @@ function go(id) {
         ([k, g]) =>
           `<button class="${id === 'genre' && k == genre ? 'active' : ''}" onclick="genre=${k};go('genre')">${g}</button>`,
       )
-      .join('')}</div><div id="recentSlot">${id === 'search' ? recentQueries() : ''}</div>${resultTools()}<div class="spread"><h2 id="resultTitle"></h2><small id="resultCount" role="status"></small></div><p id="searchMessage" role="status"></p><div id="results" class="grid"></div></section>`;
+      .join('')}</div><div id="recentSlot">${id === 'search' ? recentQueries() : ''}</div>${resultTools()}<div class="spread"><h2 id="resultTitle"></h2><small id="resultCount" role="status"></small></div><p id="searchMessage" role="status"></p><div id="results" class="grid"></div><button class="btn" id="moreResults" hidden>Load more</button></section>`;
     if ($('query')) {
       $('query').focus();
       $('query').onkeydown = e => {
@@ -3095,6 +3150,7 @@ function go(id) {
       };
       $('query').oninput = (e) => {
         queryVersion++;
+        $('moreResults').hidden = true;
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => search(e.target.value.trim()), 280);
       };
@@ -3239,7 +3295,7 @@ async function details(k) {
   // Find streams while the viewer reads the details, sharing work with Play.
   fetchStreams(x, nextEpisode).catch(() => {});
   show(
-    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
+    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="libraryActions">${libraryActions(k)}</div><p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
     false,
     x.title,
   );
@@ -3282,7 +3338,7 @@ async function details(k) {
               .map((s) => `<option value="${s.season_number}">${esc(s.name)}</option>`)
               .join('')}</select></div><div id="episodes"></div>`
           : ''
-      }${cast.length ? `<h2>Cast</h2><div class="cast">${cast.map((a) => `<div class="person">${a.profile_path ? `<img loading="lazy" src="${img(a.profile_path, 'w185')}" alt="">` : ''}${esc(a.name)}<br><small>${esc(a.character)}</small></div>`).join('')}</div>` : ''}${related}`;
+      }${cast.length ? `<h2>Cast</h2><div class="cast">${cast.map((a) => `<button class="person" aria-label="More with ${esc(a.name)}" onclick="castTitles(${Number(a.id)},this)">${a.profile_path ? `<img loading="lazy" src="${img(a.profile_path, 'w185')}" alt="">` : ''}${esc(a.name)}<small>${esc(a.character)}</small></button>`).join('')}</div><section id="filmography" hidden></section>` : ''}${related}`;
     if ($('episodes')) episodes(k, modal.querySelector('select').value);
   } catch {
     if (id === detailId)
@@ -3290,6 +3346,32 @@ async function details(k) {
         `<p>Full details are currently unavailable.</p><button class="btn" onclick="details('${k}')">Retry</button>`;
   }
 }
+async function castTitles(personId,button) {
+  const panel = $('filmography');
+  if (!panel) return;
+  const close = button.getAttribute('aria-expanded')==='true';
+  modal.querySelectorAll('.person').forEach(el=>el.setAttribute('aria-expanded',String(!close && el===button)));
+  panel.hidden = close;
+  const ticket = ++castVersion;
+  if (close) return;
+  panel.innerHTML = '<h2></h2><div class="grid">'+skeleton()+'</div>';
+  panel.firstChild.textContent = button.getAttribute('aria-label');
+  try {
+    const d = await api('person/'+personId+'/combined_credits');
+    if (ticket !== castVersion || !panel.isConnected) return;
+    const seen = new Set([readTitleLink(location.href)]);
+    const titles = d.cast.filter(x => !x.adult && x.poster_path && ['movie','tv'].includes(x.media_type))
+      .sort((a,b)=> {
+        const role = x => x.genre_ids?.includes(10767) || /^(self|himself|herself)\b/i.test(x.character) ? 1 : 0;
+        return role(a)-role(b) || b.popularity-a.popularity;
+      }).map(x=>track(x))
+      .filter(x=>!seen.has(x.key) && seen.add(x.key)).slice(0,16);
+    panel.lastChild.innerHTML = cards(titles) || '<p class="empty">No other titles available.</p>';
+  } catch {
+    if (ticket === castVersion) panel.lastChild.innerHTML = '<p class="empty">Credits unavailable. Close and reopen to retry.</p>';
+  }
+}
+let castVersion = 0;
 let epVersion = 0;
 async function episodes(k, s) {
   const el = $('episodes'),
@@ -4314,6 +4396,8 @@ $('file').onchange = (e) => {
   if (f) {
     if (objectURL) URL.revokeObjectURL(objectURL);
     objectURL = URL.createObjectURL(f);
+    record();
+    resume = 0;
     localFilename = f.name;
     loadVideo(objectURL);
     queuePresence();
@@ -4479,10 +4563,12 @@ function clock(s) {
   );
 }
 function record() {
-  if (player.hidden || !Number.isFinite(video.duration) || video.duration <= 0 || video.currentTime < 0.5) return;
+  if (player.hidden || localFilename || !Number.isFinite(video.duration) || video.duration <= 0 || video.currentTime < 0.5) return;
   user.history = user.history.filter((x) => x.key !== current.key);
   if (video.currentTime < video.duration * 0.98)
     user.history.unshift({ ...current, time: video.currentTime, total: video.duration, episode });
+  else if (current.type === 'movie' && !onShelf('watched',current.key))
+    user.watched = [current,...shelfTitles(user,'watched')];
   user.history = user.history.slice(0, 40);
   save();
 }
@@ -4802,6 +4888,7 @@ function exitPlayer() {
   else queueHero();
 }
 function refreshWatching() {
+  if (route === 'list') applyResults();
   if ($('rows')) {
     const anchor = $('rail0').getBoundingClientRect().top;
     const ongoing = user.history.filter((x) => route === 'home' || x.type === route);
