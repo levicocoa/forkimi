@@ -1867,13 +1867,6 @@ button:not([data-list]):hover > svg:has(path[d^='M5 12h14']) {
 }
 
 /* Hero artwork, refined actions and saved appearance themes */
-:root{--panel:#151516;--wash:transparent;--accent:#fff;--ink:#fafafa}
-body[data-theme=midnight]{--bg:#070d19;--panel:#111c2b;--wash:#142947;--accent:#aacaff}
-body[data-theme=indigo]{--bg:#0d0a19;--panel:#1b152b;--wash:#2c1d4d;--accent:#c8b5fa}
-body[data-theme=ember]{--bg:#130b09;--panel:#261713;--wash:#462219;--accent:#f3b49b}
-body[data-theme=forest]{--bg:#08110e;--panel:#12221b;--wash:#183b2c;--accent:#a8d9c3}
-body{background:radial-gradient(ellipse at 50% 0,var(--wash),transparent 75%),var(--bg);transition:background .7s}
-.page{background:radial-gradient(ellipse at 50% 0,var(--wash),transparent 72%)}
 dialog{background:var(--panel)}header.solid{background:color-mix(in srgb,var(--bg) 87%,transparent)}
 .menu{background:color-mix(in srgb,var(--panel) 93%,transparent)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(--accent)}
@@ -1890,14 +1883,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 @media(max-width:900px){.feature h1{min-height:clamp(95px,16vw,130px)}.feature .logo{max-height:120px}}
 @media(max-width:620px){.feature h1{min-height:110px;margin-bottom:14px;width:100%}.feature .logo{max-height:105px;object-position:center;margin:auto}.tools .bellButton{display:none}.feature .actions .btn{padding:0 18px}}
 @media(hover:none),(pointer:coarse){.card:hover,.card:focus-visible{transform:none;box-shadow:none}.card:hover img{transform:none}.caption{opacity:1;transform:none;padding:10px;background:linear-gradient(transparent 64%,#000f)}.caption small,.caption .star{display:none}.caption strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}}
-/* Appearance controls */
-#modal.settingsPanel{width:min(540px,94vw)}
-.settingsSection{display:grid;gap:12px}.settingsSection>h3{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#aaa}.settingsSection>label{padding:3px 0}
-.themes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.theme{border:1px solid #ffffff18;border-radius:15px;padding:9px;position:relative;flex-direction:column;align-items:stretch;gap:8px;transition:border-color .25s,background .3s,transform .3s var(--ease)}
-.theme:hover{background:#ffffff0b;transform:translateY(-2px)}.theme.active{border-color:var(--accent);background:#ffffff0c}.theme .swatch{height:47px;border-radius:9px;display:block;border:1px solid #ffffff16;box-shadow:inset 0 -13px 23px #0004}
-.theme small{display:flex;align-items:center;justify-content:space-between;color:#eee;padding:0 3px 2px}.theme.active small svg{color:var(--accent)}
-.themes button:nth-child(5){grid-column:span 2}.settingsFoot{display:flex;gap:14px;justify-content:space-between;align-items:center;padding-top:3px}
-
 .logoWrap{display:contents}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 @media(max-width:620px){.nav{gap:4px;max-width:100%;overflow-x:auto;padding:0 6px}.nav button{font-size:11px;flex-shrink:0}}
 /* Feature and navigation */
@@ -2003,6 +1988,7 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
 }
 </style>
 <link rel="stylesheet" href="./vanta.css">
+<link rel="stylesheet" href="./settings.css">
 </head>
 <body>
 <section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><header id="header"></header><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span id="status"></span></footer>
@@ -2160,8 +2146,10 @@ let user = state.profiles[state.active] || state.profiles[0];
 function save() {
   try {
     localStorage.setItem('vanta-1', JSON.stringify(state));
+    return true;
   } catch {
     notify('Browser storage is unavailable');
+    return false;
   }
 }
 function avatar(u) {
@@ -2364,8 +2352,7 @@ dune.desc =
 dune.duration = '2h 46m';
 function restore() {
   for (const x of [...user.list, ...user.history, ...(user.favorites || []), ...(user.watched || [])]) if (!library.has(x.key)) library.set(x.key, x);
-  document.body.classList.toggle('reduce', user.reduce);
-  document.body.dataset.theme = user.theme || 'original';
+  drawAppearance();
 }
 if (user) restore();
 const img = (path, size = 'w500') => (path ? 'https://image.tmdb.org/t/p/' + size + path : '');
@@ -2648,7 +2635,7 @@ function dropdown(kind) {
   if (kind === 'filters')
     menu.innerHTML = `<b>Filters</b><label>Minimum rating<select id="rating">${[0, 5, 6, 7, 8, 9].map((x) => `<option value="${x}" ${x === minScore ? 'selected' : ''}>${x ? x + '+' : 'Any rating'}</option>`).join('')}</select></label><label>Release decade<select id="decade">${[0, 2020, 2010, 2000, 1990, 1980, 1970, 1960].map((x) => `<option value="${x}" ${x === era ? 'selected' : ''}>${x ? x + 's' : 'Any year'}</option>`).join('')}</select></label><button onclick="refine(sortBy,+$('rating').value,+$('decade').value)">Apply filters ${icon('check', 16)}</button><button onclick="refine(sortBy,0,0)">Reset filters</button>`;
   if (kind === 'user')
-    menu.innerHTML = `<b>${esc(user.name)}</b><hr><button onclick="profiles()">Switch profile</button><button onclick="profiles(true)">Manage profiles</button><button onclick="settings()">${icon('settings', 18)}Settings</button>`;
+    menu.innerHTML = `<b>${esc(user.name)}</b><hr><button onclick="profiles()">Switch profile</button><button onclick="profiles(true)">Manage profiles</button><button onclick="settings()" aria-keyshortcuts="," title="Settings (,)" aria-label="Settings">${icon('settings', 18)}Settings</button>`;
   if (kind === 'news') {
     menu.className = 'menu releases';
     menu.innerHTML = '<div class="releaseHead"><div><b>New releases</b><small>Now playing in theaters</small></div>' + ib('close', 'Close', 'menu.hidden=true', 'icon', 17) + '</div><div class="releaseList"><div class="skeleton" style="height:60px"></div><div class="skeleton" style="height:60px"></div></div>';
@@ -2709,6 +2696,8 @@ function pauseHero() {
 }
 function toggleCarousel(button) {
   heroPaused = !heroPaused;
+  user.slideshow = !heroPaused;
+  save();
   button.innerHTML = icon(heroPaused ? 'play' : 'pause', 15);
   button.title = heroPaused ? 'Play slideshow' : 'Pause slideshow';
   button.setAttribute('aria-label', button.title);
@@ -3008,16 +2997,17 @@ function renderSearch(items, offline = false) {
   applyResults();
 }
 function rememberQuery(q) {
-  if (!q) return;
+  if (!q || user.saveSearches===false) return;
   const value = q.slice(0,100);
   user.recentSearches = [value, ...(user.recentSearches || []).filter(s => s.toLowerCase() !== value.toLowerCase())].slice(0,6);
   save();
 }
 function recentQueries() {
+  if (user.saveSearches===false) return '';
   const recent = user.recentSearches || [];
   if (!recent.length) return '';
   return `<div class="recent" id="recent"><small>Recent</small>${recent.map((q,i) => `<button onclick="runQuery(user.recentSearches[${i}])">${esc(q)}</button>`).join('')}
-    <button onclick="user.recentSearches=[];save();$('recent').remove()">Clear</button></div>`;
+    <button onclick="settings('profile');confirmPreference('searches')">Clear</button></div>`;
 }
 function runQuery(q) {
   clearTimeout(searchTimer);
@@ -3129,6 +3119,7 @@ function show(html, compact = false, title = null) {
   menu.hidden = true;
   detailId++;
   pauseHero();
+  modal.removeAttribute('aria-label');
   modal.className = compact ? 'compact' : '';
   modal.innerHTML = ib('close', 'Close', 'dismiss()', 'icon close') + html;
   modal.scrollTop = 0;
@@ -3263,7 +3254,7 @@ async function details(k) {
     x.title,
   );
   const id = detailId;
-  if (!reduced() && !matchMedia('(max-width: 620px)').matches) loadTrailer(x, id);
+  if (user.trailers!==false && !reduced() && !matchMedia('(max-width: 620px)').matches) loadTrailer(x, id);
   try {
     const d = await api(`${x.type}/${x.id}`, { append_to_response: 'credits,recommendations,similar' });
     if (id !== detailId) return;
@@ -3387,14 +3378,15 @@ function episodeTile(x,e,drawer) {
   const finished = percent>=98;
   const tag = playing ? 'Now playing' : finished ? 'Watched' : percent ? 'Resume '+clock(prior.time) : dateLabel(e.airDate,true);
   const action = playing ? 'options.hidden=true;player.focus()' : `start('${x.key}','${e.code}')`;
-  const still = img(e.still || x.art || x.poster, 'w300');
+  const hidden = user.hideSpoilers && !finished;
+  const still = img((!hidden && e.still) || x.art || x.poster, 'w300');
   return `<button class="episodeTile" onclick="${action}" aria-current="${playing}" data-code="${e.code}">
     <span class="epImage">${still ? `<img src="${still}" loading="lazy" alt="" onerror="this.remove()">` : ''}
       <span class="epPlay">${icon(playing?'sound':finished?'replay':'play',16)}</span>
       ${e.length ? `<span class="epDuration">${e.length} min</span>` : ''}
       ${percent ? `<span class="epProgress"><i style="width:${finished?100:percent}%"></i></span>` : ''}</span>
-    <span class="epText"><span class="epMeta">Episode ${e.number}<i></i>${tag}</span>
-      <strong>${esc(e.name)}</strong>${e.summary ? `<span class="epSynopsis">${esc(e.summary)}</span>` : ''}</span>
+    <span class="epText"><span class="epMeta">${hidden?'':'Episode '+e.number+'<i></i>'}${tag}</span>
+      <strong>${hidden?'Episode '+e.number:esc(e.name)}</strong>${!hidden && e.summary ? `<span class="epSynopsis">${esc(e.summary)}</span>` : ''}</span>
   </button>`;
 }
 function seasonMarkup(x,list,drawer) {
@@ -3547,16 +3539,11 @@ async function launch(i, el) {
   gate.inert = true;
   sortBy = minScore = era = 0;
   state.active = i;
-  heroPaused = false;
   user = state.profiles[i];
+  heroPaused = user.slideshow === false;
   restore();
-  preferredSubLang = user.subtitleLanguage || 'en';
-  window.forkimiCinema?.setScene(cinemaScene());
-  window.forkimiCinema?.setView(cinemaView());
-  window.forkimiCinema?.setSpill(cinemaSpill());
-  window.forkimiCinema?.setScreenSize(cinemaScreenSize());
-  window.forkimiCinema?.setAmbilight(cinemaAmbilight());
-  window.forkimiCinema?.setFill(cinemaFill());
+  preferredSubLang = trackLanguage(user.subtitleLanguage || 'en');
+  syncRoom();
   save();
   const from = el.querySelector('.avatar').getBoundingClientRect();
   go('home');
@@ -3593,30 +3580,250 @@ async function launch(i, el) {
   if (readTitleLink(location.href)) openTitleLink();
 }
 
-const themes=[
- ['original','Original','#242424','#090909'],
- ['midnight','Midnight','#406a9c','#070d19'],
- ['indigo','Indigo','#705797','#0d0a19'],
- ['ember','Ember','#9d5541','#130b09'],
- ['forest','Forest','#41755d','#08110e'],
+// Settings share the player's profile values. No separate draft to go stale.
+const settingPages = {
+  appearance:['Appearance','palette'], playback:['Playback','playCircle'],
+  subtitles:['Subtitles','cc'], cinema:['Cinema','cinema'], profile:['Profile','person'],
+};
+Object.assign(icons,{
+  palette:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/>',
+  playCircle:'<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5Z" fill="currentColor"/>',
+  person:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/>',
+});
+const themes = { original:'Graphite', midnight:'Midnight', indigo:'Iris', ember:'Ember', forest:'Pine', rose:'Cherry' };
+const captionSizes = [[.85,'Small'],[1,'Medium'],[1.25,'Large'],[1.5,'Extra large']];
+const spillLevels = [[0,'Off'],[.55,'Subtle'],[1,'Natural'],[1.4,'Vivid']];
+const languages = [
+  ['en','English','eng'],['ar','Arabic','ara'],['zh','Chinese','chi','zho'],['cs','Czech','cze','ces'],
+  ['da','Danish','dan'],['nl','Dutch','dut','nld'],['fi','Finnish','fin'],['fr','French','fre','fra'],
+  ['de','German','ger','deu','ge'],['el','Greek','gre','ell'],['he','Hebrew','heb'],['hi','Hindi','hin'],
+  ['hu','Hungarian','hun'],['id','Indonesian','ind'],['it','Italian','ita'],['ja','Japanese','jpn','jp'],
+  ['ko','Korean','kor'],['no','Norwegian','nor','nb'],['pl','Polish','pol'],['pt','Portuguese','por','pob'],
+  ['ro','Romanian','rum','ron'],['ru','Russian','rus'],['es','Spanish','spa','sp'],['sv','Swedish','swe'],
+  ['th','Thai','tha'],['tr','Turkish','tur'],['uk','Ukrainian','ukr'],['vi','Vietnamese','vie'],
 ];
-function setTheme(theme){
- user.theme=theme;document.body.dataset.theme=theme;save();
- modal.querySelectorAll('.theme').forEach(b=>{const selected=b.dataset.theme===theme;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',selected);b.querySelector('small').innerHTML=themes.find(t=>t[0]===b.dataset.theme)[1]+(selected?icon('check',15):'')});
- motion(document.querySelector(`[data-theme="${theme}"] .swatch`),[{scale:'.98'},{scale:'1.01',offset:.65},{}],380);
+function trackLanguage(tag) {
+  const code = String(tag || '').toLowerCase().split(/[-_]/)[0];
+  return languages.find(row=>row.includes(code))?.[0] || code;
 }
-function setReducedMotion(value) {
-  user.reduce = value;
-  restore();
-  save();
+function languageChoices(value) {
+  const list = languages.map(([key,name])=>[key,name]);
+  if (value && !list.some(([key])=>key===value)) list.push([value,value.toUpperCase()]);
+  return list;
+}
+function savePreference() {
+  const ok = save();
+  const status = $('prefStatus');
+  if (status) {
+    status.textContent = ok ? 'Saved' : 'Couldn’t save on this device';
+    status.classList.toggle('failed',!ok);
+    motion(status,[{opacity:0,translate:'0 3px'},{}],180);
+  }
+}
+function drawAppearance() {
+  document.body.dataset.theme = user.theme || 'original';
+  document.body.dataset.posters = user.posterSize || 'standard';
+  document.body.classList.toggle('reduce',!!user.reduce);
+}
+function setTheme(id) {
+  if (!Object.hasOwn(themes,id)) return;
+  user.theme = id;
+  drawAppearance();
+  modal.querySelectorAll('.theme').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===id)));
+  savePreference();
+}
+function themeCard(id,name) {
+  return `<button class="theme" data-theme="${id}" aria-pressed="${(user.theme || 'original')===id}" onclick="setTheme('${id}')">
+    <svg class="swatch" aria-hidden="true" viewBox="0 0 180 78" preserveAspectRatio="xMidYMid slice">
+      <circle cx="123" cy="34" r="18" fill="var(--accent)"/>
+      <path fill="var(--panel)" opacity=".6" d="M0 52 30 39 42 44 63 30 73 32 86 20 99 34 116 42 133 38 147 41 182 28V80H-2Z"/>
+      <path fill="var(--panel)" d="M0 22 17 29 28 28 54 47 65 44 80 51 95 56 118 45 129 48 152 38 182 43V80H-2Z"/>
+      <path fill="var(--bg)" d="M0 44 22 47 54 58 81 60 102 57 132 48 149 34 163 32 182 19V80H-2Z"/>
+    </svg><span>${name}<i>${icon('check',12)}</i></span></button>`;
+}
+function syncCarousel() {
+  heroPaused = user.slideshow === false;
   const pager = $('hero')?.querySelector('.pager');
   if (pager) pager.outerHTML = filmstrip();
   queueHero();
 }
-function settings() {
-  show(`<div class="stack"><h2>Settings</h2><section class="settingsSection"><h3>Appearance</h3><div class="themes">${themes.map(([id,name,top,bottom])=>`<button class="theme ${(user.theme||'original')===id?'active':''}" data-theme="${id}" aria-pressed="${(user.theme||'original')===id}" onclick="setTheme('${id}')"><span class="swatch" style="background:radial-gradient(ellipse at 50% 0,${top},transparent 95%),${bottom}"></span><small>${name}${(user.theme||'original')===id?icon('check',15):''}</small></button>`).join('')}</div></section><section class="settingsSection"><h3>Playback & accessibility</h3><label class="spread">Play startup intro<input type="checkbox" ${user.intro !== false ? 'checked' : ''} onchange="user.intro=this.checked;save()"></label><label class="spread">Reduce motion<input type="checkbox" ${user.reduce ? 'checked' : ''} onchange="setReducedMotion(this.checked)"></label><label class="spread">Playback speed<select onchange="user.rate=+this.value;save()">${rates()}</select></label><label class="spread">Default volume<input type="range" min="0" max="1" step=".01" value="${user.volume}" oninput="user.volume=+this.value;save()"></label></section><div class="settingsFoot"><button class="btn" onclick="profiles(true)">Manage profiles</button><button class="plain" ${user.history.length || Object.keys(user.episodeProgress || {}).length ? '' : 'disabled'} onclick="user.history=[];user.episodeProgress={};save();go(route);notify('Viewing history cleared')">Clear history</button></div></div>`,true);
-  modal.classList.add('settingsPanel');
+function syncRoom() {
+  const room = window.forkimiCinema;
+  if (!room) return;
+  room.setScene(cinemaScene());
+  room.setScreenSize(cinemaScreenSize());
+  room.setMix(cinemaMix()[0]);
+  room.setSpill(cinemaSpill());
+  room.setView(cinemaView());
+  room.setAmbilight(cinemaAmbilight());
+  room.setFill(cinemaFill());
 }
+function syncBrowsing() {
+  drawAppearance();
+  syncCarousel();
+  document.querySelectorAll('.rail').forEach(railState);
+  if ($('query')) $('recentSlot').innerHTML = recentQueries();
+}
+function changePreference(control) {
+  const key = control.name;
+  const value = control.type==='checkbox' ? control.checked : control.value;
+  if (key==='captionsOn') user.captionsOff = !value;
+  else if (key==='qualityHeight' && value==='best') delete user.qualityHeight;
+  else user[key] = control.dataset.number!=null ? Number(value) : value;
+  if (key==='subtitleLanguage') preferredSubLang = value;
+  if (key==='reduce') motionState();
+  if (key==='reduce' || key==='slideshow' || key==='posterSize' || key==='saveSearches') syncBrowsing();
+  if (key.startsWith('cinema')) {
+    syncRoom();
+    $('imaxOptions').hidden = cinemaScene()!=='imax';
+  }
+  if (key==='captionSize' || key==='darkCaptions') {
+    const sample = $('captionDemo').querySelector('span');
+    sample.style.fontSize = (user.captionSize || 1)+'em';
+    sample.classList.toggle('solid',!!user.darkCaptions);
+  }
+  savePreference();
+}
+function prefLabel(label,detail) {
+  return `<span class="prefText">${label}${detail?`<small>${detail}</small>`:''}</span>`;
+}
+function prefSwitch(name,label,on,detail='') {
+  return `<label class="prefRow">${prefLabel(label,detail)}<input type="checkbox" role="switch" name="${name}" aria-label="${label}" ${on?'checked':''} onchange="changePreference(this)"></label>`;
+}
+function prefSelect(name,label,value,choices,detail='',number=false) {
+  const menu = choices.map(([v,text])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(text)}</option>`).join('');
+  return `<label class="prefRow">${prefLabel(label,detail)}<span class="prefSelect"><select name="${name}" aria-label="${label}" ${number?'data-number':''} onchange="changePreference(this)">${menu}</select>${icon('down',15)}</span></label>`;
+}
+function motionState() {
+  for (const name of ['slideshow','intro','trailers']) {
+    const field = $('prefBody').querySelector('[name="'+name+'"]');
+    field.disabled = reduced();
+    field.closest('label').classList.toggle('unavailable',field.disabled);
+  }
+  $('motionNote').hidden = !reduced();
+}
+function appearancePrefs() {
+  return `<div class="themeGrid" role="group" aria-label="Theme">${Object.entries(themes).map(([id,name])=>themeCard(id,name)).join('')}</div>` +
+    prefSelect('posterSize','Poster size',user.posterSize || 'standard',[['small','Small'],['standard','Standard'],['large','Large']]) +
+    '<p id="motionNote" hidden>Motion is reduced. The intro, automatic rotation and trailers are paused.</p>' +
+    prefSwitch('intro','Play startup intro',user.intro!==false) +
+    prefSwitch('slideshow','Rotate featured titles',user.slideshow!==false) +
+    prefSwitch('trailers','Autoplay trailers',user.trailers!==false,'Muted previews on desktop title pages.') +
+    prefSwitch('reduce','Reduce motion',user.reduce,matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Also enabled by your device.' : 'Skip automatic motion and transitions.');
+}
+function playbackPrefs() {
+  const lang = trackLanguage(user.audioLanguage || 'en');
+  const quality = user.qualityHeight ?? 'best';
+  const heights = [...new Set([2160,1440,1080,720,480,360,quality])].filter(n=>Number.isFinite(n)&&n>0).sort((a,b)=>b-a);
+  const fit = user.fitMode==='fill'?'cover':user.fitMode||'contain';
+  return prefSwitch('autoNext','Autoplay next episode',user.autoNext,'Only plays released episodes.') +
+    prefSwitch('hideSpoilers','Hide episode spoilers',user.hideSpoilers,'Hide titles, pictures and summaries until you finish an episode.') +
+    prefSelect('qualityHeight','Streaming quality',quality,[['best','Highest available'],[0,'Auto'],...heights.map(n=>[n,n+'p'])],'For HLS streams with multiple qualities.',true) +
+    prefSelect('fitMode','Picture size',fit,[['contain','Fit'],['cover','Fill & crop'],['stretch','Stretch']]) +
+    prefSelect('rate','Playback speed',user.rate,speeds.map(r=>[r,r+'×']),'',true) +
+    prefSelect('audioLanguage','Audio language',lang,languageChoices(lang),'Used when the stream offers it.') +
+    `<label class="prefRow">Default volume<span class="prefVolume"><input type="range" aria-label="Default volume" name="volume" min="0" max="1" step=".01" value="${user.volume}" data-number oninput="$('prefVolume').textContent=Math.round(this.value*100)+'%'" onchange="changePreference(this)"><output id="prefVolume">${Math.round(user.volume*100)}%</output></span></label>` +
+    prefSwitch('remaining','Show time remaining',user.remaining,'Replaces the total runtime on the player.');
+}
+function subtitlePrefs() {
+  const lang = trackLanguage(user.subtitleLanguage || 'en');
+  return `<div id="captionDemo"><span class="${user.darkCaptions?'solid':''}" style="font-size:${Number(user.captionSize)||1}em">The show is about to begin.</span></div>` +
+    prefSwitch('captionsOn','Show subtitles',!user.captionsOff,'When a track is available.') +
+    prefSelect('subtitleLanguage','Preferred language',lang,languageChoices(lang)) +
+    prefSelect('captionSize','Text size',user.captionSize||1,captionSizes,'',true) +
+    prefSwitch('darkCaptions','High contrast',user.darkCaptions,'Adds a darker background behind the text.') +
+    '<p class="prefNote">Size and contrast apply to Kip subtitles in the player and IMAX. Adjust timing in the player’s subtitle menu.</p>';
+}
+function cinemaPrefs() {
+  return prefSwitch('cinemaMode','Start in Cinema Mode',user.cinemaMode,'The cinema button also remembers your choice.') +
+    prefSelect('cinemaScene','Auditorium',cinemaScene(),[['imax','IMAX 3D'],['classic','Classic']]) +
+    prefSelect('cinemaScreenSize','Screen size',cinemaScreenSize(),cinemaSizes.map(([name,n])=>[n,name]),'',true) +
+    prefSelect('cinemaMix','Theater reverb',cinemaMix()[0],cinemaMixes,'Changes room reflections only.',true) +
+    `<div id="imaxOptions" ${cinemaScene()==='imax'?'':'hidden'}><h3>IMAX 3D</h3>` +
+    prefSelect('cinemaView','Starting seat',cinemaView(),Object.entries(cinemaViews)) +
+    prefSwitch('cinemaScreenFill','Fill the screen',user.cinemaScreenFill,'Crops the edges of the picture.') +
+    prefSelect('cinemaSpill','Screen light',cinemaSpill(),spillLevels,'Brightness of reflected light in the room.',true) +
+    prefSwitch('cinemaAmbilight','Ambilight',cinemaAmbilight(),'Extends the colors of the picture onto the walls.') + '</div>';
+}
+const profileActions = {
+  history:['Viewing history','Removes Continue Watching and episode progress. Your lists and bookmarks stay.'],
+  searches:['Recent searches','Removes the searches saved on this device.'],
+  bookmarks:['Scene bookmarks','Removes every saved scene for this profile.'],
+  preferences:['Reset settings','Restores the default appearance, playback, subtitle and cinema settings. Keeps your lists, history and bookmarks.'],
+};
+function applyProfileAction(profile,action) {
+  if (action==='history') { profile.history=[]; profile.episodeProgress={}; }
+  if (action==='searches') profile.recentSearches=[];
+  if (action==='bookmarks') profile.bookmarks=[];
+  if (action==='preferences') {
+    for (const key of ['intro','slideshow','trailers','posterSize','saveSearches','remaining','autoNext','hideSpoilers','fitMode','qualityHeight','audioLanguage',
+      'captionsOff','subtitleLanguage','captionSize','darkCaptions','cinemaMode','cinemaScene','cinemaScreenSize','cinemaMix','cinemaView','cinemaSpill','cinemaAmbilight','cinemaScreenFill']) delete profile[key];
+    const {theme,rate,volume,reduce} = makeProfile(profile.name,profile.photo);
+    Object.assign(profile,{theme,rate,volume,reduce});
+  }
+}
+function profilePrefs() {
+  const enabled = {
+    history:user.history.length || Object.keys(user.episodeProgress||{}).length,
+    searches:user.recentSearches?.length, bookmarks:user.bookmarks?.length, preferences:true,
+  };
+  return `<button class="prefUser" onclick="profiles(true)">${avatar(user)}<span>${esc(user.name)}<small>Manage profiles</small></span>${icon('right',18)}</button>` +
+    prefSwitch('saveSearches','Remember searches',user.saveSearches!==false,'Show the last six searches on this device.') +
+    Object.entries(profileActions).map(([key,[name]])=>`<div class="prefRow">${name}<button class="prefAction" aria-label="${key==='preferences'?name:'Clear '+name.toLowerCase()}" onclick="confirmPreference('${key}')" ${enabled[key]?'':'disabled'}>${key==='preferences'?'Reset':'Clear'}</button></div>`).join('') +
+    '<p class="prefNote">Settings and viewing data are saved locally for this profile in this browser.</p>';
+}
+function confirmPreference(action) {
+  const [label,description] = profileActions[action];
+  const verb = action==='preferences'?'Reset':'Clear';
+  const panel = $('prefBody');
+  panel.innerHTML = `<div class="prefConfirm"><h3>${verb==='Reset'?label:'Clear '+label.toLowerCase()}?</h3><p>${description}</p>
+    <div class="actions"><button id="keepData" class="btn" onclick="openPreference('profile')">Cancel</button><button id="confirmClear" class="btn">${verb}</button></div></div>`;
+  $('keepData').focus();
+  $('confirmClear').onclick = () => {
+    applyProfileAction(user,action);
+    if (action==='preferences') {
+      preferredSubLang = 'en';
+      syncRoom();
+      syncBrowsing();
+    }
+    if (action==='searches') $('recent')?.remove();
+    if (action==='history') refreshWatching();
+    openPreference('profile');
+    savePreference();
+    $('prefNav').querySelector('[aria-current=true]').focus({preventScroll:true});
+  };
+}
+function openPreference(page) {
+  const views = {appearance:appearancePrefs,playback:playbackPrefs,subtitles:subtitlePrefs,cinema:cinemaPrefs,profile:profilePrefs};
+  $('prefNav').querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',String(b.dataset.page===page)));
+  $('prefTitle').textContent = settingPages[page][0];
+  $('prefBody').innerHTML = views[page]();
+  if (page==='appearance') motionState();
+  if (page==='subtitles') {
+    const artwork = $('hero')?.querySelector('.art:last-of-type')?.currentSrc || img(dune.art,'w780');
+    if (artwork) {
+      const scene = new Image();
+      scene.alt = '';
+      scene.onerror = () => scene.remove();
+      scene.src = artwork;
+      $('captionDemo').prepend(scene);
+    }
+  }
+  $('prefBody').scrollTop=0;
+  motion($('prefBody'),[{opacity:.38,translate:'0 6px'},{}],220);
+}
+function settings(page='appearance') {
+  const tabs = Object.entries(settingPages).map(([id,[label,glyph]])=>
+    `<button data-page="${id}" onclick="openPreference('${id}')">${icon(glyph,19)}${label}</button>`).join('');
+  show(`<aside class="prefSide"><h2>Settings</h2><nav aria-label="Settings sections" id="prefNav">${tabs}</nav>
+    <button class="prefUser" onclick="openPreference('profile')">${avatar(user)}<span>${esc(user.name)}<small>Current profile</small></span></button></aside>
+    <section class="prefMain"><div class="prefHead"><h2 id="prefTitle"></h2><span id="prefStatus" role="status"></span></div>
+    <div id="prefBody" role="region" aria-labelledby="prefTitle"></div></section>`);
+  modal.classList.add('settingsPanel');
+  modal.setAttribute('aria-label','Settings');
+  openPreference(page);
+}
+
 // HTML5 player. Local files are never uploaded or persisted.
 let current,
   episode,
@@ -3628,9 +3835,6 @@ let current,
   lastWrite = 0,
   returnTo;
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-function rates() {
-  return speeds.map((s) => `<option value="${s}" ${s === user.rate ? 'selected' : ''}>${s}×</option>`).join('');
-}
 const seek = $('seek'),
   options = $('playerMenu'),
   nextBox = $('upNext');
@@ -3871,8 +4075,8 @@ async function fetchExternalSubs(item, ep) {
 
     // Prefer preferred language first, then keep unique langs
     raw.sort((a, b) => {
-      const ap = (a.lang || '').toLowerCase().startsWith(preferredSubLang) ? 0 : 1;
-      const bp = (b.lang || '').toLowerCase().startsWith(preferredSubLang) ? 0 : 1;
+      const ap = trackLanguage(a.lang)===preferredSubLang ? 0 : 1;
+      const bp = trackLanguage(b.lang)===preferredSubLang ? 0 : 1;
       return ap - bp;
     });
 
@@ -3880,7 +4084,7 @@ async function fetchExternalSubs(item, ep) {
     const picked = [];
     for (const s of raw) {
       if (!s?.url || !s?.lang) continue;
-      const lang = s.lang.slice(0, 2).toLowerCase();
+      const lang = trackLanguage(s.lang);
       if (seen.has(lang)) continue;
       seen.add(lang);
       picked.push(s);
@@ -3910,8 +4114,8 @@ async function fetchExternalSubs(item, ep) {
         const vtt = srtToVtt(body);
         const blobUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
         activeBlobUrls.push(blobUrl);
-        const lang = (s.lang || 'en').slice(0, 2).toLowerCase();
-        return { label: lang.toUpperCase(), lang, src: blobUrl, vttText: vtt };
+        const lang = trackLanguage(s.lang);
+        return { label: languages.find(row=>row[0]===lang)?.[1] || lang.toUpperCase(), lang, src: blobUrl, vttText: vtt };
       } catch { return null; }
     }));
     return tracks.filter(Boolean);
@@ -3980,7 +4184,7 @@ function attachSubTracks(tracks) {
   window.__subTracks = tracks || [];
   if (!tracks || !tracks.length) return;
 
-  const preferred = tracks.find((s) => s.lang === preferredSubLang) || tracks[0];
+  const preferred = tracks.find((s) => s.lang === preferredSubLang) || tracks.find(s=>s.lang==='en') || tracks[0];
   const disabled = user.captionsOff === true;
   // Prefer custom overlay (positioned above controls) over native ::cue which sits too low
   if (preferred?.vttText) {
@@ -4163,7 +4367,7 @@ async function loadQueue(id,s,n) {
   const selected = list.find(e=>e.number===n);
   if (!selected?.released) return selected;
   const title = $('playerEpisode');
-  if (title) title.textContent = `S${s} E${n}  ·  ${selected.name}`;
+  if (title && !user.hideSpoilers) title.textContent = `S${s} E${n}  ·  ${selected.name}`;
   const next = list.find(e=>e.number>n);
   if (next?.released && next.number===n+1) setNextEpisode(next);
   // Looking up another season must never delay or break playback of this one.
@@ -4452,8 +4656,8 @@ function loadVideo(url, isHls = false, source = null) {
       }
       try {
         const tracks = hls.audioTracks || [];
-        const lang = user.audioLanguage || 'en';
-        const preferred = tracks.findIndex(t => (t.lang || t.language || '').toLowerCase().split('-')[0] === lang);
+        const lang = trackLanguage(user.audioLanguage || 'en');
+        const preferred = tracks.findIndex(t => trackLanguage(t.lang || t.language) === lang);
         const english = tracks.findIndex(t => /^(en|eng|english)\b/i.test(t.lang || t.name || ''));
         if (preferred >= 0 || english >= 0) hls.audioTrack = preferred >= 0 ? preferred : english;
       } catch {}
@@ -4524,7 +4728,7 @@ video.onloadedmetadata = () => {
   video.playbackRate = user.rate;
   if (user.audioLanguage && !hls?.audioTracks?.length) {
     const tracks = Array.from(video.audioTracks || []);
-    const idx = tracks.findIndex(t => t.language?.toLowerCase().split('-')[0] === user.audioLanguage);
+    const idx = tracks.findIndex(t => trackLanguage(t.language) === trackLanguage(user.audioLanguage));
     if (idx >= 0) tracks.forEach((t,i) => { t.enabled = i === idx; });
   }
   paintTimeline();
@@ -4796,7 +5000,7 @@ function paintTimeline() {
   $('total').setAttribute('aria-label',(user.remaining ? 'Remaining time ' : 'Duration ') + $('total').textContent + '. Switch time display');
   const show = sleepUntil !== -1 && nextEpisode && d && d - t <= Math.min(25, d * 0.18) && !suppressNext && options.hidden;
   if (show && nextBox.hidden)
-    nextBox.innerHTML = `<small>${shouldAutoplay(nextEpisode, localDay()) ? 'PLAYS NEXT' : 'UP NEXT'} · S${nextEpisode.code.replace('x',' E')}</small><b>${esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="advance()">${icon('play', 17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
+    nextBox.innerHTML = `<small>${shouldAutoplay(nextEpisode, localDay()) ? 'PLAYS NEXT' : 'UP NEXT'} · S${nextEpisode.code.replace('x',' E')}</small><b>${user.hideSpoilers?'Next episode':esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="advance()">${icon('play', 17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
   nextBox.hidden = !show;
 
 }
@@ -4861,7 +5065,7 @@ function captions(i) {
   const tracks = window.__subTracks || [];
   user.captionsOff = i < 0;
   const lang = tracks[i]?.lang || video.textTracks[i]?.language;
-  if (lang) user.subtitleLanguage = preferredSubLang = lang;
+  if (lang) user.subtitleLanguage = preferredSubLang = trackLanguage(lang);
   save();
   if (tracks.length && tracks.some((t) => t.vttText)) {
     if (i < 0) {
@@ -4882,7 +5086,7 @@ function toggleCaptions() {
   const enabled = activeSubCues.length > 0 || tracks.some((track) => track.mode === 'showing');
   if (enabled) captions(-1);
   else if ((window.__subTracks || []).length || tracks.length) {
-    const preferred = (window.__subTracks || []).findIndex(s => s.lang === user.subtitleLanguage);
+    const preferred = (window.__subTracks || []).findIndex(s => s.lang === preferredSubLang);
     captions(Math.max(0, preferred));
   }
   else playerOptions('tracks');
@@ -4891,7 +5095,7 @@ function audio(i) {
   const selected = (hls?.audioTracks?.length ? hls.audioTracks : video.audioTracks)?.[i];
   const lang = selected?.lang || selected?.language;
   if (lang) {
-    user.audioLanguage = lang.toLowerCase().split('-')[0];
+    user.audioLanguage = trackLanguage(lang);
     save();
   }
   if (hls && hls.audioTracks?.length) hls.audioTrack = i;
@@ -4903,12 +5107,16 @@ function playerOptions(kind, refresh = false) {
     options.hidden = true;
     return;
   }
+  const previousScroll = refresh && options.dataset.kind===kind ? options.scrollTop : 0;
   options.dataset.kind = kind;
   options.hidden = false;
   nextBox.hidden = true;
   const item = (label, action, on = false) => {
     const link = action.startsWith('playerOptions(');
     const parts = link ? label.split(' · ') : [label];
+    if (kind==='settings' && (label==='Cinema Mode' || label==='Autoplay next episode')) {
+      return `<button role="switch" aria-checked="${on}" onclick="${action}">${esc(label)}<i class="playerSwitch"></i></button>`;
+    }
     return `<button class="${on ? 'chosen' : ''}" onclick="${action}">${esc(parts[0])}${parts[1] ? `<span class="optionValue">${esc(parts[1])}</span>` : ''}${link ? icon('right',16) : on ? icon('check',16) : ''}</button>`;
   };
   if (kind === 'tracks') {
@@ -4932,7 +5140,7 @@ function playerOptions(kind, refresh = false) {
       item('Load WebVTT file', "$('subs').click()");
   } else if (kind === 'captionStyle') {
     options.innerHTML = '<b>Subtitle size</b>' +
-      [[.85,'Small'],[1,'Medium'],[1.25,'Large'],[1.5,'Extra large']].map(([v,l])=>item(l,'changeCaptions('+v+')',(user.captionSize||1)===v)).join('') +
+      captionSizes.map(([v,l])=>item(l,'changeCaptions('+v+')',(user.captionSize||1)===v)).join('') +
       item('High contrast','changeCaptions(undefined,'+!user.darkCaptions+')',!!user.darkCaptions) +
       (activeSubCues.length ? `<hr><b>Subtitle timing</b><div class="syncRow"><button aria-label="Earlier by 0.25 seconds" onclick="adjustTiming(-.25)">−</button><output id="syncValue">${subtitleDelay.toFixed(2)} s</output><button aria-label="Later by 0.25 seconds" onclick="adjustTiming(.25)">+</button></div>` + item('Reset timing','adjustTiming(0)') : '') +
       '<small>For Kip subtitles in the player and IMAX. Timing resets on a new title or episode.</small>';
@@ -5014,7 +5222,7 @@ function playerOptions(kind, refresh = false) {
       item(label, "chooseView('" + id + "')", id === cinemaView())).join('') +
       '<small>Drag to look around. Tap a seat to move. Pinch or scroll to zoom.</small>';
   } else if (kind === 'spill') {
-    options.innerHTML = '<b>Screen light</b>' + [[0,'Off'], [0.55,'Subtle'], [1,'Natural'], [1.4,'Vivid']].map(([power, label]) =>
+    options.innerHTML = '<b>Screen light</b>' + spillLevels.map(([power, label]) =>
       item(label, 'chooseSpill(' + power + ')', power === cinemaSpill())).join('') +
       '<small>Adjust the light reflected by the room. Ambilight adds color from the edges of the picture.</small>';
   } else if (kind === 'cinemascene') {
@@ -5053,9 +5261,9 @@ function playerOptions(kind, refresh = false) {
       item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
       item('Cinema settings', "playerOptions('auditorium')") +
       item('Speed · ' + user.rate + '×', "playerOptions('speed')") +
-      item('Quality', "playerOptions('quality')") +
-      item('Picture size', "playerOptions('fit')") +
-      item('Servers', "playerOptions('servers')") +
+      item('Quality · ' + (user.qualityHeight===0?'Auto':user.qualityHeight?user.qualityHeight+'p':'Highest'), "playerOptions('quality')") +
+      item('Picture size · ' + (user.fitMode==='stretch'?'Stretch':['fill','cover'].includes(user.fitMode)?'Fill':'Fit'), "playerOptions('fit')") +
+      item('Servers · ' + (currentStreams[currentStreamIdx]?.provider || ''), "playerOptions('servers')") +
       item('Sleep timer · '+sleepLabel(), "playerOptions('sleep')") +
       item('Scene bookmarks', "playerOptions('marks')") +
       (episode ? item('Autoplay next episode', 'toggleAutoNext()', !!user.autoNext) : '') +
@@ -5070,8 +5278,8 @@ function playerOptions(kind, refresh = false) {
     const label = room ? 'Cinema settings' : kind==='captionStyle' ? 'Audio & subtitles' : 'Settings';
     options.innerHTML = '<button class="menuBack" onclick="playerOptions(\'' + parent + '\')">' + icon('left', 16) + label + '</button>' + options.innerHTML;
   }
-  options.scrollTop = 0;
-  motion(options, [{ opacity: 0.4, translate: '0 6px' }, {}], 270);
+  options.scrollTop = previousScroll;
+  if (!refresh) motion(options, [{ opacity: 0.4, translate: '0 6px' }, {}], 270);
 }
 player.addEventListener('click', (e) => {
   if (!e.composedPath().includes(options) && !e.composedPath().includes($('controls')) && !e.target.closest('.sessionTools,#problemEpisodes')) options.hidden = true;
@@ -5122,7 +5330,7 @@ function exitPlayer() {
 }
 function refreshWatching() {
   if (route === 'list') applyResults();
-  if ($('rows')) {
+  if ($('rows') && $('rail0')) {
     const anchor = $('rail0').getBoundingClientRect().top;
     const ongoing = user.history.filter((x) => route === 'home' || x.type === route);
     let ongoingRail = $('ongoing');
@@ -5176,6 +5384,11 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (modal.open) return;
+  if (e.key === ',' && !editing) {
+    e.preventDefault();
+    settings();
+    return;
+  }
   if (e.key === 'Escape') {
     if (!menu.hidden) menu.hidden = true;
     else if (route === 'search') go('home');

@@ -19,6 +19,7 @@ function controls() {
     wake() {}, exitPlayer() {}, togglePlay() {}, skip() {}, volumeTo() {}, full() {},
     advance() {}, episode: '', go() {}, motion() {}, icon: () => '', esc: (text) => String(text),
   });
+  vm.runInContext(html.slice(html.indexOf('const languages ='),html.indexOf('function languageChoices(')),context);
   vm.runInContext(functions + ';' + keyboard, context);
   const key = (value, overrides = {}) => {
     let prevented = false;

@@ -4,6 +4,9 @@ Kip is the web app in forkimi. It shares `index.html` with the VANTA desktop app
 
 ## Watching on the web
 
+- Open **Profile → Settings** or press **`,`** while browsing. Changes save automatically for this profile in this browser. Preview six themes, resize posters, or turn off trailers and automatic slides.
+- In **Playback**, set defaults for quality, speed, sound and framing, or hide spoilers for unwatched episodes. Preview subtitle size and contrast in **Subtitles**. Quality and language choices depend on the tracks available.
+- **Profile** lets you stop saving searches and clear saved searches, progress or bookmarks separately. Each action asks for confirmation. Resetting preferences keeps your list, viewing history and bookmarks.
 - Click, tap, or press Escape, Enter or Space to skip the silent startup animation. Profile settings let you turn it off. Reduced motion skips it too.
 - Choose a featured thumbnail, swipe the banner on a phone, or pause the slideshow. Use **See all** to expand a row. Hover over or focus a poster to save it with **+**. Touch screens show the button directly.
 - **Pick for me** filters released movies by genre, runtime and rating. Pick another skips repeats and titles marked Watched. Search and genre pages can load additional results. Select a cast member on a title page to explore their other credits.

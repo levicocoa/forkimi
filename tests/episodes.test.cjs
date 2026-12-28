@@ -122,3 +122,19 @@ test('video and keyboard playback never open a file when a source is missing or 
   assert.equal((html.match(/\$\('file'\)\.click\(\)/g)||[]).length,1);
   assert.match(html,/item\('Open video file'.*\$\('file'\)\.click\(\)/);
 });
+
+
+test('spoiler protection withholds unwatched titles, stills and summaries from both pickers',()=>{
+  const c=fixture();
+  c.user.hideSpoilers=true;c.img=path=>path;
+  const list=c.episodeList({episodes:[{...ep(1,past),overview:'Twist',still_path:'spoiler.jpg'}]},1);
+  const x={...c.current,art:'show.jpg'};
+  for (const drawer of [false,true]) {
+    const view=c.seasonMarkup(x,list,drawer);
+    assert.match(view,/show.jpg/);assert.match(view,/Episode 1/);
+    assert.doesNotMatch(view,/Title 1|Twist|spoiler.jpg/);
+  }
+  c.video.currentTime=120;c.record();
+  const watched=c.seasonMarkup(x,list,false);
+  assert.match(watched,/Title 1/);assert.match(watched,/Twist/);assert.match(watched,/spoiler.jpg/);
+});

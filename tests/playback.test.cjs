@@ -33,6 +33,7 @@ function player(supported = true, supportsHevc = false) {
   });
   // loadVideo relies on the page-level HLS level-height helper.
   vm.runInContext(html.slice(html.indexOf('function hlsLevelHeight('), html.indexOf('function setHlsLevel(')), context);
+  vm.runInContext(html.slice(html.indexOf('const languages ='),html.indexOf('function languageChoices(')),context);
   vm.runInContext(code, context);
   context.loadVideo('https://example.test/master.m3u8', true);
   return { context, video, events, recoveries: () => recoveries };
