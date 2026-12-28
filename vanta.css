@@ -6,17 +6,17 @@
 }
 #ident:active { transform:none!important }
 #ident .signature { display:flex; align-items:center; position:relative; font:800 clamp(32px,6vw,84px)/1 Manrope,Arial,sans-serif }
-.signature svg { width:1.55em; height:1.4em; overflow:visible; transform:translateX(2.3em); animation:lockup 720ms 520ms var(--ease) forwards }
+.signature svg { width:1.55em; height:1.4em; overflow:visible; transform:translateX(2.15em); animation:lockup 720ms 520ms var(--ease) forwards }
 .signature path { animation:facet 660ms cubic-bezier(.14,.7,.21,1) both; transform-origin:center; --x:-52px; --y:-101px }
 .signature path:nth-child(2) { --x:0px; --y:-75px; animation-delay:180ms }
 .signature path:nth-child(3) { --x:52px; animation-delay:80ms }
-.wordReveal { width:4.6em; text-align:left; padding-left:.4em; letter-spacing:.16em; animation:word 720ms 600ms var(--ease) both }
+.wordReveal { width:max-content; text-align:left; padding-left:.4em; letter-spacing:.16em; margin-right:-.16em; animation:word 650ms 775ms var(--ease) both }
 .lightFan,.lightFan:after { position:absolute; width:40vmax; height:110vmax; transform:rotate(27deg); background:linear-gradient(90deg,transparent 10%,#24487518 36%,#6781aa50 49%,#e4f7ff96 50%,#5663883d 52%,transparent 75%); animation:beam 1620ms var(--ease) both }
 .lightFan:after { content:''; inset:0; transform:rotate(-54deg); animation-delay:60ms }
 @keyframes beam { 0%{opacity:0;translate:28vw 0} 30%{opacity:.85} 100%{opacity:0;translate:-22vw 0} }
 @keyframes facet { 0%{opacity:0;transform:translate(var(--x),var(--y)) scale(1.6)} 70%{opacity:1} 100%{transform:none} }
 @keyframes lockup { to{transform:none} }
-@keyframes word { from{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-.4em)} to{clip-path:inset(0)} }
+@keyframes word { from{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(.16em)} to{clip-path:inset(0)} }
 @keyframes identOut { to{opacity:0;scale:1.06} }
 
 /* Navigation and spotlight */
@@ -180,3 +180,50 @@ header.solid { box-shadow:0 1px #ffffff0d }
   .detailHero { padding-top:128px }
   .body #overview { font-size:14px }
 }
+
+/* Player tools */
+.sessionTools { display:flex; align-items:center; flex:none; margin-left:auto; gap:14px }
+#sleepStatus,.sceneLinks button { padding:8px 13px; border-radius:22px; font-size:13px; font-weight:700; background:#ffffff17; border:1px solid #ffffff30 }
+#sleepStatus:hover,.sceneLinks button:hover { background:#ffffff2b }
+#total { font-variant-numeric:tabular-nums; min-height:30px; white-space:nowrap }
+#total:hover { text-decoration:underline; text-underline-offset:4px }
+#player #subOverlay { font-size:calc(clamp(1.15rem, 2.4vw, 2rem) * var(--captionScale,1)) }
+#subOverlay span { white-space:pre-line; background:var(--captionBack,#0007) }
+.sceneLinks { display:flex; flex-wrap:wrap; align-items:center; gap:9px }
+.sceneLinks strong { margin-right:6px; font-size:14px }
+.sceneRow,.syncRow { display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums }
+#playerMenu .sceneRow button { justify-content:flex-start; flex:1 }
+#playerMenu .sceneRow .removeMark,#playerMenu .syncRow button { width:44px; height:44px; justify-content:center; flex:none }
+#playerMenu .syncRow { justify-content:space-between; margin:8px 12px }
+#playerMenu .syncRow button { font-size:22px; background:#ffffff16; border-radius:50% }
+#playerMenu button { min-height:42px }
+#playerMenu:not([hidden]) > button { animation-duration:.28s }
+#playerMenu:not([hidden]) > button:nth-child(n+4) { animation-delay:28ms }
+#playerMenu:not([hidden]) > button:nth-child(n+6) { animation-delay:52ms }
+@media(max-width:630px) {
+  .sessionTools { gap:4px }
+  #playerTop { gap:8px }
+  #playerMenu button { min-height:44px }
+  #sleepStatus { padding:7px 10px }
+  .time { gap:10px }
+}
+
+/* Notifications stay inside the fullscreen element, clear of transport controls. */
+#player .toast {
+  bottom:auto; top:clamp(78px,13dvh,125px); width:max-content; max-width:85vw;
+  text-align:center; pointer-events:none; background:#111217de; color:#fff;
+  box-shadow:inset 0 0 0 1px #ffffff26,0 4px 14px #0003; font-size:14px;
+}
+@media(max-width:620px) {
+  #player .toast { font-size:13px; padding:10px 16px }
+  #playerTop .sessionTools .icon:hover:after { display:none }
+}
+@media(max-width:360px) {
+  #player .volume { max-width:34px }
+  #controls .flex:not(.transport) { gap:1px }
+  #player #controls .flex:not(.transport) .icon { width:33px }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation-delay:0s!important; transition-delay:0s!important }
+}
+body.reduce *::before,body.reduce *::after { animation:none!important; transition:none!important }

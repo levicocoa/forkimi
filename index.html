@@ -1517,12 +1517,14 @@ dialog.closing {
 }
 @media (prefers-reduced-motion: reduce) {
   * {
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }
 body.reduce * {
+  animation-delay: 0s !important;
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
@@ -2075,7 +2077,7 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
  <div id="feedback" class="center"></div><div id="buffer" hidden class="center spinner" role="status" aria-label="Buffering"></div>
  <div class="bar flex" id="playerTop"></div>
  <div class="bar bottom">
-  <div class="time flex"><span id="elapsed">0:00</span><div id="scrub"><input aria-label="Seek" id="seek" type="range" min="0" max="100" step="0.05" value="0"><output hidden id="cue"></output></div><span id="total">0:00</span></div>
+  <div class="time flex"><span id="elapsed">0:00</span><div id="scrub"><input aria-label="Seek" id="seek" type="range" min="0" max="100" step="0.05" value="0"><output hidden id="cue"></output></div><button id="total" title="Switch duration and remaining time" onclick="user.remaining=!user.remaining;save();paintTimeline()">0:00</button></div>
   <div id="controls"></div>
  </div>
  <aside id="upNext" hidden></aside><aside id="skipIntro" hidden><button class="btn" onclick="skipIntro()">Skip intro</button></aside><div class="menu" hidden id="playerMenu"></div>
@@ -2131,6 +2133,8 @@ const ib = (i, label, action, cls = 'icon', size = 22) =>
 let toastTimer;
 function notify(text) {
   clearTimeout(toastTimer);
+  const parent = player.hidden ? document.body : player;
+  if ($('toast').parentElement !== parent) parent.append($('toast'));
   motion($('toast'), [{ opacity: 0, translate: '-50% 8px' }, {}], 260);
   $('toast').textContent = text;
   $('toast').hidden = false;
@@ -2486,7 +2490,7 @@ function toggleList(k) {
     motion(el.firstChild, [{ scale: '.6', rotate:'-35deg' }, { scale:'1.18' }, {}], 330);
   });
 
-  if (route === 'list') applyResults();
+  if (route === 'list' && shelf === 'list') applyResults();
   if (!modal.open) notify(saved(k) ? 'Added to My List' : 'Removed from My List');
 }
 function playButton(k) {
@@ -2763,7 +2767,8 @@ function pauseHero() {
 function toggleCarousel(button) {
   heroPaused = !heroPaused;
   button.innerHTML = icon(heroPaused ? 'play' : 'pause', 15);
-  button.setAttribute('aria-label', heroPaused ? 'Play slideshow' : 'Pause slideshow');
+  button.title = heroPaused ? 'Play slideshow' : 'Pause slideshow';
+  button.setAttribute('aria-label', button.title);
   if (!heroPaused) button.blur();
   queueHero();
 }
@@ -2808,13 +2813,23 @@ async function hero(n) {
   if (path) {
     backdrop.src = path;
     if (previous) {
-      try { await backdrop.decode(); } catch { ready = false; }
+      try { await backdrop.decode(); } catch {
+        ready = Boolean(x.poster);
+        if (ready) {
+          backdrop.dataset.retry = '1';
+          backdrop.src = img(x.poster,'w780');
+          try { await backdrop.decode(); } catch { ready = false; }
+        }
+      }
     }
   }
   if (request !== heroVersion || root !== $('hero')) return;
+  const focusedFrame = root.querySelector('.pager :focus-visible');
+  const focusIndex = focusedFrame ? [...root.querySelectorAll('.pager button')].indexOf(focusedFrame) : -1;
   root.dataset.title = x.key;
   root.innerHTML = `<div class="shade"></div><div class="feature"><h1>${titleArtwork(x)}</h1>${metadata(x)}<p>${esc(x.key === dune.key ? dune.desc : x.desc || '')}</p><div class="actions">${playButton(x.key)}<button class="btn" onclick="details('${x.key}')">${icon('info', 21)}More Info</button>${listButton(x.key)}</div></div>${filmstrip()}`;
   bindCarousel(root);
+  if (focusIndex >= 0) root.querySelectorAll('.pager button')[focusIndex]?.focus({ preventScroll:true });
   if (ready) {
     backdrop.onerror = () => {
       if (x.poster && !backdrop.dataset.retry) {
@@ -2826,6 +2841,7 @@ async function hero(n) {
   }
   if (ready && previous && previous.complete && previous.naturalWidth && !reduced()) {
     root.prepend(previous);
+    previous.style.animation = 'none';
     previous.style.zIndex = '-3';
     backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320 }).onfinish = () => previous.remove();
   }
@@ -2872,6 +2888,9 @@ function expandRow(id, button) {
   button.textContent = open ? 'Show less' : 'See all';
   railState(rail);
   motion(rail, [{opacity:.45,translate:'0 8px'},{}],300);
+  if (open && !reduced()) {
+    [...rail.children].slice(0,12).forEach((tile,i)=>motion(tile,[{opacity:.3,scale:'.96'},{}],340,Math.min(i,7)*28));
+  }
 }
 function row(name, id, items) {
   return `<section class="row"><div class="spread rowhead"><h2>${esc(name)}</h2><div class="flex">${ib('left', 'Scroll left', `scrollRail('${id}',-1)`, 'icon', 17)}${ib('right', 'Scroll right', `scrollRail('${id}',1)`, 'icon', 17)}${id==='ongoing' ? '' : `<button class="seeAll" aria-controls="${id}" aria-expanded="false" onclick="expandRow('${id}',this)">See all</button>`}</div></div><div class="rail" id="${id}" onscroll="railState(this)">${items ? cards(items, true) : skeleton()}</div></section>`;
@@ -3181,7 +3200,7 @@ function dismiss() {
     detailId++;
     modal.close();
     modal.replaceChildren();
-  }, 170);
+  }, reduced() ? 0 : 170);
 }
 modal.oncancel = (e) => {
   e.preventDefault();
@@ -3295,7 +3314,7 @@ async function details(k) {
   // Find streams while the viewer reads the details, sharing work with Play.
   fetchStreams(x, nextEpisode).catch(() => {});
   show(
-    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="libraryActions">${libraryActions(k)}</div><p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
+    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="libraryActions">${libraryActions(k)}</div>${detailMarks(k)}<p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
     false,
     x.title,
   );
@@ -3481,6 +3500,7 @@ async function launch(i, el) {
   gate.inert = true;
   sortBy = minScore = era = 0;
   state.active = i;
+  heroPaused = false;
   user = state.profiles[i];
   restore();
   preferredSubLang = user.subtitleLanguage || 'en';
@@ -3538,8 +3558,16 @@ function setTheme(theme){
  modal.querySelectorAll('.theme').forEach(b=>{const selected=b.dataset.theme===theme;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',selected);b.querySelector('small').innerHTML=themes.find(t=>t[0]===b.dataset.theme)[1]+(selected?icon('check',15):'')});
  motion(document.querySelector(`[data-theme="${theme}"] .swatch`),[{scale:'.98'},{scale:'1.01',offset:.65},{}],380);
 }
+function setReducedMotion(value) {
+  user.reduce = value;
+  restore();
+  save();
+  const pager = $('hero')?.querySelector('.pager');
+  if (pager) pager.outerHTML = filmstrip();
+  queueHero();
+}
 function settings() {
-  show(`<div class="stack"><h2>Settings</h2><section class="settingsSection"><h3>Appearance</h3><div class="themes">${themes.map(([id,name,top,bottom])=>`<button class="theme ${(user.theme||'original')===id?'active':''}" data-theme="${id}" aria-pressed="${(user.theme||'original')===id}" onclick="setTheme('${id}')"><span class="swatch" style="background:radial-gradient(ellipse at 50% 0,${top},transparent 95%),${bottom}"></span><small>${name}${(user.theme||'original')===id?icon('check',15):''}</small></button>`).join('')}</div></section><section class="settingsSection"><h3>Playback & accessibility</h3><label class="spread">Play startup intro<input type="checkbox" ${user.intro !== false ? 'checked' : ''} onchange="user.intro=this.checked;save()"></label><label class="spread">Reduce motion<input type="checkbox" ${user.reduce ? 'checked' : ''} onchange="user.reduce=this.checked;restore();save()"></label><label class="spread">Playback speed<select onchange="user.rate=+this.value;save()">${rates()}</select></label><label class="spread">Default volume<input type="range" min="0" max="1" step=".01" value="${user.volume}" oninput="user.volume=+this.value;save()"></label></section><div class="settingsFoot"><button class="btn" onclick="profiles(true)">Manage profiles</button><button class="plain" ${user.history.length ? '' : 'disabled'} onclick="user.history=[];save();go(route);notify('Viewing history cleared')">Clear history</button></div></div>`,true);
+  show(`<div class="stack"><h2>Settings</h2><section class="settingsSection"><h3>Appearance</h3><div class="themes">${themes.map(([id,name,top,bottom])=>`<button class="theme ${(user.theme||'original')===id?'active':''}" data-theme="${id}" aria-pressed="${(user.theme||'original')===id}" onclick="setTheme('${id}')"><span class="swatch" style="background:radial-gradient(ellipse at 50% 0,${top},transparent 95%),${bottom}"></span><small>${name}${(user.theme||'original')===id?icon('check',15):''}</small></button>`).join('')}</div></section><section class="settingsSection"><h3>Playback & accessibility</h3><label class="spread">Play startup intro<input type="checkbox" ${user.intro !== false ? 'checked' : ''} onchange="user.intro=this.checked;save()"></label><label class="spread">Reduce motion<input type="checkbox" ${user.reduce ? 'checked' : ''} onchange="setReducedMotion(this.checked)"></label><label class="spread">Playback speed<select onchange="user.rate=+this.value;save()">${rates()}</select></label><label class="spread">Default volume<input type="range" min="0" max="1" step=".01" value="${user.volume}" oninput="user.volume=+this.value;save()"></label></section><div class="settingsFoot"><button class="btn" onclick="profiles(true)">Manage profiles</button><button class="plain" ${user.history.length ? '' : 'disabled'} onclick="user.history=[];save();go(route);notify('Viewing history cleared')">Clear history</button></div></div>`,true);
   modal.classList.add('settingsPanel');
 }
 // HTML5 player. Local files are never uploaded or persisted.
@@ -3842,6 +3870,23 @@ async function fetchExternalSubs(item, ep) {
   } catch { return []; }
 }
 
+let subtitleDelay = 0;
+function styleCaptions(size = user.captionSize || 1, dark = !!user.darkCaptions) {
+  user.captionSize = size;
+  user.darkCaptions = dark;
+  player.style.setProperty('--captionScale', size);
+  player.style.setProperty('--captionBack', dark ? '#000e' : '#0007');
+}
+function changeCaptions(size,dark) {
+  styleCaptions(size,dark);
+  save();
+  playerOptions('captionStyle',true);
+}
+function adjustTiming(delta) {
+  subtitleDelay = delta ? Math.min(10,Math.max(-10,subtitleDelay + delta)) : 0;
+  renderSubOverlay();
+  $('syncValue').textContent = subtitleDelay.toFixed(2) + ' s';
+}
 let activeSubCues = [];
 let activeSubLang = null;
 let subRaf = 0;
@@ -3850,14 +3895,15 @@ let subtitleChoice = 0;
 function renderSubOverlay() {
   const el = $('subOverlay');
   if (!el) return;
-  if (!activeSubCues.length || video.paused && false) {
-    /* still update while playing */
-  }
-  const t = video.currentTime || 0;
-  const hit = activeSubCues.find((c) => t >= c.start && t <= c.end);
-  const text = hit ? hit.text.replace(/\n/g, '<br>') : '';
-  if (el.innerHTML !== (text ? '<span>' + text + '</span>' : '')) {
-    el.innerHTML = text ? '<span>' + text + '</span>' : '';
+  const t = (video.currentTime || 0) - subtitleDelay;
+  const hit = activeSubCues.find(c => t >= c.start && t <= c.end);
+  const text = hit ? hit.text.replace(/<\/?(?:i|b|u)>/gi,'').replace(/&amp;/g,'&') : '';
+  if (el.textContent === text) return;
+  el.replaceChildren();
+  if (text) {
+    const line = document.createElement('span');
+    line.textContent = text;
+    el.append(line);
   }
 }
 
@@ -3925,6 +3971,10 @@ function playbackPosition(item, ep, prior, fromBeginning) {
 }
 function start(k, ep, fromBeginning = false) {
   pauseHero();
+  subtitleDelay = 0;
+  styleCaptions();
+  sleepPaused = false;
+  if (sleepUntil === -1) clearSleep();
   if (player.hidden) returnTo = modal.open;
   else record();
   resetMedia();
@@ -3957,7 +4007,8 @@ function start(k, ep, fromBeginning = false) {
   $('playingTitle').textContent = current.title;
   $('playerTop').innerHTML =
     ib('back', 'Exit player', 'exitPlayer()') +
-    `<div style="min-width:0"><b>${esc(current.title)}</b><small>${episode ? 'Season ' + season + ' · Episode ' + num : esc(current.year || 'Movie')}</small></div><span class="wordmark">VANTA</span>`;
+    `<div style="min-width:0"><b>${esc(current.title)}</b><small>${episode ? 'Season ' + season + ' · Episode ' + num : esc(current.year || 'Movie')}</small></div><div class="sessionTools"><button id="sleepStatus" hidden onclick="playerOptions('sleep')"></button>${ib('bookmark','Scene bookmarks',"playerOptions('marks')")}<span class="wordmark">VANTA</span></div>`;
+  updateSleepStatus();
   $('controls').innerHTML =
     `<div class="flex"><button class="icon" aria-label="Mute" title="Mute" id="sound" onclick="video.muted=!video.muted"></button><input aria-label="Volume" id="volume" class="volume" type="range" min="0" max="1" step=".01" oninput="volumeTo(+this.value)"></div>
  <div class="transport flex">${ib('rew', 'Back 10 seconds', 'skip(-10)', 'icon', 25)}<button class="icon" aria-label="Play or pause" id="pauseBtn" onclick="togglePlay()">${icon('play', 29)}${icon('pause', 26)}</button>${ib('fwd', 'Forward 10 seconds', 'skip(10)', 'icon', 25)}</div>
@@ -4248,6 +4299,11 @@ function loadVideo(url, isHls = false, source = null) {
     if (video.error) recoverPlayback(attempt, source);
   };
   const tryPlay = () => {
+    if (attempt !== loadAttempt) return;
+    if (sleepPaused) {
+      $('buffer').hidden = true;
+      return;
+    }
     video.playbackRate = user.rate;
     video.play().catch((error) => {
       if (attempt !== loadAttempt) return;
@@ -4494,6 +4550,7 @@ function flash(name) {
 }
 function togglePlay() {
   if (!video.src || video.error) return $('file').click();
+  sleepPaused = false;
   flash(video.paused ? 'play' : 'pause');
   if (video.paused) video.play().catch(wake);
   else video.pause();
@@ -4517,6 +4574,7 @@ video.onclick = () => {
 };
 video.ondblclick = full;
 video.onplay = video.onpause = () => {
+  if (!video.paused) sleepPaused = false;
   const button = $('pauseBtn');
   if (button) {
     button.classList.toggle('running', !video.paused);
@@ -4553,6 +4611,88 @@ video.onvolumechange = () => {
   $('sound').setAttribute('aria-label', $('sound').title);
 };
 
+// A timer follows the viewing session across episodes. The end option applies once.
+let sleepUntil = 0, sleepTask, sleepPaused = false;
+function sleepLabel() {
+  if (sleepUntil === -1) return 'At end';
+  return sleepUntil ? Math.max(1, Math.ceil((sleepUntil - Date.now()) / 60000)) + ' min' : 'Off';
+}
+function updateSleepStatus() {
+  const badge = $('sleepStatus');
+  if (!badge) return;
+  badge.hidden = !sleepUntil;
+  badge.textContent = sleepLabel();
+  badge.setAttribute('aria-label','Sleep timer · '+sleepLabel());
+}
+function clearSleep() {
+  clearTimeout(sleepTask);
+  sleepUntil = 0;
+  updateSleepStatus();
+}
+function finishSleep() {
+  clearSleep();
+  if (player.hidden) return;
+  sleepPaused = true;
+  video.pause();
+  options.hidden = nextBox.hidden = true;
+  wake();
+  notify('Sleep timer ended');
+}
+function checkSleep() {
+  if (sleepUntil <= 0) return;
+  const left = sleepUntil - Date.now();
+  if (left <= 0) return finishSleep();
+  updateSleepStatus();
+  clearTimeout(sleepTask);
+  sleepTask = setTimeout(checkSleep, Math.min(left,60000));
+}
+function setSleep(minutes) {
+  clearSleep();
+  sleepUntil = minutes > 0 ? Date.now() + minutes * 60000 : minutes;
+  clearTimeout(autoHide);
+  options.hidden = true;
+  updateSleepStatus();
+  checkSleep();
+  paintTimeline();
+  wake();
+  notify('Sleep timer · ' + sleepLabel());
+}
+document.addEventListener('visibilitychange',checkSleep);
+
+function sceneMarks(k,code) {
+  return (user.bookmarks || []).filter(m => m.key === k && (code === undefined || code === m.episode));
+}
+function saveMark() {
+  if (localFilename || !Number.isFinite(video.duration) || !video.duration) return notify('Bookmarks need a streaming title');
+  const time = Math.floor(video.currentTime);
+  if (sceneMarks(current.key,episode).some(m=>m.time===time)) return notify('Scene already saved');
+  user.bookmarks = [{key:current.key,episode,time}, ...(user.bookmarks || [])];
+  save();
+  notify('Scene saved · ' + clock(time));
+  if (!options.hidden && options.dataset.kind === 'marks') playerOptions('marks',true);
+}
+function useMark(time,remove=false) {
+  if (remove) {
+    user.bookmarks = user.bookmarks.filter(m=>m.key!==current.key || m.episode!==episode || m.time!==time);
+    save();
+    playerOptions('marks',true);
+  } else if (!localFilename && time < video.duration) {
+    video.currentTime = time;
+    options.hidden = true;
+    wake();
+  } else notify('Scene unavailable on this source');
+}
+function playMark(k,index) {
+  const mark = sceneMarks(k)[index];
+  if (!mark) return;
+  start(k,mark.episode);
+  resume = mark.time;
+}
+function detailMarks(k) {
+  const marks = sceneMarks(k);
+  if (!marks.length) return '';
+  return `<div class="sceneLinks"><strong>Saved scenes</strong>${marks.map((m,i)=>`<button onclick="playMark('${k}',${i})">${icon('play',12)}${watchLabel(m)}</button>`).join('')}</div>`;
+}
 function clock(s) {
   s = Math.floor(s || 0);
   return (
@@ -4582,8 +4722,9 @@ function paintTimeline() {
     (d && video.buffered.length ? (video.buffered.end(video.buffered.length - 1) / d) * 100 : 0) + '%',
   );
   $('elapsed').textContent = clock(t);
-  $('total').textContent = clock(d);
-  const show = nextEpisode && d && d - t <= Math.min(25, d * 0.18) && !suppressNext && options.hidden;
+  $('total').textContent = user.remaining ? '−' + clock(Math.max(0,d-t)) : clock(d);
+  $('total').setAttribute('aria-label',(user.remaining ? 'Remaining time ' : 'Duration ') + $('total').textContent + '. Switch time display');
+  const show = sleepUntil !== -1 && nextEpisode && d && d - t <= Math.min(25, d * 0.18) && !suppressNext && options.hidden;
   if (show && nextBox.hidden)
     nextBox.innerHTML = `<small>${shouldAutoplay(nextEpisode, new Date().toISOString().slice(0,10)) ? 'PLAYS NEXT' : 'UP NEXT'} · ${nextEpisode.code}</small><b>${esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="advance()">${icon('play', 17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
   nextBox.hidden = !show;
@@ -4601,6 +4742,8 @@ video.ontimeupdate = () => {
 video.onended = () => {
   if (player.hidden) return;
   record();
+  if (sleepUntil === -1 || (sleepUntil && Date.now() >= sleepUntil)) return finishSleep();
+  if (sleepPaused) return;
   if (shouldAutoplay(nextEpisode, new Date().toISOString().slice(0,10))) {
     advance();
     return;
@@ -4711,9 +4854,25 @@ function playerOptions(kind, refresh = false) {
         .map((a, i) => item(a.label || a.name || a.language || a.lang || 'Track ' + (i + 1), `audio(${i})`, useHlsAudio ? hls.audioTrack === i : a.enabled))
         .join('') || '<small>Default audio · No alternate tracks exposed by this browser or file.</small>') +
       '<hr><b>Subtitles</b>' +
+      item('Subtitle appearance & sync', "playerOptions('captionStyle')") +
       item('Off', 'captions(-1)', !subOn) +
       (subItems || '<small>No subtitles loaded yet · try another title or load a VTT file</small>') +
       item('Load WebVTT file', "$('subs').click()");
+  } else if (kind === 'captionStyle') {
+    options.innerHTML = '<b>Subtitle size</b>' +
+      [[.85,'Small'],[1,'Medium'],[1.25,'Large'],[1.5,'Extra large']].map(([v,l])=>item(l,'changeCaptions('+v+')',(user.captionSize||1)===v)).join('') +
+      item('High contrast','changeCaptions(undefined,'+!user.darkCaptions+')',!!user.darkCaptions) +
+      (activeSubCues.length ? `<hr><b>Subtitle timing</b><div class="syncRow"><button aria-label="Earlier by 0.25 seconds" onclick="adjustTiming(-.25)">−</button><output id="syncValue">${subtitleDelay.toFixed(2)} s</output><button aria-label="Later by 0.25 seconds" onclick="adjustTiming(.25)">+</button></div>` + item('Reset timing','adjustTiming(0)') : '') +
+      '<small>For VANTA subtitles in the player and IMAX. Timing resets on a new title or episode.</small>';
+  } else if (kind === 'marks') {
+    const marks = sceneMarks(current.key,episode).sort((a,b)=>a.time-b.time);
+    options.innerHTML = '<b>Scene bookmarks</b>' + (localFilename ? '<small>Available for streaming titles.</small>' :
+      item('Save this scene · B','saveMark()') + (marks.map(m=>`<div class="sceneRow"><button onclick="useMark(${m.time})">${icon('play',14)}${clock(m.time)}</button>${ib('close','Remove '+clock(m.time),`useMark(${m.time},true)`,'removeMark',16)}</div>`).join('') || '<small>Save a moment here, then jump back from this menu or the title page.</small>'));
+  } else if (kind === 'sleep') {
+    options.innerHTML = '<b>Sleep timer</b>'+item('Off','setSleep(0)',!sleepUntil)+
+      [15,30,45,60,90].map(m=>item(m+' minutes','setSleep('+m+')')).join('')+
+      item(episode?'End of episode':'End of movie','setSleep(-1)',sleepUntil===-1)+
+      '<small>Pauses playback. Leaving the player cancels the timer.</small>';
   } else if (kind === 'episodes')
     options.innerHTML =
       '<b>Episodes</b>' +
@@ -4827,23 +4986,25 @@ function playerOptions(kind, refresh = false) {
       item('Quality', "playerOptions('quality')") +
       item('Picture size', "playerOptions('fit')") +
       item('Servers', "playerOptions('servers')") +
+      item('Sleep timer · '+sleepLabel(), "playerOptions('sleep')") +
+      item('Scene bookmarks', "playerOptions('marks')") +
       (episode ? item('Autoplay next episode', 'toggleAutoNext()', !!user.autoNext) : '') +
       '<hr><b>Media</b>' +
       item('Audio & subtitles', "playerOptions('tracks')") +
       item('Open video file', "options.hidden=true;$('file').click()") +
-      '<hr><b>Keyboard</b><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>N · Next episode &nbsp; Esc · Close</small>';
+      '<hr><b>Keyboard</b><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>B · Save scene<br>N · Next episode &nbsp; Esc · Close</small>';
   }
   if (kind !== 'settings') {
     const room = ['view', 'reverb', 'spill', 'cinemascene', 'cinemasize', 'cinemafit'].includes(kind);
-    const parent = room ? 'auditorium' : 'settings';
-    const label = room ? 'Cinema settings' : 'Settings';
+    const parent = room ? 'auditorium' : kind==='captionStyle' ? 'tracks' : 'settings';
+    const label = room ? 'Cinema settings' : kind==='captionStyle' ? 'Audio & subtitles' : 'Settings';
     options.innerHTML = '<button class="menuBack" onclick="playerOptions(\'' + parent + '\')">' + icon('left', 16) + label + '</button>' + options.innerHTML;
   }
   options.scrollTop = 0;
   motion(options, [{ opacity: 0.4, translate: '0 6px' }, {}], 270);
 }
 player.addEventListener('click', (e) => {
-  if (!e.composedPath().includes(options) && !e.composedPath().includes($('controls'))) options.hidden = true;
+  if (!e.composedPath().includes(options) && !e.composedPath().includes($('controls')) && !e.target.closest('.sessionTools')) options.hidden = true;
 });
 
 $('subs').onchange = (e) => {
@@ -4875,8 +5036,10 @@ $('subs').onchange = (e) => {
   e.target.value = '';
 };
 function exitPlayer() {
+  clearSleep();
   record();
   player.hidden = true;
+  $('toast').hidden = true;
   window.forkimiCinema?.close();
   if (document.fullscreenElement) document.exitFullscreen();
   queuePresence();
@@ -4934,6 +5097,7 @@ document.addEventListener('keydown', (e) => {
       m: () => (video.muted = !video.muted),
       n: () => episode && advance(),
       c: toggleCaptions,
+      b: () => { if (!e.repeat) saveMark(); },
     };
     if (Object.hasOwn(keys, k)) {
       e.preventDefault();

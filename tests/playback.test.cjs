@@ -28,7 +28,7 @@ function player(supported = true, supportsHevc = false) {
   const video = { canPlayType: () => 'maybe', removeAttribute() {}, load() {}, play: () => Promise.resolve() };
   const context = vm.createContext({
     video, Hls, window: { Hls, MediaSource: { isTypeSupported: type => supportsHevc || type.includes('avc1') } },
-    loadAttempt: 0, hls: null, user: { rate: 1 }, $: () => ({}),
+    sleepPaused: false, loadAttempt: 0, hls: null, user: { rate: 1 }, $: () => ({}),
     recoverPlayback: () => recoveries++, wake() {}, notify() {}, console: { warn() {} },
   });
   // loadVideo relies on the page-level HLS level-height helper.
@@ -91,4 +91,16 @@ test('HEVC-only playlist falls through when MSE cannot decode it', () => {
   p.context.hls.levels.shift();
   p.events.manifest();
   assert.equal(p.recoveries(), 1);
+});
+
+test('a late playlist cannot resume playback after sleep timer expiry', () => {
+  const p = player();
+  let plays = 0;
+  p.video.play = () => { plays++; return Promise.resolve(); };
+  p.context.sleepPaused = true;
+  p.events.manifest();
+  assert.equal(plays,0);
+  p.context.sleepPaused = false;
+  p.events.manifest();
+  assert.equal(plays,1);
 });

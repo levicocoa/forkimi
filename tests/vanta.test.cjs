@@ -71,7 +71,7 @@ test('carousel only advances while visible, unpaused and outside the player', ()
 
 test('expanding and collapsing a row toggles layout and accessible state', () => {
   let open=false;
-  const c = run('function expandRow(', 'function row(', {$:()=>({parentElement:{classList:{toggle:()=>open=!open}}}),railState(){},motion(){}});
+  const c = run('function expandRow(', 'function row(', {reduced:()=>true,$:()=>({parentElement:{classList:{toggle:()=>open=!open}}}),railState(){},motion(){}});
   const button={setAttribute(k,v){this[k]=v}};
   c.expandRow('rail0',button); assert.equal(button['aria-expanded'],true);
   c.expandRow('rail0',button); assert.equal(button['aria-expanded'],false);
@@ -120,4 +120,51 @@ test('cast lookup hides the current title, duplicates and adult entries', async(
     skeleton:()=>'', api:async()=>({cast}),track:x=>x,readTitleLink:()=>'tv-1',cards:xs=>xs.map(x=>x.key).join(',')});
   await c.castTitles(1,{getAttribute:()=>''});
   assert.equal(panel.lastChild.innerHTML,'tv-2');
+});
+
+test('sleep timer cancels, pauses on deadline, and overrides next episode autoplay', () => {
+  let now=0, tick, pauses=0;
+  const c=run('let sleepUntil =', 'function sceneMarks(', {
+    document:{addEventListener(){}}, $:()=>null, Date:{now:()=>now}, video:{pause(){pauses++}},options:{},nextBox:{},
+    setTimeout(fn){tick=fn}, clearTimeout(){tick=null},autoHide:0,player:{hidden:false},paintTimeline(){},wake(){},notify(){},record(){},
+    shouldAutoplay:()=>true,nextEpisode:{},advance(){assert.fail('autoplay after end timer')}
+  });
+  c.setSleep(15); assert.equal(c.sleepLabel(),'15 min');
+  c.setSleep(0); assert.equal(tick,null); assert.equal(c.sleepLabel(),'Off');
+  c.setSleep(30); now+=60001; tick(); assert.equal(c.sleepLabel(),'29 min');
+  now+=30*60000; tick(); assert.equal(pauses,1); assert.equal(tick,null);
+  runIn(c,'video.onended =',"window.addEventListener('pagehide'");
+  c.setSleep(-1); c.video.onended(); assert.equal(pauses,2); assert.equal(c.sleepLabel(),'Off');
+});
+
+test('bookmarks stay with the right profile, episode and second, and can be played or removed', () => {
+  const c=run('function sceneMarks(', 'function detailMarks(', {user:{},episode:'2x3',current:{key:'tv-5'},video:{duration:900,currentTime:55.7},
+    localFilename:null,options:{hidden:true},clock:String,notify(){},save(){},wake(){},playerOptions(){},start(k,ep){assert.equal(ep,'2x3')}});
+  c.saveMark(); c.saveMark(); assert.equal(c.user.bookmarks.length,1);
+  c.episode='2x4'; c.saveMark(); c.video.currentTime=0; c.useMark(55); assert.equal(c.video.currentTime,55);
+  c.useMark(55,true); assert.equal(c.sceneMarks('tv-5','2x4').length,0);
+  c.playMark('tv-5',0); assert.equal(c.resume,55);
+  c.user={}; assert.equal(c.sceneMarks('tv-5').length,0);
+  c.localFilename='file'; c.saveMark(); assert.equal(c.sceneMarks('tv-5').length,0);
+});
+
+test('subtitle timing adjusts both ways, clamps at ten seconds, and styles persist without interpreting markup', () => {
+  const lines={textContent:'',replaceChildren(){this.textContent=''},append(el){this.textContent=el.textContent}};
+  const c=run('let subtitleDelay =','function startSubClock(', {user:{},player:{style:{setProperty(){}}},
+    document:{createElement:()=>({})},$:id=>id==='subOverlay'?lines:{},video:{currentTime:2.1}});
+  vm.runInContext("activeSubCues=[{start:2,end:3,text:'<i>Hello</i> <literal>'}]",c);
+  c.styleCaptions(1.25,true); assert.equal(c.user.captionSize,1.25); assert.equal(c.user.darkCaptions,true);
+  c.adjustTiming(0); assert.equal(lines.textContent,'Hello <literal>');
+  c.adjustTiming(.25); assert.equal(lines.textContent,'');
+  c.adjustTiming(-.25); assert.equal(lines.textContent,'Hello <literal>');
+  c.adjustTiming(20); assert.equal(vm.runInContext('subtitleDelay',c),10);
+});
+
+test('toggling the timeline switches between duration and remaining, clamped at zero', () => {
+  const total={setAttribute(){}};
+  const c=run('function clock(', 'video.ontimeupdate =', {user:{},video:{duration:150,currentTime:70,buffered:[]},
+    $:id=>id==='total'?total:{},seek:{style:{setProperty(){}}},sleepUntil:0,nextEpisode:null,nextBox:{},episode:'',skipBox:{}});
+  c.paintTimeline(); assert.equal(total.textContent,'2:30');
+  c.user.remaining=true; c.paintTimeline(); assert.equal(total.textContent,'−1:20');
+  c.video.currentTime=200; c.paintTimeline(); assert.equal(total.textContent,'−0:00');
 });
