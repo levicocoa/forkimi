@@ -763,18 +763,13 @@ dialog.closing {
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 420ms ease;
+  container-type:size;
 }
-.trailerPreview.ready {
-  opacity: 1;
-}
+.trailerPreview.ready { opacity:1; transition:opacity 420ms ease }
 .trailerPreview iframe {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  pointer-events: none;
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:max(100cqw,177.78cqh); height:max(100cqh,56.25cqw);
+  border:0; pointer-events:none;
 }
 .body {
   padding: 10px 5% 35px;
@@ -826,7 +821,7 @@ dialog.closing {
 .danger {
   color: #ffaaaa;
 }
-/* Cinema layer */
+/* Player */
 #player {
   position: fixed;
   inset: 0;
@@ -1024,9 +1019,7 @@ dialog.closing {
   transform: scale(1.065);
   background: #ffffff20;
 }
-#player.cinema-active #cinemaBtn {
-  color: #d6b47a;
-}
+#player #cinemaAudioBtn[aria-pressed=true] { color:var(--accent); background:#ffffff21 }
 #player .icon[title]:hover:after {
   content: attr(title);
   position: absolute;
@@ -1977,23 +1970,13 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
   .feature .actions .round { flex:none; padding:0 }
 }
 </style>
-<style id="cinemaUiHide">
-#player.cinema-active #controls, #player.cinema-active #controls .flex { pointer-events:none }
-#player.cinema-active:not(.idle) #controls :is(button,input) { pointer-events:auto }
+<style>
 @media(max-width:630px) {
-  #player.cinema-imax .transport { bottom:24dvh }
-  #player.cinema-imax #subOverlay { bottom:32dvh }
   #player .bottom { padding-bottom:max(14px,env(safe-area-inset-bottom)) }
   #player .icon { min-height:44px }
   #player:has(#playerMenu:not([hidden])) .transport { visibility:hidden }
 }
 
-/* Cinema Mode keeps VANTA's own player controls: never draw a second overlay UI. */
-#vantaCinemaHost .vanta-cinema-ui {
-  display: none !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
 </style>
 <link rel="stylesheet" href="./vanta.css">
 <link rel="stylesheet" href="./settings.css">
@@ -2052,7 +2035,7 @@ const icons = {
   full: '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
   cc: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 10a2.5 2.5 0 1 0 0 4m8-4a2.5 2.5 0 1 0 0 4"/>',
   share: '<path d="M12 15V3m-4 4 4-4 4 4M6 10H4v11h16V10h-2"/>',
-  cinema: '<rect x="2" y="4" width="20" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/>',
+  waveform: '<path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4" stroke-linecap="round"/>',
   back: '<path d="M20 12H4m7-7-7 7 7 7"/>',
   rew: '<path d="M4 10a9 9 0 1 1 1 7M4 4v6h6"/><text x="7" y="16" font-size="8" fill="white" stroke="none">10</text>',
   fwd: '<path d="M20 10a9 9 0 1 0-1 7m1-13v6h-6"/><text x="7" y="16" font-size="8" fill="white" stroke="none">10</text>',
@@ -2199,6 +2182,8 @@ function track(x, type) {
     poster: x.poster_path,
     art: x.backdrop_path,
     desc: x.overview,
+    language: x.original_language,
+    released: x.release_date || x.first_air_date,
     genres: x.genre_ids || x.genres?.map((g) => g.id),
   };
   const old = library.get(k) || {};
@@ -2499,7 +2484,7 @@ let route = 'home',
   genre = 28,
   searchTimer,
   detailId = 0;
-const navNames = { home: 'Home', movie: 'Movies', tv: 'TV Shows', genre: 'Genres', list: 'My List' };
+const navNames = { home: 'Home', movie: 'Movies', tv: 'TV Shows', anime: 'Anime', genre: 'Genres', list: 'My List' };
 let sortBy = 0,
   minScore = 0,
   era = 0;
@@ -2556,7 +2541,7 @@ function arrange(xs) {
   return list;
 }
 async function discover(v) {
-  const types = route === 'home' ? ['movie', 'tv'] : [route];
+  const types = route === 'home' || route === 'anime' ? ['movie', 'tv'] : [route];
   main.innerHTML = `<section class="page enter"><h1>${route === 'home' ? 'All' : navNames[route]}</h1><div class="chips"><button onclick="refine(0,0,0)">Reset discovery ${icon('close', 16)}</button></div><div class="grid" id="discover">${skeleton()}</div></section>`;
   const groups = await Promise.all(
     types.map(async (t) => {
@@ -2568,6 +2553,7 @@ async function discover(v) {
         'vote_count.gte': 100,
         'vote_average.gte': minScore,
       };
+      if (route==='anime') Object.assign(params,animeFilter());
       if (era) {
         params[date + '.gte'] = era + '-01-01';
         params[date + '.lte'] = era + 9 + '-12-31';
@@ -2576,7 +2562,7 @@ async function discover(v) {
         return await fetchItems('discover/' + t, t, params);
       } catch {
         if (v === version) offline();
-        return fallback.filter((x) => x.type === t);
+        return route==='anime' ? [] : fallback.filter((x) => x.type === t);
       }
     }),
   );
@@ -2600,9 +2586,10 @@ function navButtons() {
     .join('');
 }
 function header() {
+  document.body.classList.toggle('anime',route==='anime');
   const old = $('indicator')?.getBoundingClientRect().left;
   $('header').innerHTML =
-    `<button class="brand" aria-label="Kip home" onclick="go('home')">${kipLogo}<span>Kip</span></button><nav class="nav">${navButtons()}<button class="browseTab" onclick="dropdown('discovery')">Browse${icon('down', 15)}</button>${tools()}</nav><div class="tools"><button class="pickTool" aria-label="Pick for me" title="Pick a movie" onclick="movieNight()">${icon('shuffle',19)}<span>Pick for me</span></button><button class="searchTool" aria-label="Search" title="Search (/)" onclick="go('search')">${icon('search',21)}<span>Search</span><kbd>/</kbd></button>${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
+    `<button class="brand" aria-label="Kip home" onclick="go('home')">${kipLogo}<span>Kip</span>${route==='anime'?'<em>Anime</em>':''}</button><nav class="nav">${navButtons()}<button class="browseTab" onclick="dropdown('discovery')">Browse${icon('down', 15)}</button>${tools()}</nav><div class="tools"><button class="pickTool" aria-label="Pick for me" title="Pick a movie" onclick="movieNight()">${icon('shuffle',19)}<span>Pick for me</span></button><button class="searchTool" aria-label="Search" title="Search (/)" onclick="go('search')">${icon('search',21)}<span>Search</span><kbd>/</kbd></button>${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
   indicate(old);
 }
 function dropdown(kind) {
@@ -2854,67 +2841,103 @@ window.addEventListener('resize', () => document.querySelectorAll('.rail').forEa
 function offline() {
   $('status').innerHTML = 'Limited catalog · TMDB unavailable. <button onclick="go(route)">Retry</button>';
 }
-function browse(v) {
-  const type = route === 'home' ? 'all' : route,
-    tv = type === 'tv',
-    home = type === 'all';
-  slides = tv
-    ? [fallback[2], fallback[4], fallback[6], fallback[9], fallback[10]]
-    : [dune, fallback[1], fallback[3], fallback[5], fallback[8]];
-  const seed = [...user.history, ...user.list].find((x) => home || x.type === type),
-    ongoing = user.history.filter((x) => home || x.type === type);
-  const rows = [
-    ['Top 10 Trending Now', `trending/${type}/day`, type],
-    ...(tv ? [] : [['Popular Movies', 'movie/popular', 'movie']]),
-    ...(home || tv ? [['Popular TV Shows', 'tv/popular', 'tv']] : []),
-    [
-      'Recommended For You',
-      seed ? `${seed.type}/${seed.id}/recommendations` : `discover/${tv ? 'tv' : 'movie'}`,
-      seed?.type || (tv ? 'tv' : 'movie'),
-      seed ? {} : { 'vote_average.gte': 7, 'vote_count.gte': 500, page: state.active + 1 },
-    ],
-    ...(tv ? [] : [['Top Rated Movies', 'movie/top_rated', 'movie']]),
-    ...(home || tv ? [['Top Rated TV Shows', 'tv/top_rated', 'tv']] : []),
-    [
-      'Action & Adventure',
-      `discover/${tv ? 'tv' : 'movie'}`,
-      tv ? 'tv' : 'movie',
-      { with_genres: tv ? 10759 : 28 },
-    ],
-    [
-      'Science Fiction',
-      `discover/${tv ? 'tv' : 'movie'}`,
-      tv ? 'tv' : 'movie',
-      { with_genres: tv ? 10765 : 878 },
-    ],
+function animeFilter(genre) {
+  return {with_original_language:'ja',with_genres:genre ? '16,'+genre : '16'};
+}
+function isAnime(x) {
+  return x.language==='ja' && x.genres?.includes(16);
+}
+function shelfEligible(x,anime,today) {
+  if (!x.poster || !x.released || x.released>today || !x.desc) return false;
+  if (anime) return isAnime(x);
+  return !x.genres?.some(g=>[99,10763,10764,10766,10767].includes(g));
+}
+function catalogRows(type,seed,today) {
+  const anime = type==='anime';
+  function shelf(name,t,extra={}) {
+    const tv=t==='tv';
+    const params = {
+      include_adult:false, sort_by:'popularity.desc', 'vote_count.gte':anime?60:250,
+      'vote_average.gte':anime?7:6.5, [tv?'first_air_date.lte':'primary_release_date.lte']:today,
+      ...(anime?animeFilter():{with_original_language:'en',without_genres:'99,10763,10764,10766,10767'}), ...extra,
+    };
+    return [name,'discover/'+t,t,params];
+  }
+  const acclaimed = {sort_by:'vote_average.desc','vote_count.gte':anime?450:2500};
+  if (anime) return [
+    shelf('Top 10 Anime Series','tv',{'vote_count.gte':1000,'vote_average.gte':8,'first_air_date.gte':'2010-01-01'}),
+    shelf('Anime Films','movie',{'vote_count.gte':350}),
+    shelf('New Series','tv',{'first_air_date.gte':(+today.slice(0,4)-1)+'-01-01','vote_count.gte':20}),
+    shelf('Action & Adventure','tv',animeFilter(10759)),
+    shelf('Fantasy Worlds','tv',animeFilter(10765)),
+    shelf('Comedy','tv',animeFilter(35)),
+    shelf('Top Rated Anime','tv',acclaimed),
+    shelf('Essential Films','movie',acclaimed),
   ];
+  const tv=type==='tv',home=type==='home',kind=tv?'tv':'movie';
+  const start=(+today.slice(0,4)-1)+'-01-01';
+  return [
+    shelf(tv?'Top 10 Series':'Top 10 Movies',kind),
+    shelf(tv?'New Series':'New & Noteworthy',kind,{[tv?'first_air_date.gte':'primary_release_date.gte']:start,'vote_count.gte':80,'vote_average.gte':6.8,sort_by:'vote_average.desc'}),
+    ...(home?[shelf('Popular Series','tv',{'vote_count.gte':750,'vote_average.gte':7,'first_air_date.gte':'2010-01-01'})]:[]),
+    seed ? ['Recommended For You',seed.type+'/'+seed.id+'/recommendations',seed.type] : shelf('Critically Acclaimed',kind,acclaimed),
+    ...(tv?[]:[shelf('Big Screen Adventures','movie',{with_genres:'12','vote_count.gte':2000})]),
+    ...(home||tv?[shelf('Top Rated Series','tv',acclaimed)]:[]),
+    shelf('Crime & Mystery',kind,{with_genres:'80|9648'}),
+    shelf('Science Fiction',kind,{with_genres:tv?10765:878}),
+    shelf('Comedy',kind,{with_genres:35}),
+  ];
+}
+function browse(v) {
+  const anime=route==='anime', tv=route==='tv', today=localDay();
+  const matches=x=>route==='home'||x.type===route||(anime&&isAnime(x));
+  const seed=[...user.history,...user.list].find(matches), ongoing=user.history.filter(matches);
+  const rows=catalogRows(route,seed,today);
+  slides = anime ? [] : tv ? [fallback[2],fallback[4],fallback[6],fallback[9],fallback[10]] : [dune,fallback[1],fallback[3],fallback[5],fallback[8]];
   const resumeRow = ongoing.length ? row('Continue Watching', 'ongoing', ongoing) : '';
   main.innerHTML = `<section class="hero" id="hero"></section><div id="rows">${resumeRow}${rows.map(([name], i) => row(name, 'rail' + i)).join('')}</div>`;
-  hero(0);
+  if (anime) $('hero').classList.add('skeleton');
+  else hero(0);
   slides.forEach(loadTitleLogo);
   document.querySelectorAll('.rail').forEach(railState);
+  let topPending=true, alternate=[];
   rows.forEach(async ([name, path, t, params], i) => {
     let items;
     try {
-      items = (await fetchItems(path, t, params)).filter((x) => x.poster);
-      if (!items.length && seed) items = await fetchItems(`${seed.type}/popular`, seed.type);
+      const titles = new Set();
+      items = (await fetchItems(path,t,params)).filter(x=>{
+        if (!shelfEligible(x,anime,today) || titles.has(x.title)) return false;
+        titles.add(x.title);
+        return true;
+      });
     } catch {
       if (v !== version) return;
       offline();
-      items = fallback.filter((x) => t === 'all' || x.type === t);
-      items = items.slice(i + 1).concat(items.slice(0, i + 1));
+      items = anime ? [] : fallback.filter(x=>x.type===t);
     }
     if (v !== version) return;
-    const rail = $('rail' + i);
-    rail.innerHTML = i === 0 ? cards(items.slice(0, 10), false, true) : cards(items);
-    railState(rail);
-    if (i === 0) {
-      const featured = items.filter((x) => x.art && x.desc && x.key !== dune.key);
-      if (featured.length >= 5) {
-        slides = tv ? featured.slice(0, 5) : [dune, ...featured.slice(0, 4)];
+    const rail = $('rail'+i);
+    if (!items.length) rail.parentElement.hidden=true;
+    else {
+      rail.innerHTML = i===0 ? cards(items.slice(0,10),false,true) : cards(items);
+      railState(rail);
+    }
+    if (i===0) topPending=false;
+    if (i===0 || (anime && !slides.length)) {
+      const features=items.filter(x=>x.art && x.desc).slice(0,5);
+      if (topPending) {
+        if (features.length>alternate.length) alternate=features;
+        return;
+      }
+      const featured=features.length ? features : alternate;
+      if (featured.length) {
+        slides=featured;
+        $('hero').classList.remove('skeleton');
         slides.forEach(loadTitleLogo);
-        if (tv || slide !== 0) hero(slide);
-        else if ($('hero')) $('hero').querySelector('.pager').outerHTML = filmstrip();
+        hero(0);
+      } else if (anime && !slides.length) {
+        $('hero').innerHTML='<button class="btn" onclick="go(\'anime\')">Reload anime</button>';
+        $('hero').classList.remove('skeleton');
       }
     }
   });
@@ -3079,6 +3102,7 @@ function go(id) {
   menu.hidden = true;
   clearTimeout(searchTimer);
   if (route !== id) {
+    if (id==='anime' || route==='anime') sortBy = minScore = era = 0;
     shelf = 'list';
     resultType = 'all';
     // Keep local grid filters from replacing the home rails after a search.
@@ -3091,7 +3115,7 @@ function go(id) {
   header();
   window.scrollTo(0, 0);
   $('status').textContent = '';
-  document.title = 'Kip — ' + (navNames[id] || 'Search');
+  document.title = id==='anime' ? 'Kip Anime' : 'Kip — ' + (navNames[id] || 'Search');
   if (id === 'list') showList();
   else if (id === 'search' || id === 'genre') {
     main.innerHTML = `<section class="page enter">${id === 'genre' ? `<h1>${genres[genre]}</h1>` : '<input class="search" id="query" type="search" placeholder="Search movies and TV shows" aria-label="Search titles" autocomplete="off">'}<div class="chips">${Object.entries(
@@ -3166,20 +3190,49 @@ async function loadTrailer(x, id) {
     const preview = document.createElement('div');
     preview.className = 'trailerPreview';
     const frame = document.createElement('iframe');
-    frame.title = '';
-    frame.loading = 'lazy';
-  frame.allow = 'autoplay';
-  frame.referrerPolicy = 'strict-origin-when-cross-origin';
-    frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailer.key)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&modestbranding=1&playsinline=1&rel=0`;
+    frame.title = 'Trailer';
+    frame.tabIndex = -1;
+    frame.allow = 'autoplay';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    const origin='https://www.youtube-nocookie.com';
+    const params = new URLSearchParams({autoplay:1,mute:1,controls:0,disablekb:1,fs:0,playsinline:1,rel:0,enablejsapi:1,origin:location.origin});
+    frame.src = origin+'/embed/'+encodeURIComponent(trailer.key)+'?'+params;
     preview.append(frame);
     const hero = modal.querySelector('.detailHero');
     if (!hero || id !== detailId) return;
-    hero.prepend(preview);
-    const reveal = () => preview.classList.add('ready');
-    frame.addEventListener('load', reveal, { once: true });
-    setTimeout(() => {
-      if (!preview.classList.contains('ready')) preview.remove();
-    }, 3500);
+    hero.append(preview);
+    // Loading an iframe does not mean a trailer is playing. Keep the poster until
+    // time advances and restore it on pause, buffering, end or a blocked embed.
+    let started=false, playing=false;
+    const cleanup = () => {
+      clearTimeout(deadline);
+      clearInterval(check);
+      window.removeEventListener('message',onMessage);
+      preview.remove();
+    };
+    function onMessage(e) {
+      if (e.source!==frame.contentWindow || e.origin!==origin || typeof e.data!=='string') return;
+      let message;
+      try { message=JSON.parse(e.data); } catch { return; }
+      const info=message?.info;
+      if (message?.event==='onError') return cleanup();
+      if (!info || typeof info!=='object') return;
+      if (info.playerState!=null) playing=info.playerState===1;
+      if (!playing) preview.classList.remove('ready');
+      else if (info.currentTime>.75) {
+        if (info.duration && info.currentTime>info.duration-1) return cleanup();
+        started=true;
+        preview.classList.add('ready');
+      }
+    }
+    window.addEventListener('message',onMessage);
+    const listen=()=>frame.contentWindow?.postMessage(JSON.stringify({event:'listening',id:'kip-preview'}),origin);
+    frame.addEventListener('load',listen);
+    const deadline=setTimeout(()=>{if(!started) cleanup()},12000);
+    const check=setInterval(()=>{
+      if (!preview.isConnected || !modal.open || id!==detailId || document.hidden) cleanup();
+      else if (!started) listen();
+    },500);
   } catch {}
 }
 // Only catalog identity travels in a shared link. Profile, server and progress stay local.
@@ -3475,6 +3528,7 @@ function present(html) {
   gate.hidden = false;
   queuePresence();
   gate.scrollTop = 0;
+  document.body.classList.remove('anime');
   document.title = 'Kip — Profiles';
   main.inert = $('header').inert = true;
   panel.innerHTML = html;
@@ -3551,7 +3605,6 @@ async function launch(i, el) {
   heroPaused = user.slideshow === false;
   restore();
   preferredSubLang = trackLanguage(user.subtitleLanguage || 'en');
-  syncRoom();
   save();
   const from = el.querySelector('.avatar').getBoundingClientRect();
   go('home');
@@ -3591,7 +3644,7 @@ async function launch(i, el) {
 // Settings share the player's profile values. No separate draft to go stale.
 const settingPages = {
   appearance:['Appearance','palette'], playback:['Playback','playCircle'],
-  subtitles:['Subtitles','cc'], cinema:['Cinema','cinema'], profile:['Profile','person'],
+  subtitles:['Subtitles','cc'], audio:['Audio','waveform'], profile:['Profile','person'],
 };
 Object.assign(icons,{
   palette:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/>',
@@ -3599,8 +3652,31 @@ Object.assign(icons,{
   person:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/>',
 });
 const themes = { original:'Graphite', midnight:'Midnight', indigo:'Iris', ember:'Ember', forest:'Pine', rose:'Cherry' };
-const captionSizes = [[.85,'Small'],[1,'Medium'],[1.25,'Large'],[1.5,'Extra large']];
-const spillLevels = [[0,'Off'],[.55,'Subtle'],[1,'Natural'],[1.4,'Vivid']];
+const captionSizes = [[.7,'Tiny'],[.85,'Small'],[1,'Medium'],[1.12,'Medium +'],[1.25,'Large'],[1.5,'Extra large'],[1.8,'Largest']];
+// One set of options drives both the player and the profile preview.
+const captionFields = [
+  ['captionSize','Text size',1,captionSizes],
+  ['captionFont','Font','sans',[['sans','Sans serif','Arial, sans-serif'],['serif','Serif','Georgia, serif'],['mono','Mono','monospace'],['rounded','Rounded','ui-rounded, system-ui']]],
+  ['captionWeight','Weight',700,[[400,'Regular'],[600,'Medium'],[700,'Bold'],[900,'Heavy']]],
+  ['captionColor','Text color','white',[['white','White','#fff'],['cream','Ivory','#ffefce'],['yellow','Yellow','#ffe556'],['mint','Mint','#a4ffdc'],['blue','Sky','#9ee5ff'],['pink','Pink','#ffc2df']]],
+  ['captionEdge','Text edge','soft',[['soft','Shadow','0 2px 4px black, 0 0 2px black'],['line','Outline','1px 1px black, -1px 1px black, 1px -1px black, -1px -1px black, 0 0 3px black'],['none','None']]],
+  ['captionBack','Background',.42,[[0,'None'],[.2,'20%'],[.42,'42%'],[.65,'65%'],[.88,'88%'],[1,'Solid']]],
+  ['captionPosition','Position',6,[[3,'Lower'],[6,'Standard'],[12,'Raised'],[22,'High'],[78,'Top']]],
+];
+function captionValue(key,fallback) {
+  return user[key] ?? (key==='captionBack' && user.darkCaptions ? .88 : fallback);
+}
+function captionControls() {
+  return captionFields.map(([key,label,initial,choices])=>prefSelect(key,label,captionValue(key,initial),choices,'',typeof initial==='number')).join('');
+}
+function paintCaptions(target) {
+  for (const [key,,initial,choices] of captionFields) {
+    const choice = choices.find(([v])=>v===captionValue(key,initial)) || choices.find(([v])=>v===initial);
+    const value = choice[2] ?? choice[0];
+    target.style.setProperty('--'+key,key==='captionBack'?'rgba(0,0,0,'+value+')':key==='captionPosition'?value+'%':value);
+  }
+}
+
 const languages = [
   ['en','English','eng'],['ar','Arabic','ara'],['zh','Chinese','chi','zho'],['cs','Czech','cze','ces'],
   ['da','Danish','dan'],['nl','Dutch','dut','nld'],['fi','Finnish','fin'],['fr','French','fre','fra'],
@@ -3655,17 +3731,6 @@ function syncCarousel() {
   if (pager) pager.outerHTML = filmstrip();
   queueHero();
 }
-function syncRoom() {
-  const room = window.forkimiCinema;
-  if (!room) return;
-  room.setScene(cinemaScene());
-  room.setScreenSize(cinemaScreenSize());
-  room.setMix(cinemaMix()[0]);
-  room.setSpill(cinemaSpill());
-  room.setView(cinemaView());
-  room.setAmbilight(cinemaAmbilight());
-  room.setFill(cinemaFill());
-}
 function syncBrowsing() {
   drawAppearance();
   syncCarousel();
@@ -3681,14 +3746,11 @@ function changePreference(control) {
   if (key==='subtitleLanguage') preferredSubLang = value;
   if (key==='reduce') motionState();
   if (key==='reduce' || key==='slideshow' || key==='posterSize' || key==='saveSearches') syncBrowsing();
-  if (key.startsWith('cinema')) {
-    syncRoom();
-    $('imaxOptions').hidden = cinemaScene()!=='imax';
-  }
-  if (key==='captionSize' || key==='darkCaptions') {
-    const sample = $('captionDemo').querySelector('span');
-    sample.style.fontSize = (user.captionSize || 1)+'em';
-    sample.classList.toggle('solid',!!user.darkCaptions);
+  if (key.startsWith('caption')) {
+    if (key==='captionBack') user.darkCaptions = Number(value)>=.88;
+    const demo = $('captionDemo');
+    if (demo) paintCaptions(demo);
+    if (!player.hidden) styleCaptions();
   }
   savePreference();
 }
@@ -3720,7 +3782,6 @@ function appearancePrefs() {
     prefSwitch('reduce','Reduce motion',user.reduce,matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Also enabled by your device.' : 'Skip automatic motion and transitions.');
 }
 function playbackPrefs() {
-  const lang = trackLanguage(user.audioLanguage || 'en');
   const quality = user.qualityHeight ?? 'best';
   const heights = [...new Set([2160,1440,1080,720,480,360,quality])].filter(n=>Number.isFinite(n)&&n>0).sort((a,b)=>b-a);
   const fit = user.fitMode==='fill'?'cover':user.fitMode||'contain';
@@ -3729,35 +3790,27 @@ function playbackPrefs() {
     prefSelect('qualityHeight','Streaming quality',quality,[['best','Highest available'],[0,'Auto'],...heights.map(n=>[n,n+'p'])],'For HLS streams with multiple qualities.',true) +
     prefSelect('fitMode','Picture size',fit,[['contain','Fit'],['cover','Fill & crop'],['stretch','Stretch']]) +
     prefSelect('rate','Playback speed',user.rate,speeds.map(r=>[r,r+'×']),'',true) +
-    prefSelect('audioLanguage','Audio language',lang,languageChoices(lang),'Used when the stream offers it.') +
-    `<label class="prefRow">Default volume<span class="prefVolume"><input type="range" aria-label="Default volume" name="volume" min="0" max="1" step=".01" value="${user.volume}" data-number oninput="$('prefVolume').textContent=Math.round(this.value*100)+'%'" onchange="changePreference(this)"><output id="prefVolume">${Math.round(user.volume*100)}%</output></span></label>` +
     prefSwitch('remaining','Show time remaining',user.remaining,'Replaces the total runtime on the player.');
 }
 function subtitlePrefs() {
   const lang = trackLanguage(user.subtitleLanguage || 'en');
-  return `<div id="captionDemo"><span class="${user.darkCaptions?'solid':''}" style="font-size:${Number(user.captionSize)||1}em">The show is about to begin.</span></div>` +
+  return '<div id="captionDemo"><span>The show is about to begin.</span></div>' +
     prefSwitch('captionsOn','Show subtitles',!user.captionsOff,'When a track is available.') +
-    prefSelect('subtitleLanguage','Preferred language',lang,languageChoices(lang)) +
-    prefSelect('captionSize','Text size',user.captionSize||1,captionSizes,'',true) +
-    prefSwitch('darkCaptions','High contrast',user.darkCaptions,'Adds a darker background behind the text.') +
-    '<p class="prefNote">Size and contrast apply to Kip subtitles in the player and IMAX. Adjust timing in the player’s subtitle menu.</p>';
+    prefSelect('subtitleLanguage','Preferred language',lang,languageChoices(lang)) + captionControls() +
+    '<p class="prefNote">Position applies to Kip subtitles. Native tracks may use device styling. Adjust timing from the player.</p>';
 }
-function cinemaPrefs() {
-  return prefSwitch('cinemaMode','Start in Cinema Mode',user.cinemaMode,'The cinema button also remembers your choice.') +
-    prefSelect('cinemaScene','Auditorium',cinemaScene(),[['imax','IMAX 3D'],['classic','Classic']]) +
-    prefSelect('cinemaScreenSize','Screen size',cinemaScreenSize(),cinemaSizes.map(([name,n])=>[n,name]),'',true) +
-    prefSelect('cinemaMix','Theater reverb',cinemaMix()[0],cinemaMixes,'Changes room reflections only.',true) +
-    `<div id="imaxOptions" ${cinemaScene()==='imax'?'':'hidden'}><h3>IMAX 3D</h3>` +
-    prefSelect('cinemaView','Starting seat',cinemaView(),Object.entries(cinemaViews)) +
-    prefSwitch('cinemaScreenFill','Fill the screen',user.cinemaScreenFill,'Crops the edges of the picture.') +
-    prefSelect('cinemaSpill','Screen light',cinemaSpill(),spillLevels,'Brightness of reflected light in the room.',true) +
-    prefSwitch('cinemaAmbilight','Ambilight',cinemaAmbilight(),'Extends the colors of the picture onto the walls.') + '</div>';
+function audioPrefs() {
+  const lang = trackLanguage(user.audioLanguage || 'en');
+  return prefSwitch('cinemaAudio','Cinema audio',user.cinemaAudio,'Add theater reverb to the soundtrack. Dialogue stays at its original level.') +
+    prefSelect('cinemaMix','Reverb strength',soundMix(),[[.6,'Subtle'],[1,'Theater'],[1.2,'Immersive']],'',true) +
+    prefSelect('audioLanguage','Audio language',lang,languageChoices(lang),'Used when the stream offers it.') +
+    `<label class="prefRow">Default volume<span class="prefVolume"><input type="range" aria-label="Default volume" name="volume" min="0" max="1" step=".01" value="${user.volume}" data-number oninput="$('prefVolume').textContent=Math.round(this.value*100)+'%'" onchange="changePreference(this)"><output id="prefVolume">${Math.round(user.volume*100)}%</output></span></label>`;
 }
 const profileActions = {
   history:['Viewing history','Removes Continue Watching and episode progress. Your lists and bookmarks stay.'],
   searches:['Recent searches','Removes the searches saved on this device.'],
   bookmarks:['Scene bookmarks','Removes every saved scene for this profile.'],
-  preferences:['Reset settings','Restores the default appearance, playback, subtitle and cinema settings. Keeps your lists, history and bookmarks.'],
+  preferences:['Reset settings','Restores the default appearance, playback, subtitle and audio settings. Keeps your lists, history and bookmarks.'],
 };
 function applyProfileAction(profile,action) {
   if (action==='history') { profile.history=[]; profile.episodeProgress={}; }
@@ -3765,7 +3818,7 @@ function applyProfileAction(profile,action) {
   if (action==='bookmarks') profile.bookmarks=[];
   if (action==='preferences') {
     for (const key of ['intro','slideshow','trailers','posterSize','saveSearches','remaining','autoNext','hideSpoilers','fitMode','qualityHeight','audioLanguage',
-      'captionsOff','subtitleLanguage','captionSize','darkCaptions','cinemaMode','cinemaScene','cinemaScreenSize','cinemaMix','cinemaView','cinemaSpill','cinemaAmbilight','cinemaScreenFill']) delete profile[key];
+      'captionsOff','subtitleLanguage','captionSize','darkCaptions','captionFont','captionColor','captionEdge','captionPosition','captionBack','captionWeight','cinemaAudio','cinemaMode','cinemaScene','cinemaScreenSize','cinemaMix','cinemaView','cinemaSpill','cinemaAmbilight','cinemaScreenFill']) delete profile[key];
     const {theme,rate,volume,reduce} = makeProfile(profile.name,profile.photo);
     Object.assign(profile,{theme,rate,volume,reduce});
   }
@@ -3791,7 +3844,6 @@ function confirmPreference(action) {
     applyProfileAction(user,action);
     if (action==='preferences') {
       preferredSubLang = 'en';
-      syncRoom();
       syncBrowsing();
     }
     if (action==='searches') $('recent')?.remove();
@@ -3802,12 +3854,13 @@ function confirmPreference(action) {
   };
 }
 function openPreference(page) {
-  const views = {appearance:appearancePrefs,playback:playbackPrefs,subtitles:subtitlePrefs,cinema:cinemaPrefs,profile:profilePrefs};
+  const views = {appearance:appearancePrefs,playback:playbackPrefs,subtitles:subtitlePrefs,audio:audioPrefs,profile:profilePrefs};
   $('prefNav').querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',String(b.dataset.page===page)));
   $('prefTitle').textContent = settingPages[page][0];
   $('prefBody').innerHTML = views[page]();
   if (page==='appearance') motionState();
   if (page==='subtitles') {
+    paintCaptions($('captionDemo'));
     const artwork = $('hero')?.querySelector('.art:last-of-type')?.currentSrc || img(dune.art,'w780');
     if (artwork) {
       const scene = new Image();
@@ -3958,7 +4011,7 @@ async function fetchStreamsRequest(item, ep, refresh = false, poll = false) {
   let best = [];
   let received = false;
   let complete = true;
-  const origins = STREAM_API ? (typeof STREAM_API_FALLBACK !== 'undefined' && STREAM_API === STREAM_API_FALLBACK ? [STREAM_API, ''] : [STREAM_API]) : ['', STREAM_API_FALLBACK];
+  const origins = STREAM_API ? [STREAM_API] : ['', STREAM_API_FALLBACK];
   for (const origin of origins) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 25000);
@@ -4140,13 +4193,7 @@ let subtitleDelay = 0;
 function styleCaptions(size = user.captionSize || 1, dark = !!user.darkCaptions) {
   user.captionSize = size;
   user.darkCaptions = dark;
-  player.style.setProperty('--captionScale', size);
-  player.style.setProperty('--captionBack', dark ? '#000e' : '#0007');
-}
-function changeCaptions(size,dark) {
-  styleCaptions(size,dark);
-  save();
-  playerOptions('captionStyle',true);
+  paintCaptions(player);
 }
 function adjustTiming(delta) {
   subtitleDelay = delta ? Math.min(10,Math.max(-10,subtitleDelay + delta)) : 0;
@@ -4290,7 +4337,7 @@ function start(k, ep, fromBeginning = false) {
       ${episode ? `<button class="icon episodeSwitch" aria-label="Episodes" onclick="playerOptions('episodes')">${icon('episodes')}<span>Episodes</span></button>` : ''}
       <button id="speedButton" aria-label="Playback speed" onclick="playerOptions('speed')">${user.rate}×</button>
       ${ib('cc','Audio and subtitles',"playerOptions('tracks')")}
-      <button class="icon" id="cinemaBtn" title="Cinema mode" aria-label="Cinema mode" onclick="window.forkimiCinema?.toggle()">${icon('cinema')}</button>
+      <button class="icon" id="cinemaAudioBtn" title="Cinema audio" aria-label="Cinema audio" aria-pressed="${!!user.cinemaAudio}" onclick="toggleCinemaAudio()">${icon('waveform')}</button>
       ${ib('settings','Settings',"playerOptions('settings')")}
       ${ib('full','Fullscreen','full()')}
     </div>`;
@@ -4303,8 +4350,7 @@ function start(k, ep, fromBeginning = false) {
   updateFull();
   wake();
   loadStreamsForCurrent(session);
-  window.forkimiCinema?.syncTitle();
-  if (user.cinemaMode) window.forkimiCinema?.open();
+  syncCinemaAudio();
 }
 
 async function loadStreamsForCurrent(id, refresh = false) {
@@ -4427,13 +4473,36 @@ function hlsLevelHeight(l) {
   if (/\b4k\b|uhd/i.test(bits)) return 2160;
   return 0;
 }
+function supportsLevel(item) {
+  const mediaSource = window.ManagedMediaSource || window.MediaSource;
+  return !item.videoCodec || !!mediaSource?.isTypeSupported('video/mp4; codecs="'+item.videoCodec+'"');
+}
+function bestRendition(levels,cap=0) {
+  let best=-1, lowest=-1;
+  levels.forEach((level,i)=>{
+    if (!supportsLevel(level)) return;
+    const h=hlsLevelHeight(level);
+    if (lowest<0 || h<hlsLevelHeight(levels[lowest])) lowest=i;
+    if (cap && h>cap) return;
+    if (best<0 || h>hlsLevelHeight(levels[best]) ||
+        (h===hlsLevelHeight(levels[best]) && (level.bitrate||0)>(levels[best].bitrate||0))) best=i;
+  });
+  return best<0 ? lowest : best;
+}
 function setHlsLevel(level) {
   if (!hls || !hls.levels || !hls.levels.length) {
     notify('Quality list not ready yet');
     return;
   }
   const src = currentStreams[currentStreamIdx];
-  if (level < 0) {
+  if (level === -2) {
+    delete user.qualityHeight;
+    save();
+    const best = bestRendition(hls.levels);
+    if (best<0) return notify('No compatible quality on this server');
+    hls.currentLevel = best;
+    notify('Quality · Highest available');
+  } else if (level < 0) {
     user.qualityHeight = 0;
     save();
     hls.currentLevel = -1;
@@ -4461,90 +4530,19 @@ function setHlsLevel(level) {
   wake();
 }
 
-const cinemaSizes = [
-  ['Compact', 1],
-  ['Medium', 1.25],
-  ['Large', 1.5],
-  ['Huge', 1.75],
-];
-function cinemaScreenSize() {
-  const v = Number(user?.cinemaScreenSize);
-  return v >= 1 && v <= 1.8 ? v : 1.25;
+function soundMix() {
+  return [.6,1,1.2].includes(user.cinemaMix) ? user.cinemaMix : 1;
 }
-function setCinemaScreenSize(size) {
-  const v = Math.min(1.8, Math.max(1, Number(size) || 1.25));
-  user.cinemaScreenSize = v;
+function syncCinemaAudio() {
+  const enabled = !player.hidden && !!user.cinemaAudio;
+  $('cinemaAudioBtn')?.setAttribute('aria-pressed',String(enabled));
+  window.kipAudio?.(enabled,soundMix());
+}
+function toggleCinemaAudio() {
+  user.cinemaAudio = !user.cinemaAudio;
+  syncCinemaAudio();
   save();
-  window.forkimiCinema?.setScreenSize(v);
-  playerOptions('cinemasize', true);
-  notify('Cinema screen ' + v + 'x');
-}
-// Which auditorium Cinema Mode builds: the new IMAX 3D scene (default) or the classic one.
-function cinemaScene() {
-  return user && user.cinemaScene === 'classic' ? 'classic' : 'imax';
-}
-function setCinemaScene(scene) {
-  const v = scene === 'classic' ? 'classic' : 'imax';
-  user.cinemaScene = v;
-  save();
-  window.forkimiCinema?.setScene(v);
-  playerOptions('cinemascene', true);
-  notify('Cinema scene · ' + (v === 'imax' ? 'IMAX 3D' : 'Classic'));
-}
-// IMAX Ambilight (Philips-style wall glow from the movie's edge colours). Off by default.
-const cinemaViews = { home: 'Center stage', centre: 'Row H', front: 'Front stalls', back: 'Back row', aisle: 'Side aisle', booth: 'Projection booth' };
-function cinemaView() {
-  return Object.hasOwn(cinemaViews, user?.cinemaView) ? user.cinemaView : 'home';
-}
-function chooseView(view) {
-  user.cinemaView = view;
-  save();
-  window.forkimiCinema?.setView(cinemaView());
-  options.hidden = true;
-}
-const cinemaMixes = [[0, 'Off'], [0.6, 'Subtle'], [1, 'Theater'], [1.2, 'Immersive']];
-function cinemaMix() {
-  return cinemaMixes.find(([scale]) => scale === user?.cinemaMix) || cinemaMixes[2];
-}
-function chooseMix(scale) {
-  user.cinemaMix = scale;
-  save();
-  window.forkimiCinema?.setMix(cinemaMix()[0]);
-  playerOptions('reverb', true);
-}
-function cinemaSpill() {
-  return [0, 0.55, 1, 1.4].includes(user?.cinemaSpill) ? user.cinemaSpill : 1;
-}
-function chooseSpill(level) {
-  user.cinemaSpill = level;
-  save();
-  window.forkimiCinema?.setSpill(cinemaSpill());
-  playerOptions('spill', true);
-}
-function cinemaAmbilight() {
-  return !!(user && user.cinemaAmbilight);
-}
-function setCinemaAmbilight(on) {
-  if (!user) return;
-  const v = !!on;
-  user.cinemaAmbilight = v;
-  save();
-  window.forkimiCinema?.setAmbilight(v);
-  playerOptions('auditorium', true);
-  notify('Ambilight · ' + (v ? 'On' : 'Off'));
-}
-// IMAX picture: 'fit' shows the whole movie with bars (default), 'fill' crops the edges to cover 100% of the screen.
-function cinemaFill() {
-  return user && user.cinemaScreenFill ? 'fill' : 'fit';
-}
-function setCinemaFill(mode) {
-  if (!user) return;
-  const v = mode === 'fill' ? 'fill' : 'fit';
-  user.cinemaScreenFill = v === 'fill';
-  save();
-  window.forkimiCinema?.setFill(v);
-  playerOptions('cinemafit', true);
-  notify('Cinema picture · ' + (v === 'fill' ? 'Fill screen' : 'Fit (whole movie)'));
+  if (!options.hidden && options.dataset.kind==='settings') playerOptions('settings',true);
 }
 function setVideoFit(mode) {
   user.fitMode = mode === 'cover' || mode === 'fill' || mode === 'stretch' ? mode : 'contain';
@@ -4584,11 +4582,11 @@ function loadVideo(url, isHls = false, source = null) {
       wake();
     });
   };
-  const canNative = !!(video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL'));
-  // Prefer MediaSource on desktop, even when native HLS support is advertised.
+  // Managed Media Source needs remote playback disabled when no AirPlay source is provided.
   let mediaRetries = 0;
   let networkRetries = 0;
   if (isHls && window.Hls && Hls.isSupported()) {
+    if (window.ManagedMediaSource && !window.MediaSource) video.disableRemotePlayback = true;
     hls = new Hls({
       enableWorker: true,
       lowLatencyMode: false,
@@ -4616,39 +4614,7 @@ function loadVideo(url, isHls = false, source = null) {
     };
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       if (attempt !== loadAttempt) return;
-      const mediaSource = window.MediaSource || window.ManagedMediaSource;
-      const levelOk = (item) => {
-        const codec = item.videoCodec;
-        return !codec || !!mediaSource?.isTypeSupported('video/mp4; codecs="' + codec + '"');
-      };
-      const pick = (maxH) => {
-        let best = -1, bestH = -1, bestBr = -1;
-        hls.levels.forEach((item, i) => {
-          if (!levelOk(item)) return;
-          const h = hlsLevelHeight(item);
-          const br = item.bitrate || 0;
-          if (maxH && h > maxH) return;
-          if (h > bestH || (h === bestH && br > bestBr)) {
-            best = i; bestH = h; bestBr = br;
-          }
-        });
-        return best;
-      };
-      // Store resolution, since indexes vary from one HLS playlist to the next.
-      const cap = Number(user.qualityHeight) || 0;
-      let level = pick(cap);
-      if (level < 0 && cap > 0) {
-        // A connection limited to 480p should fall back to the lowest playable
-        // rendition when the new manifest starts at 720p.
-        let lowest = Infinity;
-        hls.levels.forEach((entry, index) => {
-          const height = hlsLevelHeight(entry);
-          if (levelOk(entry) && height < lowest) {
-            level = index;
-            lowest = height;
-          }
-        });
-      }
+      const level=bestRendition(hls.levels,Number(user.qualityHeight)||0);
       if (level < 0) { recoverPlayback(attempt, source); return; }
       // HLS.js filters incompatible codecs when parsing the manifest.
 
@@ -5128,7 +5094,7 @@ function playerOptions(kind, refresh = false) {
   const item = (label, action, on = false) => {
     const link = action.startsWith('playerOptions(');
     const parts = link ? label.split(' · ') : [label];
-    if (kind==='settings' && (label==='Cinema Mode' || label==='Autoplay next episode')) {
+    if (kind==='settings' && (label==='Cinema audio' || label==='Autoplay next episode')) {
       return `<button role="switch" aria-checked="${on}" onclick="${action}">${esc(label)}<i class="playerSwitch"></i></button>`;
     }
     return `<button class="${on ? 'chosen' : ''}" onclick="${action}">${esc(parts[0])}${parts[1] ? `<span class="optionValue">${esc(parts[1])}</span>` : ''}${link ? icon('right',16) : on ? icon('check',16) : ''}</button>`;
@@ -5153,11 +5119,9 @@ function playerOptions(kind, refresh = false) {
       (subItems || '<small>No subtitles loaded yet · try another title or load a VTT file</small>') +
       item('Load WebVTT file', "$('subs').click()");
   } else if (kind === 'captionStyle') {
-    options.innerHTML = '<b>Subtitle size</b>' +
-      captionSizes.map(([v,l])=>item(l,'changeCaptions('+v+')',(user.captionSize||1)===v)).join('') +
-      item('High contrast','changeCaptions(undefined,'+!user.darkCaptions+')',!!user.darkCaptions) +
+    options.innerHTML = '<b>Subtitle appearance</b>' + captionControls() +
       (activeSubCues.length ? `<hr><b>Subtitle timing</b><div class="syncRow"><button aria-label="Earlier by 0.25 seconds" onclick="adjustTiming(-.25)">−</button><output id="syncValue">${subtitleDelay.toFixed(2)} s</output><button aria-label="Later by 0.25 seconds" onclick="adjustTiming(.25)">+</button></div>` + item('Reset timing','adjustTiming(0)') : '') +
-      '<small>For Kip subtitles in the player and IMAX. Timing resets on a new title or episode.</small>';
+      '<small>Timing resets on a new title or episode.</small>';
   } else if (kind === 'marks') {
     const marks = sceneMarks(current.key,episode).sort((a,b)=>a.time-b.time);
     options.innerHTML = '<b>Scene bookmarks</b>' + (localFilename ? '<small>Available for streaming titles.</small>' :
@@ -5185,13 +5149,14 @@ function playerOptions(kind, refresh = false) {
       const levels = hls.levels.map((l, i) => {
         const h = hlsLevelHeight(l);
         return { i, h, br: l.bitrate || 0, codec: (l.videoCodec || l.codecs || '') };
-      }).sort((a, b) => b.h - a.h || b.br - a.br);
+      }).filter(({i})=>supportsLevel(hls.levels[i])).sort((a, b) => b.h - a.h || b.br - a.br);
       const locked = hls.currentLevel >= 0 && !hls.autoLevelEnabled;
-      html += item('Auto', 'setHlsLevel(-1)', !locked);
+      html += item('Highest available', 'setHlsLevel(-2)', user.qualityHeight==null);
+      html += item('Auto', 'setHlsLevel(-1)', user.qualityHeight===0);
       levels.forEach(({ i, h, br, codec }) => {
         const hevc = /hvc1|hev1/i.test(codec);
         const label = (h ? h + 'p' : Math.round(br / 1000) + ' kbps') + (hevc ? ' · HEVC' : '');
-        html += item(label, 'setHlsLevel(' + i + ')', locked && hls.currentLevel === i);
+        html += item(label, 'setHlsLevel(' + i + ')', locked && user.qualityHeight>0 && hls.currentLevel === i);
       });
       if (currentStreams.length > 1) {
         html += '<hr><b>Other servers</b>';
@@ -5204,7 +5169,8 @@ function playerOptions(kind, refresh = false) {
     } else if (currentStreams.length) {
       const src = currentStreams[currentStreamIdx];
       html += '<small>Current: ' + esc((src && (src.qualityLabel || (src.maxHeight > 0 ? src.maxHeight + 'p' : ''))) + (src ? ' · ' + src.provider : '')) + '</small>';
-      html += '<small>Manifest still loading — open Quality again in a second.</small>';
+      html += hls ? '<small>Manifest still loading — open Quality again in a second.</small>' :
+        '<small>'+(video.videoHeight?'Playing at '+video.videoHeight+'p. ':'')+'This browser or source controls the available quality.</small>'+item('Servers',"playerOptions('servers')");
     } else {
       html += '<small>No quality list available yet</small>';
     }
@@ -5227,53 +5193,10 @@ function playerOptions(kind, refresh = false) {
       html += '<small>No alternate servers</small>';
     }
     options.innerHTML = html;
-  } else if (kind === 'reverb') {
-    options.innerHTML = '<b>Theater reverb</b>' + cinemaMixes.map(([scale, label]) =>
-      item(label, 'chooseMix(' + scale + ')', scale === cinemaMix()[0])).join('') +
-      '<small>Adjust the reflections in Cinema Mode. The room follows your scene. Dialogue volume stays the same.</small>';
-  } else if (kind === 'view') {
-    options.innerHTML = '<b>IMAX seat</b>' + Object.entries(cinemaViews).map(([id, label]) =>
-      item(label, "chooseView('" + id + "')", id === cinemaView())).join('') +
-      '<small>Drag to look around. Tap a seat to move. Pinch or scroll to zoom.</small>';
-  } else if (kind === 'spill') {
-    options.innerHTML = '<b>Screen light</b>' + spillLevels.map(([power, label]) =>
-      item(label, 'chooseSpill(' + power + ')', power === cinemaSpill())).join('') +
-      '<small>Adjust the light reflected by the room. Ambilight adds color from the edges of the picture.</small>';
-  } else if (kind === 'cinemascene') {
-    const current = cinemaScene();
-    options.innerHTML =
-      '<b>Cinema scene</b>' +
-      item('IMAX 3D auditorium', "setCinemaScene('imax')", current === 'imax') +
-      item('Classic auditorium', "setCinemaScene('classic')", current === 'classic');
-  } else if (kind === 'cinemasize') {
-    const current = cinemaScreenSize();
-    options.innerHTML =
-      '<b>Cinema screen size</b>' +
-      cinemaSizes
-        .map(([label, size]) => item(label + ' (' + size + 'x)', 'setCinemaScreenSize(' + size + ')', Math.abs(current - size) < 0.01))
-        .join('');
-  } else if (kind === 'cinemafit') {
-    const current = cinemaFill();
-    options.innerHTML =
-      '<b>Cinema picture</b>' +
-      item('Fit · whole movie', "setCinemaFill('fit')", current === 'fit') +
-      item('Fill · crop edges (100% screen)', "setCinemaFill('fill')", current === 'fill');
-  } else if (kind === 'auditorium') {
-    options.innerHTML = '<b>Cinema settings</b>' +
-      item('Cinema scene · ' + (cinemaScene() === 'imax' ? 'IMAX 3D' : 'Classic'), "playerOptions('cinemascene')") +
-      item('Reverb · ' + cinemaMix()[1], "playerOptions('reverb')") +
-      item('Cinema screen size', "playerOptions('cinemasize')") +
-      (cinemaScene() === 'imax' ?
-      item('Seat · ' + cinemaViews[cinemaView()], "playerOptions('view')") +
-      item('Screen light · ' + Math.round(cinemaSpill() * 100) + '%', "playerOptions('spill')") +
-      item('Cinema picture · ' + (cinemaFill() === 'fill' ? 'Fill' : 'Fit'), "playerOptions('cinemafit')") +
-      item('Ambilight · ' + (cinemaAmbilight() ? 'On' : 'Off'), 'setCinemaAmbilight(' + !cinemaAmbilight() + ')', cinemaAmbilight()) +
-      '<small>Seat, screen light, picture and Ambilight apply to IMAX 3D.</small>' : '');
   } else {
     options.innerHTML =
       '<b>Playback</b>' +
-      item('Cinema Mode', 'window.forkimiCinema?.toggle()', !!user.cinemaMode) +
-      item('Cinema settings', "playerOptions('auditorium')") +
+      item('Cinema audio', 'toggleCinemaAudio()', !!user.cinemaAudio) +
       item('Speed · ' + user.rate + '×', "playerOptions('speed')") +
       item('Quality · ' + (user.qualityHeight===0?'Auto':user.qualityHeight?user.qualityHeight+'p':'Highest'), "playerOptions('quality')") +
       item('Picture size · ' + (user.fitMode==='stretch'?'Stretch':['fill','cover'].includes(user.fitMode)?'Fill':'Fit'), "playerOptions('fit')") +
@@ -5287,9 +5210,8 @@ function playerOptions(kind, refresh = false) {
       '<hr><details class="keys"><summary>Keyboard shortcuts</summary><small>Space / K · Play or pause<br>← → · Seek 10 seconds<br>↑ ↓ · Volume &nbsp; M · Mute<br>C · Captions &nbsp; F · Fullscreen<br>B · Save scene<br>N · Next episode &nbsp; Esc · Close</small></details>';
   }
   if (kind !== 'settings') {
-    const room = ['view', 'reverb', 'spill', 'cinemascene', 'cinemasize', 'cinemafit'].includes(kind);
-    const parent = room ? 'auditorium' : kind==='captionStyle' ? 'tracks' : 'settings';
-    const label = room ? 'Cinema settings' : kind==='captionStyle' ? 'Audio & subtitles' : 'Settings';
+    const parent = kind==='captionStyle' ? 'tracks' : 'settings';
+    const label = kind==='captionStyle' ? 'Audio & subtitles' : 'Settings';
     options.innerHTML = '<button class="menuBack" onclick="playerOptions(\'' + parent + '\')">' + icon('left', 16) + label + '</button>' + options.innerHTML;
   }
   options.scrollTop = previousScroll;
@@ -5332,7 +5254,7 @@ function exitPlayer() {
   record();
   player.hidden = true;
   $('toast').hidden = true;
-  window.forkimiCinema?.close();
+  syncCinemaAudio();
   if (document.fullscreenElement) document.exitFullscreen();
   queuePresence();
   resetMedia();
@@ -5346,7 +5268,7 @@ function refreshWatching() {
   if (route === 'list') applyResults();
   if ($('rows') && $('rail0')) {
     const anchor = $('rail0').getBoundingClientRect().top;
-    const ongoing = user.history.filter((x) => route === 'home' || x.type === route);
+    const ongoing = user.history.filter((x) => route === 'home' || x.type === route || (route==='anime' && isAnime(x)));
     let ongoingRail = $('ongoing');
     if (ongoing.length) {
       if (!ongoingRail) {
@@ -5588,103 +5510,16 @@ function startup() {
   timer = setTimeout(finish, 1740);
 }
 startup();
-// Cinema Mode host bindings: the existing player element, helpers and state.
-window.VANTA_PLAYER = {
-  video,
-  player,
-  notify,
-  captions,
-  full,
-  isPlayerOptionsOpen: () => !options.hidden,
-  getCustomSubtitleText: () => $('subOverlay').textContent || '',
-  getCustomSubtitleLanguage: () => (activeSubCues.length ? activeSubLang || 'on' : 'off'),
-  getTitle: () => $('playerTop').querySelector('b')?.textContent || 'Kip Cinema',
-  getCinemaScreenSize: () => (user ? cinemaScreenSize() : 1.25),
-  setCinemaScene,
-  getCinemaMix: () => cinemaMix()[0],
-  getCinemaView: cinemaView,
-  getCinemaSpill: cinemaSpill,
-  getCinemaScene: () => (user ? cinemaScene() : 'imax'),
-  getCinemaAmbilight: () => (user ? cinemaAmbilight() : false),
-  getCinemaFill: () => (user ? cinemaFill() === 'fill' : false),
-  setCinemaPreference: (enabled) => {
-    if (!user) return;
-    if (player.hidden) return;
-    user.cinemaMode = enabled;
-    $('cinemaBtn')?.setAttribute('aria-pressed', String(enabled));
-    if (!options.hidden && options.dataset.kind === 'settings') playerOptions('settings', true);
-    save();
-  },
-};
 </script>
 <script type="module">
-  import { installForkimiCinema } from './cinema/forkimi-bridge.ts';
+  import { attachCinemaAudio } from './cinema/cinema-audio.ts';
 
-  const bindings = window.VANTA_PLAYER;
-  let cinemaInstallation = null;
-  let pendingScene = null;
-
-  function ensureCinema() {
-    if (cinemaInstallation) return cinemaInstallation;
-    if (!bindings) return null;
-    cinemaInstallation = installForkimiCinema({
-      video: bindings.video,
-      player: bindings.player,
-      notify: bindings.notify,
-      captions: bindings.captions,
-      full: bindings.full,
-      isPlayerOptionsOpen: bindings.isPlayerOptionsOpen,
-      getCustomSubtitleText: bindings.getCustomSubtitleText,
-      getCustomSubtitleLanguage: bindings.getCustomSubtitleLanguage,
-      getTitle: bindings.getTitle,
-      getScreenSize: bindings.getCinemaScreenSize,
-      getMix: bindings.getCinemaMix,
-      getView: bindings.getCinemaView,
-      getSpill: bindings.getCinemaSpill,
-      getScene: bindings.getCinemaScene,
-      getAmbilight: bindings.getCinemaAmbilight,
-      getFill: bindings.getCinemaFill,
-      onSettingChange: bindings.setCinemaPreference,
-    });
-    if (pendingScene) cinemaInstallation?.setScene(pendingScene);
-    pendingScene = null;
-    return cinemaInstallation;
-  }
-
-  // Three.js scene construction is lazy: it only happens on the first entry.
-  window.forkimiCinema = {
-    open() {
-      ensureCinema()?.open();
-    },
-    close() {
-      cinemaInstallation?.close();
-    },
-    toggle() {
-      ensureCinema()?.toggle();
-    },
-    syncTitle() {
-      cinemaInstallation?.syncTitle();
-    },
-    setMix(scale) { cinemaInstallation?.setMix(scale); },
-    setView(view) { cinemaInstallation?.setView(view); },
-    setSpill(level) { cinemaInstallation?.setSpill(level); },
-    setScreenSize(size) {
-      cinemaInstallation?.setScreenSize(size);
-    },
-    setScene(scene) {
-      if (!cinemaInstallation) pendingScene = scene === 'classic' ? 'classic' : 'imax';
-      cinemaInstallation?.setScene(scene === 'classic' ? 'classic' : 'imax');
-    },
-    setAmbilight(on) {
-      cinemaInstallation?.setAmbilight(!!on);
-    },
-    setFill(mode) {
-      cinemaInstallation?.setFill(mode === 'fill');
-    },
-    destroy() {
-      cinemaInstallation?.destroy();
-      cinemaInstallation = null;
-      pendingScene = null;
-    },
+  let audio;
+  window.kipAudio = (enabled, mix) => {
+    if (!enabled) return audio?.setPreset(null);
+    audio ??= attachCinemaAudio(document.getElementById('video'), notify);
+    audio.setMix(mix);
+    audio.setPreset('imax');
   };
+  if (!player.hidden) syncCinemaAudio();
 </script></body></html>

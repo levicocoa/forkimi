@@ -1,11 +1,11 @@
 # Kip
 
-Kip is the web app in forkimi. It shares `index.html` with the VANTA desktop app. The web rename keeps the existing `vanta-1` profile data, shared links and `window.VANTA_PLAYER` cinema integration intact.
+Kip is the web app in forkimi. It shares `index.html` with the VANTA desktop app. The web rename keeps the existing `vanta-1` profile data and shared links intact.
 
 ## Watching on the web
 
 - Open **Profile → Settings** or press **`,`** while browsing. Changes save automatically for this profile in this browser. Preview six themes, resize posters, or turn off trailers and automatic slides.
-- In **Playback**, set defaults for quality, speed, sound and framing, or hide spoilers for unwatched episodes. Preview subtitle size and contrast in **Subtitles**. Quality and language choices depend on the tracks available.
+- In **Playback**, set defaults for quality, speed and framing, or hide spoilers for unwatched episodes. Preview subtitle styles in **Subtitles**. Quality and language choices depend on the tracks available.
 - **Profile** lets you stop saving searches and clear saved searches, progress or bookmarks separately. Each action asks for confirmation. Resetting preferences keeps your list, viewing history and bookmarks.
 - Click, tap, or press Escape, Enter or Space to skip the silent startup animation. Profile settings let you turn it off. Reduced motion skips it too.
 - Choose a featured thumbnail, swipe the banner on a phone, or pause the slideshow. Use **See all** to expand a row. Hover over or focus a poster to save it with **+**. Touch screens show the button directly.
@@ -13,17 +13,18 @@ Kip is the web app in forkimi. It shares `index.html` with the VANTA desktop app
 - **My List** groups Saved, Favorites, Continue and Watched for each profile. You can favorite a title and mark it watched independently. Movies become watched at 98% completion. Finishing one episode never marks the whole series watched.
 - Press **B** or use the bookmark menu to save a scene in a stream. Revisit it from the title page or jump to and remove it from the player. Local files stay out of bookmarks and watch history.
 - Click the duration to toggle time remaining. In player settings, set a sleep timer for 15–90 minutes or stop at the end of the current title before autoplay. Exiting the player clears the timer.
-- Under **Audio and subtitles → Subtitle appearance & sync**, adjust Kip subtitle size, contrast and timing. Timing changes in 0.25 second steps and resets on the next title or episode. Native tracks and Classic’s own caption rendering use separate styles.
+- Under **Audio and subtitles → Subtitle appearance & sync**, adjust Kip subtitle size, font, weight, color, edge, background, position and timing. Timing changes in 0.25 second steps and resets on the next title or episode. Native track styling depends on the browser.
 
 - Pick a profile to see its Continue Watching row. The info button opens resume, start over, removal and sharing actions. Starting over keeps the current TV episode. My List stays separate from viewing history.
 - Press / for Search and Enter to run a query immediately. Search and My List have type, decade, rating and ordering controls. The six most recent searches are saved locally per profile and can be cleared on Search.
 - Copy a link from title details. For example, `?tmdb=940009` opens a movie after profile selection and `?tmdb=1399&type=tv` opens a series. Links include only the catalog ID and type. Back and Forward navigate title details.
 - **Episodes** on the title page and in the player shows stills, runtimes and saved progress per profile. Expand the upcoming date for the season schedule. Only episodes with a valid catalog air date on or before your local date can start, including through Next and autoplay. Air dates do not specify a release hour or guarantee a stream. Next can cross into the following season.
 - Play, Space and video taps never prompt for a file during loading or failure. Use **Retry servers**, **Episodes**, or the back arrow. Local video is only available through the explicit **Open video file** setting.
-- The player gear includes Cinema settings, remembered HLS quality, and optional TV autoplay. Dismiss Up Next to skip automatic advancement. The player remembers audio and caption preferences when matching tracks are available. Use Retry servers if playback fails.
-- Cinema Mode starts in IMAX 3D. Choose a seat, drag to look around, scroll or pinch to zoom, and press Escape to leave. Under Cinema settings, adjust screen light, Ambilight, framing and reverb, or select Classic. See [the integration guide](cinema/FORKIMI_INTEGRATION.md) for the rendering and sound contracts.
+- The player gear includes Cinema audio, remembered HLS quality, and optional TV autoplay. Dismiss Up Next to skip automatic advancement. The player remembers audio and caption preferences when matching tracks are available. Use Retry servers if playback fails.
+- **Cinema audio** on the player or in **Settings → Audio** adds reverb to normal playback. Choose Subtle, Theater or Immersive. It defaults to off. The old 3D auditoriums are no longer imported by the site.
+- **Anime** opens Japanese animation series and film shelves. Leaving the tab restores your regular theme. Home highlights released movies and scripted series. Search still covers the full catalog.
 
-Run `npm.cmd test`, `npx.cmd tsc -p cinema/tsconfig.json` and `npm.cmd run build` from the repository root on Windows. Local Vite proxies the API. EdgeOne uses the root middleware for production.
+Run `npm.cmd test`, `npx.cmd tsc -p cinema/tsconfig.json` and `npm.cmd run build` from the repository root on Windows. Local Vite proxies the API. EdgeOne uses the root middleware for production. Netlify uses the API rewrite in `public/_redirects`, copied into `dist` during the build. HTTPS pages upgrade insecure playlist URLs. Servers are ranked by reported resolution, then provider preference. Native HLS browsers may adapt playback quality automatically.
 
 ## Discord setup
 

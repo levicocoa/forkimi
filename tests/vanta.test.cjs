@@ -154,6 +154,7 @@ test('subtitle timing adjusts both ways, clamps at ten seconds, and styles persi
   const lines={textContent:'',replaceChildren(){this.textContent=''},append(el){this.textContent=el.textContent}};
   const c=run('let subtitleDelay =','function startSubClock(', {user:{},player:{style:{setProperty(){}}},
     document:{createElement:()=>({})},$:id=>id==='subOverlay'?lines:{},video:{currentTime:2.1}});
+  vm.runInContext(html.slice(html.indexOf('const captionSizes ='),html.indexOf('const languages =')),c);
   vm.runInContext("activeSubCues=[{start:2,end:3,text:'<i>Hello</i> <literal>'}]",c);
   c.styleCaptions(1.25,true); assert.equal(c.user.captionSize,1.25); assert.equal(c.user.darkCaptions,true);
   c.adjustTiming(0); assert.equal(lines.textContent,'Hello <literal>');

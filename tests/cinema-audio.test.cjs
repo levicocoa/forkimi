@@ -353,7 +353,7 @@ test('a non-CORS URL stays native and a failed wet effect leaves the dry path co
   }
 });
 
-test('cinema sound is wired to Cinema Mode only and never touches playback sources', () => {
+test('cinema sound remains isolated from the player and never touches playback sources', () => {
   // Same rule as the cinema scenes: the existing video element is the only media element.
   for (const [name, src] of [['audio engine', engine], ['bridge', bridge]]) {
     assert.doesNotMatch(src, /\.src\s*=|removeAttribute\(['"]src['"]\)|createElement\(['"](video|audio)['"]\)|new Hls|\.load\(\)/, `${name} touches the movie element`);
@@ -393,6 +393,7 @@ test('cinema sound is wired to Cinema Mode only and never touches playback sourc
   // The classic and IMAX presets line up with the two auditoriums.
   assert.match(engine, /export type CinemaAudioPreset = ReverbPresetName;/);
   assert.match(bridge, /audio\.setPreset\(currentScene\);/);
-  // index.html's module script still starts with the bridge import the tests expect.
-  assert.match(html, /<script type="module">\s*import \{ installForkimiCinema \} from '\.\/cinema\/forkimi-bridge\.ts';/);
+  assert.ok(html.includes("import { attachCinemaAudio } from './cinema/cinema-audio.ts';"));
+  assert.ok(html.includes("audio.setPreset('imax')"));
+  assert.ok(html.includes('audio.setMix(mix)'));
 });

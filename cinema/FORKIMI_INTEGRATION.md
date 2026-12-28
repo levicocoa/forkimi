@@ -1,3 +1,5 @@
+> **Current web integration** — Kip imports only `attachCinemaAudio` from `cinema-audio.ts`. The per-profile Cinema audio toggle uses the IMAX impulse response and fades the wet mix to zero on disable or player exit. The 3D scene and bridge instructions below describe the retired integration, retained for module reference.
+
 # Cinema Mode integration for `levicocoa/forkimi`
 
 Repository inspected: <https://github.com/levicocoa/forkimi>  

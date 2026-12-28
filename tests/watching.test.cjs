@@ -7,16 +7,16 @@ const section = (a, b) => html.slice(html.indexOf(a), html.indexOf(b, html.index
 test('each catalog request resolves to its own rail with Continue Watching present', async () => {
   const nodes = { rows: {} };
   const context = vm.createContext({
-    main: {}, route: 'home', fallback: [], dune: {}, state: { active: 0 }, version: 1,
+    localDay:()=> '2026-12-28',main: {}, route: 'home', fallback: [], dune: {}, state: { active: 0 }, version: 1,
     user: { history: [{ type: 'movie', id: 1 }], list: [] },
     row(name, id, items) { nodes[id] = { name, innerHTML: items && 'Resume' }; }, $: id => nodes[id], cards: xs => xs[0].title || 'Resume',
     hero() {}, loadTitleLogo() {}, railState() {}, document: { querySelectorAll: () => [] },
-    fetchItems: async path => [{ poster: true, title: path }],
+    fetchItems: async path => [{ poster: true, title: path, released:"2025-01-01",desc:"Plot" }],
   });
-  vm.runInContext(section('function browse(', 'function showList(') + ';browse(1)', context);
+  vm.runInContext(section('function animeFilter(', 'function showList(') + ';browse(1)', context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(nodes.ongoing.innerHTML, 'Resume');
-  assert.equal(nodes.rail2.innerHTML, 'tv/popular');
+  assert.equal(nodes.rail2.innerHTML, 'discover/tv');
   for (const node of Object.values(nodes)) if (node.name) assert.ok(node.innerHTML, node.name);
 });
 
@@ -105,4 +105,47 @@ test('switching servers preserves time and retry refreshes only the active sessi
   c.player.hidden = true;
   c.retryServers();
   assert.equal(c.loadAttempt, 5);
+});
+
+test('home shelves prioritize released movies and keep unscripted TV out',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(section('function animeFilter(', 'function browse('),ctx);
+  const today='2026-12-28', rows=ctx.catalogRows('home',null,today);
+  assert.equal(rows[0][1],'discover/movie');
+  assert.ok(rows.every(([,path,type,params])=>path==='discover/'+type && params.include_adult===false && params['vote_count.gte']>=80));
+  const title={desc:'Plot',poster:'/cover',released:today,genres:[18]};
+  assert.ok(ctx.shelfEligible(title,false,today));
+  for(const genre of [10767,10764,10763,10766,99])assert.ok(!ctx.shelfEligible({...title,genres:[genre]},false,today));
+  assert.ok(!ctx.shelfEligible({...title,released:'2027-01-01'},false,today));
+});
+
+test('Kip Anime uses Japanese animation queries on both movie and series shelves',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(section('function animeFilter(', 'function browse('),ctx);
+  const rows=ctx.catalogRows('anime',null,'2026-12-28');
+  assert.deepEqual([...new Set(rows.map(row=>row[2]))],['tv','movie']);
+  assert.ok(rows.every(([,,type,params])=>params.with_original_language==='ja' && params.with_genres.split(',').includes('16')));
+  assert.ok(ctx.isAnime({language:'ja',genres:[16,35]}));
+  assert.ok(!ctx.isAnime({language:'ja',genres:[35]}));
+  assert.ok(!ctx.isAnime({language:'en',genres:[16]}));
+  assert.ok(html.includes("classList.toggle('anime',route==='anime')"));
+});
+
+test('trailer keeps artwork until playback and restores it on pause, buffering and end',async()=>{
+  let handler,visible=false,removed=false;
+  const frame={contentWindow:{},addEventListener(){}};
+  const preview={append(){},remove(){removed=true},classList:{add(){visible=true},remove(){visible=false}}};
+  const ctx=vm.createContext({URLSearchParams,location:{origin:'https://example.test'},detailId:5,
+    api:async()=>({results:[{site:'YouTube',key:'clip',type:'Trailer'}]}),modal:{open:true,querySelector:()=>({append(){}})},
+    document:{createElement:t=>t==='iframe'?frame:preview},window:{addEventListener:(_,f)=>handler=f,removeEventListener(){}},
+    setInterval(){},setTimeout(){},clearInterval(){},clearTimeout(){}});
+  vm.runInContext(section('async function loadTrailer(', 'function readTitleLink('),ctx);
+  await ctx.loadTrailer({id:4,type:'movie'},5);
+  function send(playerState,currentTime,origin='https://www.youtube-nocookie.com'){
+    handler({origin,source:frame.contentWindow,data:JSON.stringify({event:'infoDelivery',info:{playerState,currentTime,duration:50}})});
+  }
+  send(1,4,'https://other.test');assert.equal(visible,false);
+  send(1,.3);assert.equal(visible,false);send(1,2);assert.equal(visible,true);
+  send(2,3);assert.equal(visible,false);send(1,3);send(3,4);assert.equal(visible,false);
+  send(1,49.5);assert.ok(removed);assert.ok(frame.src.includes('controls=0'));
 });

@@ -147,3 +147,37 @@ label.prefRow { cursor:pointer }
   .settingsPanel .close { top:12px }
   .prefHead { height:48px }
 }
+
+#player #subOverlay, #captionDemo span {
+  font-family:var(--captionFont); font-weight:var(--captionWeight); color:var(--captionColor);
+  text-shadow:var(--captionEdge); overflow-wrap:anywhere;
+}
+#player #subOverlay { font-size:calc(clamp(1.15rem,2.4vw,2rem) * var(--captionSize,1)) }
+#player #subOverlay span, #captionDemo span { background:var(--captionBack) }
+#player video::cue { background:var(--captionBack); color:var(--captionColor); text-shadow:var(--captionEdge); font-family:var(--captionFont); font-weight:var(--captionWeight); font-size:calc(clamp(1.15rem,2.4vw,2rem) * var(--captionSize,1)) }
+#player.idle #subOverlay { bottom:max(var(--captionPosition,6%),env(safe-area-inset-bottom)) }
+#player:not(.idle) #subOverlay { bottom:max(var(--captionPosition,6%),clamp(100px,16vh,190px)) }
+#captionDemo { position:sticky; top:0; z-index:2; padding:0; height:172px; box-shadow:0 -4px 0 var(--panel) }
+#captionDemo img { object-fit:cover }
+#captionDemo span { position:absolute; bottom:var(--captionPosition); font-size:calc(1em * var(--captionSize)); max-width:95%; line-height:1.2; transition:bottom .18s,font-size .18s }
+#playerMenu .prefRow { padding:6px 12px; min-height:46px; gap:6px; font-size:13px }
+#playerMenu .prefSelect select { min-width:108px; font-size:12px; height:34px }
+@media(max-height:590px) { #captionDemo { position:relative } }
+
+/* Anime is a local variation of the active theme. */
+body.anime { --bg:#0e0b17; --panel:#1d1829; --wash:#51304c; --accent:#ffa373 }
+.anime header .brand { gap:5px }
+.anime .brand em { font-size:.72em; font-weight:650; font-style:normal; color:var(--accent); letter-spacing:-.045em }
+.anime header.solid { background:#0e0b17fa }
+.anime .hero .shade { background:linear-gradient(0deg,var(--bg),transparent 46%),linear-gradient(90deg,#100820d6,transparent 77%) }
+.anime .rowhead h2 { border-left:3px solid var(--accent); padding-left:10px }
+.anime .feature .primary { box-shadow:0 4px 24px #ff835428 }
+@media(max-width:900px) {
+  .anime .hero .shade { background:linear-gradient(0deg,var(--bg) 13%,#0e0b17a8 52%,transparent 84%) }
+  header .nav { gap:8px }
+}
+@media(max-width:380px) {
+  .nav button { font-size:10.5px }
+  header .nav { gap:6px }
+  .anime .tools .pickTool { display:none }
+}

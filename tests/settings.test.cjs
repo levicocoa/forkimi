@@ -14,18 +14,17 @@ function setup() {
   const nodes = {imaxOptions:{},prefStatus:{classList:{toggle(){}}}};
   const body = {dataset:{},classList:{toggle(){}}};
   const calls = [];
-  const room = Object.fromEntries(['Scene','ScreenSize','Ambilight','Fill','Mix','Spill','View'].map(name=>
-    ['set'+name,value=>calls.push([name,value])]));
+  const room = (...args)=>calls.push(args);
   const c=vm.createContext({
     icons:{},icon:()=>'',esc:String,avatar:()=>'',matchMedia:()=>({matches:false}),motion(){},
-    document:{body,querySelectorAll:()=>[]},modal:{querySelectorAll:()=>[]},window:{forkimiCinema:room},
+    document:{body,querySelectorAll:()=>[]},modal:{querySelectorAll:()=>[]},window:{kipAudio:room},player:{hidden:true},
     $:id=>nodes[id],preferredSubLang:'en',saves:0,save(){c.saves++;return true},
     heroPaused:false,railState(){},queueHero(){},speeds:[.5,1,1.5],
   });
   vm.runInContext([
     block('const makeProfile =','let state;'),
     block('const settingPages =','// HTML5 player.'),
-    block('const cinemaSizes =','function setVideoFit('),
+    block('function soundMix()','function setVideoFit('),
     block('function rememberQuery(','function runQuery('),
     block('function toggleCarousel(','function filmstrip('),
   ].join('\n'),c);
@@ -89,26 +88,27 @@ test('playback choices preserve numbers and distinguish adaptive, highest and ca
 
 test('caption preview and preferences match the player and normalize provider tags',()=>{
   const {c,set,nodes}=setup();
-  const sample={style:{},classList:{toggle(_,on){sample.dark=on}}};
-  nodes.captionDemo={querySelector:()=>sample};
+  const style={};nodes.captionDemo={style:{setProperty:(k,v)=>style[k]=v}};
   set('captionsOn',false);assert.equal(c.user.captionsOff,true);
-  set('captionsOn',true);set('captionSize',1.25);set('darkCaptions',true);set('subtitleLanguage','es');
+  set('captionsOn',true);set('captionSize',1.25);set('captionBack',.88);set('subtitleLanguage','es');
+  set('captionColor','yellow');set('captionFont','mono');set('captionEdge','line');set('captionWeight',900);set('captionPosition',12);
   assert.equal(c.user.captionsOff,false);assert.equal(c.preferredSubLang,'es');
-  assert.equal(sample.style.fontSize,'1.25em');assert.equal(sample.dark,true);
+  assert.equal(style['--captionSize'],1.25);assert.equal(style['--captionBack'],'rgba(0,0,0,0.88)');
+  assert.equal(style['--captionColor'],'#ffe556');assert.equal(style['--captionPosition'],'12%');
+  assert.equal(style['--captionFont'],'monospace');assert.equal(style['--captionWeight'],900);assert.match(style['--captionEdge'],/black/);
   for (const [provider,code] of [['spa','es'],['sp','es'],['pt-BR','pt'],['deu','de'],['JPN','ja'],['hun','hu'],['zh_Hant','zh']]) {
     assert.equal(c.trackLanguage(provider),code);
   }
   assert.match(c.subtitlePrefs(),/value="es" selected/);
 });
 
-test('cinema preferences update the bridge without opening a room or the player menu',()=>{
-  const {c,set,nodes,calls}=setup();
-  set('cinemaScene','classic');assert.ok(nodes.imaxOptions.hidden);
-  set('cinemaScene','imax');assert.ok(!nodes.imaxOptions.hidden);
-  set('cinemaScreenSize',1.5);set('cinemaMix',0);set('cinemaSpill',.55);set('cinemaScreenFill',true);
-  set('cinemaView','booth');set('cinemaAmbilight',true);set('cinemaMode',true);
-  assert.deepEqual(Object.fromEntries(calls),{Scene:'imax',ScreenSize:1.5,Mix:0,Spill:.55,Fill:'fill',View:'booth',Ambilight:true});
-  assert.match(c.cinemaPrefs(),/name="cinemaMode"[^>]*checked/);
+test('audio preferences update profile without starting playback',()=>{
+  const {c,set,calls}=setup();
+  set('cinemaAudio',true);set('cinemaMix',1.2);set('audioLanguage','ja');set('volume',0);
+  assert.equal(c.soundMix(),1.2);assert.deepEqual(calls,[]);
+  assert.match(c.audioPrefs(),/name="cinemaAudio"[^>]*checked/);
+  assert.match(c.audioPrefs(),/value="ja" selected/);
+  assert.match(c.audioPrefs(),/>0%<\/output>/);
 });
 
 test('search privacy suppresses recording and display without deleting saved searches',()=>{

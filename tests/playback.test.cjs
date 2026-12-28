@@ -111,3 +111,20 @@ test('fatal master playlist failure skips the broken server immediately',()=>{
   p.events.error(null,{fatal:true,type:'network',details:'manifestLoadError'});
   assert.equal(p.recoveries(),1);
 });
+
+test('Highest available clears a remembered cap and honors device codec support and bitrate',()=>{
+  const {context:c}=player();
+  Object.assign(c,{currentStreamIdx:0,currentStreams:[{}],save(){},options:{}});
+  vm.runInContext(html.slice(html.indexOf('function setHlsLevel('),html.indexOf('function soundMix(')),c);
+  c.user.qualityHeight=480;
+  c.hls.levels.push({height:1080,videoCodec:'avc1',bitrate:1e6},{height:1080,videoCodec:'avc1',bitrate:3e6});
+  c.setHlsLevel(-2);
+  assert.equal(c.hls.currentLevel,3);
+  assert.ok(!Object.hasOwn(c.user,'qualityHeight'));
+  c.window.ManagedMediaSource={isTypeSupported:()=>true};
+  delete c.window.MediaSource;
+  c.loadVideo('https://example.test/master.m3u8',true);
+  assert.equal(c.video.disableRemotePlayback,true);
+  c.setHlsLevel(-2);
+  assert.equal(c.hls.currentLevel,1);
+});

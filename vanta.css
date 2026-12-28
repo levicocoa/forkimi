@@ -356,7 +356,7 @@ summary.premiere svg:last-child { margin-left:auto; transition:transform .3s var
 
 /* Playback chrome */
 #player { --edge:clamp(16px,3.2vw,68px) }
-#player:not(.cinema-active) #still { z-index:0; pointer-events:none; filter:brightness(.65) saturate(.78); opacity:.68 }
+#player #still { z-index:0; pointer-events:none; filter:brightness(.65) saturate(.78); opacity:.68 }
 #player:has(#sourceBox:not([hidden])):before { z-index:1; background:#05060980 }
 #player .bar,#player .center,#upNext { z-index:7 }
 #player #playerTop { pointer-events:none; background:linear-gradient(#000c,transparent); padding-top:max(16px,3.5vh,env(safe-area-inset-top)) }
@@ -409,7 +409,6 @@ summary.premiere svg:last-child { margin-left:auto; transition:transform .3s var
   #controls .playTools .icon,#controls .volumeGroup .icon { width:40px }
   #playerTop small { font-size:12px }
   #player .time { font-size:11px }
-  #player.cinema-imax:not(.idle) #subOverlay { bottom:32dvh }
   #player .bar { padding-inline:14px }
   #player #playerMenu:not([data-kind=episodes]) { right:4vw; bottom:98px }
   #player:has(#playerMenu:not([hidden])) #sourceBox { visibility:hidden }
