@@ -3673,6 +3673,7 @@ function paintCaptions(target) {
   for (const [key,,initial,choices] of captionFields) {
     const choice = choices.find(([v])=>v===captionValue(key,initial)) || choices.find(([v])=>v===initial);
     const value = choice[2] ?? choice[0];
+    if (key==='captionPosition') target.classList.toggle('captionsTop',value===78);
     target.style.setProperty('--'+key,key==='captionBack'?'rgba(0,0,0,'+value+')':key==='captionPosition'?value+'%':value);
   }
 }

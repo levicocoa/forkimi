@@ -88,13 +88,15 @@ test('playback choices preserve numbers and distinguish adaptive, highest and ca
 
 test('caption preview and preferences match the player and normalize provider tags',()=>{
   const {c,set,nodes}=setup();
-  const style={};nodes.captionDemo={style:{setProperty:(k,v)=>style[k]=v}};
+  const style={};nodes.captionDemo={classList:{toggle:(key,on)=>style[key]=on},style:{setProperty:(k,v)=>style[k]=v}};
   set('captionsOn',false);assert.equal(c.user.captionsOff,true);
   set('captionsOn',true);set('captionSize',1.25);set('captionBack',.88);set('subtitleLanguage','es');
   set('captionColor','yellow');set('captionFont','mono');set('captionEdge','line');set('captionWeight',900);set('captionPosition',12);
   assert.equal(c.user.captionsOff,false);assert.equal(c.preferredSubLang,'es');
   assert.equal(style['--captionSize'],1.25);assert.equal(style['--captionBack'],'rgba(0,0,0,0.88)');
   assert.equal(style['--captionColor'],'#ffe556');assert.equal(style['--captionPosition'],'12%');
+  set('captionPosition',78);assert.equal(style.captionsTop,true);
+  set('captionPosition',6);assert.equal(style.captionsTop,false);
   assert.equal(style['--captionFont'],'monospace');assert.equal(style['--captionWeight'],900);assert.match(style['--captionEdge'],/black/);
   for (const [provider,code] of [['spa','es'],['sp','es'],['pt-BR','pt'],['deu','de'],['JPN','ja'],['hun','hu'],['zh_Hant','zh']]) {
     assert.equal(c.trackLanguage(provider),code);

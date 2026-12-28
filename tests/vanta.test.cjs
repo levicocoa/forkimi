@@ -152,7 +152,7 @@ test('bookmarks stay with the right profile, episode and second, and can be play
 
 test('subtitle timing adjusts both ways, clamps at ten seconds, and styles persist without interpreting markup', () => {
   const lines={textContent:'',replaceChildren(){this.textContent=''},append(el){this.textContent=el.textContent}};
-  const c=run('let subtitleDelay =','function startSubClock(', {user:{},player:{style:{setProperty(){}}},
+  const c=run('let subtitleDelay =','function startSubClock(', {user:{},player:{classList:{toggle(){}},style:{setProperty(){}}},
     document:{createElement:()=>({})},$:id=>id==='subOverlay'?lines:{},video:{currentTime:2.1}});
   vm.runInContext(html.slice(html.indexOf('const captionSizes ='),html.indexOf('const languages =')),c);
   vm.runInContext("activeSubCues=[{start:2,end:3,text:'<i>Hello</i> <literal>'}]",c);

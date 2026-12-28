@@ -117,7 +117,7 @@ label.prefRow { cursor:pointer }
 #captionDemo img { position:absolute; inset:0; width:100%; height:100%; z-index:-1 }
 #captionDemo { position:relative; isolation:isolate; overflow:hidden; display:flex; align-items:flex-end; justify-content:center; padding:20px 12px; min-height:164px; background:linear-gradient(150deg,var(--wash),var(--sky)); background-size:cover; background-position:center; border-radius:14px; margin-bottom:14px; font-size:19px; font-weight:750; text-align:center }
 #captionDemo span { color:white; background:#0007; border-radius:4px; padding:3px 10px; text-shadow:0 1px 4px black; transition:font-size .2s,background .2s }
-#captionDemo span.solid { background:#000e }
+
 @media(max-width:740px) {
   #modal.settingsPanel { width:100%; max-width:100%; height:100dvh; max-height:100dvh; border:0; border-radius:0; padding-top:env(safe-area-inset-top); grid-template-columns:100%; grid-template-rows:auto minmax(0,1fr) }
   .settingsPanel .close { top:calc(12px + env(safe-area-inset-top)); right:14px; height:40px; width:40px }
@@ -160,6 +160,9 @@ label.prefRow { cursor:pointer }
 #captionDemo { position:sticky; top:0; z-index:2; padding:0; height:172px; box-shadow:0 -4px 0 var(--panel) }
 #captionDemo img { object-fit:cover }
 #captionDemo span { position:absolute; bottom:var(--captionPosition); font-size:calc(1em * var(--captionSize)); max-width:95%; line-height:1.2; transition:bottom .18s,font-size .18s }
+#captionDemo.captionsTop span { bottom:auto; top:6% }
+#player.captionsTop #subOverlay { bottom:auto; top:max(6%,env(safe-area-inset-top)) }
+#player.captionsTop:not(.idle) #subOverlay { top:max(74px,9%) }
 #playerMenu .prefRow { padding:6px 12px; min-height:46px; gap:6px; font-size:13px }
 #playerMenu .prefSelect select { min-width:108px; font-size:12px; height:34px }
 @media(max-height:590px) { #captionDemo { position:relative } }
