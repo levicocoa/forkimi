@@ -1,0 +1,1 @@
+/api/*  https://movies.go.altare.global/api/:splat  200

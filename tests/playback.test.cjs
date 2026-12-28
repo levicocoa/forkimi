@@ -105,3 +105,9 @@ test('a late playlist cannot resume playback after sleep timer expiry', () => {
   p.events.manifest();
   assert.equal(plays,1);
 });
+
+test('fatal master playlist failure skips the broken server immediately',()=>{
+  const p = player();
+  p.events.error(null,{fatal:true,type:'network',details:'manifestLoadError'});
+  assert.equal(p.recoveries(),1);
+});

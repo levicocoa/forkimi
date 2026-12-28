@@ -8,6 +8,14 @@ const TMDB_API_KEY = 'c0d467086e3367303c40e0d066ad6ce1';
 const STREAM_API_FALLBACK = 'https://movies.go.altare.global';
 const bundledDesktop = window.location.hostname === 'tauri.localhost' || window.location.protocol === 'tauri:';
 let STREAM_API = window.VANTA_API_ORIGIN || (bundledDesktop ? STREAM_API_FALLBACK : '');
+// Some proxied HLS playlists contain absolute HTTP variant, key or segment URLs.
+// Cover native HLS as well as hls.js without rewriting signed query parameters.
+if (location.protocol === 'https:') {
+  const policy = document.createElement('meta');
+  policy.httpEquiv = 'Content-Security-Policy';
+  policy.content = 'upgrade-insecure-requests';
+  document.head.append(policy);
+}
 const STREAM_CACHE = new Map();
 const STREAM_PENDING = new Map();
 let streamDiscoveryRun = 0;
@@ -3876,6 +3884,8 @@ function resetMedia() {
 }
 
 function parseAdvertisedHeight(stream) {
+  const measured = Number(stream.confirmedHeight) || Number(stream.height) || Number(stream.maxHeight);
+  if (measured > 0) return measured;
   const bits = [
     stream.quality,
     stream.name,
@@ -3889,14 +3899,11 @@ function parseAdvertisedHeight(stream) {
   if (m) return +m[1];
   if (/\b4k\b|uhd/i.test(bits)) return 2160;
   if (/\bfhd\b|full\s*hd/i.test(bits)) return 1080;
-  if (stream.height) return +stream.height || 0;
-  if (stream.maxHeight) return +stream.maxHeight || 0;
-  if (stream.confirmedHeight) return +stream.confirmedHeight || 0;
+
   return 0;
 }
 
-// Servers the app always prefers, in this order. Within the same rank the
-// highest advertised quality wins.
+// Prefer known reliable servers when advertised resolutions tie.
 const SERVER_PREFERENCE = [
   /^vidnest\s*beta\b/i,
   /^cinesrc\s*(light|nebula)\b/i,
@@ -3908,7 +3915,7 @@ function serverPreference(name) {
   return i < 0 ? SERVER_PREFERENCE.length : i;
 }
 function compareServers(a, b) {
-  return serverPreference(a.provider) - serverPreference(b.provider) || (b.maxHeight || 0) - (a.maxHeight || 0);
+  return (b.maxHeight || 0) - (a.maxHeight || 0) || serverPreference(a.provider) - serverPreference(b.provider);
 }
 
 function buildCandidateList(streams) {
@@ -3951,7 +3958,7 @@ async function fetchStreamsRequest(item, ep, refresh = false, poll = false) {
   let best = [];
   let received = false;
   let complete = true;
-  const origins = STREAM_API ? [STREAM_API] : ['', STREAM_API_FALLBACK];
+  const origins = STREAM_API ? (typeof STREAM_API_FALLBACK !== 'undefined' && STREAM_API === STREAM_API_FALLBACK ? [STREAM_API, ''] : [STREAM_API]) : ['', STREAM_API_FALLBACK];
   for (const origin of origins) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 25000);
@@ -3981,16 +3988,23 @@ async function continueStreamDiscovery(item, ep, playbackSession) {
   const key = item.type === 'tv' && ep ? `tv:${item.id}:${ep}` : `movie:${item.id}`;
   const deadline = Date.now() + 30000;
   // Let every server finish loading before anything plays; the merged list stays
-  // ordered by server preference, then highest quality.
+  // ordered by resolution, then reliability.
   while (Date.now() < deadline && STREAM_CACHE.get(key)?.complete === false) {
     await new Promise(resolve => setTimeout(resolve, 1000));
     if (run !== streamDiscoveryRun || session !== playbackSession || player.hidden) return false;
     const streams = await fetchStreams(item, ep, false, true);
     if (run !== streamDiscoveryRun || session !== playbackSession || player.hidden) return false;
     const seen = new Set(currentStreams.map(stream => stream.url));
-    const additions = buildCandidateList(streams).filter(stream => !seen.has(stream.url) && seen.add(stream.url));
-    if (additions.length) {
-      currentStreams.push(...additions);
+    const candidates = buildCandidateList(streams);
+    for (const candidate of candidates) {
+      const previous = currentStreams.find(s => s.url === candidate.url);
+      if (previous && candidate.maxHeight > (previous.maxHeight || 0)) Object.assign(previous,candidate);
+      if (!seen.has(candidate.url)) {
+        currentStreams.push(candidate);
+        seen.add(candidate.url);
+      }
+    }
+    if (candidates.length) {
       currentStreams.sort(compareServers);
       if (!options.hidden && (options.dataset.kind === 'servers' || options.dataset.kind === 'quality')) playerOptions(options.dataset.kind, true);
     }
@@ -4317,8 +4331,7 @@ async function loadStreamsForCurrent(id, refresh = false) {
     if (session !== id || loadAttempt !== attempt) return;
     currentStreams = buildCandidateList(raw);
     currentStreamIdx = 0;
-    // Wait for every server to report, then start the best one: preferred servers
-    // always win, and the highest advertised quality plays within that server.
+    // Include late high-resolution results before selecting the first source.
     streamDiscoveryTask = continueStreamDiscovery(current, episode, id).catch(() => {});
     await streamDiscoveryTask;
     if (session !== id || loadAttempt !== attempt) return;
@@ -4586,7 +4599,7 @@ function loadVideo(url, isHls = false, source = null) {
       levelLoadingTimeOut: 45000,
       fragLoadingTimeOut: 45000,
       startLevel: -1,
-      autoStartLoad: true,
+      autoStartLoad: false,
       capLevelToPlayerSize: false,
     });
     hls.loadSource(url);
@@ -4661,6 +4674,7 @@ function loadVideo(url, isHls = false, source = null) {
         const english = tracks.findIndex(t => /^(en|eng|english)\b/i.test(t.lang || t.name || ''));
         if (preferred >= 0 || english >= 0) hls.audioTrack = preferred >= 0 ? preferred : english;
       } catch {}
+      hls.startLoad();
       tryPlay();
     });
     hls.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
@@ -4694,7 +4708,7 @@ function loadVideo(url, isHls = false, source = null) {
           return;
         } catch (e) { console.warn(e); }
       }
-      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries++ < 2) {
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !/^manifest/i.test(data.details || '') && networkRetries++ < 2) {
         try { hls.startLoad(); return; } catch {}
       }
       recoverPlayback(attempt, source);

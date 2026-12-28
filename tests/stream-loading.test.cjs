@@ -151,7 +151,7 @@ test('an unsupported first source waits for alternatives before refreshing', asy
   assert.equal(context.resume, 12);
 });
 
-test('preferred servers rank first, then highest quality', () => {
+test('highest quality ranks first, preferred servers break ties', () => {
   const listCode = html.slice(html.indexOf('function parseAdvertisedHeight('), html.indexOf('async function fetchStreams('));
   const context = vm.createContext({});
   vm.runInContext(listCode, context);
@@ -164,6 +164,22 @@ test('preferred servers rank first, then highest quality', () => {
     { url: 'f.m3u8', type: 'hls', providerName: 'VidFast HD', quality: '720p' },
   ]);
   assert.deepEqual(list.map(s => s.provider), [
-    'VidNest Beta', 'CineSrc Light', 'CineSrc Nebula', 'VidFast HD', 'Videasy Phoenix', 'VidSrc',
+    'CineSrc Light', 'VidSrc', 'VidNest Beta', 'CineSrc Nebula', 'Videasy Phoenix', 'VidFast HD',
   ]);
+});
+
+test('polls promote a previously unlabeled URL after resolution arrives', async () => {
+  const c=setup(async()=>response([{url:'late', maxHeight:2160}],true));
+  c.STREAM_CACHE.set('movie:1',{complete:false});
+  c.currentStreams=[{url:'early',maxHeight:720},{url:'late'}];
+  await c.continueStreamDiscovery({type:'movie',id:1},'',4);
+  assert.deepEqual(c.currentStreams.map(x=>x.url),['late','early']);
+});
+
+test('Netlify rewrites API paths and HTTPS pages upgrade insecure HLS subrequests',()=>{
+  assert.equal(fs.readFileSync(path.join(__dirname,'../public/_redirects'),'utf8').trim().split(/\s+/).join(' '),'/api/* https://movies.go.altare.global/api/:splat 200');
+  const snippet=html.slice(html.indexOf("if (location.protocol === 'https:')"),html.indexOf('const STREAM_CACHE'));
+  const meta=[];
+  for(const protocol of ['https:','http:']) vm.runInNewContext(snippet,{location:{protocol},document:{createElement:()=>({}),head:{append:x=>meta.push(x)}}});
+  assert.deepEqual(meta,[{httpEquiv:'Content-Security-Policy',content:'upgrade-insecure-requests'}]);
 });
