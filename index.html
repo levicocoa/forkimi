@@ -2430,7 +2430,7 @@ function toggleList(k) {
 }
 function playButton(k) {
   const prior = user.history.find(x => x.key === k);
-  return `<button class="btn primary" onclick="start('${k}')">${icon('play', 20)}${prior ? 'Resume <span class="resumeTime">' + clock(prior.time) + '</span>' : 'Play'}</button>`;
+  return `<button class="btn primary" onclick="start('${k}')">${icon('play', 20)}${prior?.queued ? watchLabel(prior) : prior ? 'Resume <span class="resumeTime">' + clock(prior.time) + '</span>' : 'Play'}</button>`;
 }
 // Movie night uses only the catalog. No stream lookup until Play or More Info.
 function nightFilters(genreId, minutes, rating, today) {
@@ -2809,13 +2809,14 @@ async function hero(n) {
 }
 function watchLabel(x) {
   const ep = /^(\d+)x(\d+)$/.exec(x.episode || '');
+  if (x.queued && ep) return `Next · S${ep[1]} E${ep[2]}`;
   return (ep ? `S${ep[1]} E${ep[2]} · ` : '') + clock(x.time);
 }
 function resumeCard(entry) {
   const x = { ...entry, ...library.get(entry.key) };
   const progress = Math.min(100, Math.max(0, 100 * entry.time / entry.total)) || 0;
   const remaining = Math.max(1, Math.ceil((entry.total - entry.time) / 60));
-  const info = watchLabel(entry) + ' · ' + remaining + ' min left';
+  const info = entry.queued ? watchLabel(entry) : watchLabel(entry) + ' · ' + remaining + ' min left';
   return `<article class="resumeCard">
     <button class="resumePlay" onclick="start('${x.key}')" aria-label="Resume ${esc(x.title)} at ${info}">
       <img loading="lazy" alt="" src="${img(x.art || x.poster, 'w780')}" onerror="if(!this.dataset.retry && '${img(x.poster)}'){this.dataset.retry='1';this.src='${img(x.poster)}'}else this.remove()">
@@ -2995,9 +2996,30 @@ function resultTools() {
 }
 function resetResults() {
   resultType = 'all';
+  if ($('listQuery')) {
+    $('listQuery').value='';
+    $('hideSeen').setAttribute('aria-pressed','false');
+  }
   sortBy = era = minScore = 0;
   document.querySelector('.resultTools').outerHTML = resultTools();
   applyResults();
+}
+function narrowLibrary(items,query,watched,hideSeen) {
+  const normalize=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const terms=normalize(query).split(/\s+/).filter(Boolean);
+  const skip=new Set(hideSeen ? (watched || []).map(x=>x.key) : []);
+  return items.filter(x=>{
+    if (skip.has(x.key)) return false;
+    const name=normalize(x.title+' '+(x.year || ''));
+    return terms.every(term=>name.includes(term));
+  });
+}
+function libraryMatches(items) {
+  return narrowLibrary(filterResults(items),$('listQuery').value,user.watched,$('hideSeen').getAttribute('aria-pressed')==='true');
+}
+function pickFromShelf() {
+  const choices=libraryMatches(shelfTitles(user,shelf));
+  if (choices.length) details(choices[Math.floor(Math.random()*choices.length)].key);
 }
 function applyResults() {
   document.querySelectorAll('.typeSwitch button').forEach((button, i) =>
@@ -3006,7 +3028,12 @@ function applyResults() {
   const results = $('results');
   if (!list && results.getAttribute('aria-busy') === 'true') return;
   const items = list ? shelfTitles(user, shelf) : resultItems;
-  const matches = filterResults(items);
+  const matches = list ? libraryMatches(items) : filterResults(items);
+  if (list) {
+    $('listTools').hidden=!items.length;
+    $('hideSeen').hidden=['watched','history'].includes(shelf);
+    $('shuffleShelf').disabled=!matches.length;
+  }
   $('resultCount').textContent = matches.length + (matches.length === 1 ? ' title' : ' titles');
   const empty = items.length ? '<p>No titles match these filters.</p><button class="btn" onclick="resetResults()">Reset filters</button>'
     : list ? `<p>${shelfEmpty[shelf]}</p><button class="btn" onclick="go('home')">Browse titles</button>`
@@ -3015,12 +3042,22 @@ function applyResults() {
   results.innerHTML = cards(matches, list && shelf === 'history') || `<div class="empty">${empty}</div>`;
 }
 let shelf = 'list';
-const shelves = {list:'Saved', favorites:'Favorites', history:'Continue', watched:'Watched'};
+const shelves = {list:'Saved', favorites:'Favorites', history:'Continue', watched:'Watched', scenes:'Scenes'};
 const shelfEmpty = {
+  scenes:'Save a scene with the bookmark button in the player to find it here.',
   list:'Use + on a movie or series to save it here.', favorites:'Tap Favorite on a title you love.',
   history:'Movies and episodes you start will appear here.', watched:'Finish a movie or mark a title as watched.'
 };
 function shelfTitles(profile, key) {
+  if (key==='scenes') {
+    const titles=new Map();
+    for (const mark of profile.bookmarks || []) {
+      if (titles.has(mark.key)) continue;
+      const x=library.get(mark.key) || mark.titleInfo;
+      if (x) titles.set(mark.key,x);
+    }
+    return [...titles.values()];
+  }
   return profile[key] || [];
 }
 function onShelf(key,k) {
@@ -3044,16 +3081,39 @@ function toggleShelf(key,k) {
   motion(changed.firstChild,[{scale:'.75'},{scale:'1.25'},{}],330);
   if (route === 'list') applyResults();
 }
+async function hydrateScenes(owner) {
+  // Older marks only contain a key. Resolve their artwork on demand, never stream links.
+  const ids=[...new Set((user.bookmarks || []).map(m=>m.key))].filter(k=>/^(movie|tv)-\d+$/.test(k) && !library.has(k));
+  for (let i=0;i<ids.length;i+=4) {
+    if (version!==owner || shelf!=='scenes') return;
+    await Promise.all(ids.slice(i,i+4).map(async key=>{
+      const [type,id]=key.split('-');
+      try {
+        const x=await api(type+'/'+id);
+        if (String(x.id)===id && !x.adult && (x.name || x.title)) track(x,type);
+      } catch { /* Keep locally available titles usable offline. */ }
+    }));
+    if (version===owner && route==='list' && shelf==='scenes') applyResults();
+  }
+}
 function switchShelf(key) {
   shelf = key;
   document.querySelectorAll('.shelves button').forEach(button=>button.setAttribute('aria-pressed',button.dataset.key===key));
   resetResults();
+  if (key==='scenes') hydrateScenes(version);
 }
 function showList() {
   main.innerHTML = `<section class="page enter"><div class="spread"><h1>My List</h1><small id="resultCount" role="status"></small></div>
     <div class="shelves" role="group" aria-label="My List sections">${Object.entries(shelves).map(([key,name])=>`<button data-key="${key}" aria-pressed="${shelf===key}" onclick="switchShelf('${key}')">${name}</button>`).join('')}</div>
+    <div id="listTools" hidden>
+      <input type="search" id="listQuery" placeholder="Filter titles" aria-label="Filter this shelf by title or year" oninput="applyResults()">
+      <button id="hideSeen" aria-pressed="false" onclick="this.setAttribute('aria-pressed',this.getAttribute('aria-pressed')!=='true');applyResults()">Hide watched</button>
+      <button id="shuffleShelf" aria-label="Pick a title from these results" title="Pick for me" onclick="pickFromShelf()">${icon('shuffle',18)}</button>
+    </div>
     ${resultTools()}<div class="grid" id="results"></div></section>`;
+  for (const mark of user.bookmarks || []) if (mark.titleInfo && !library.has(mark.key)) library.set(mark.key,mark.titleInfo);
   applyResults();
+  if (shelf==='scenes') hydrateScenes(version);
 }
 function renderSearch(items, offline = false) {
   resultItems = items;
@@ -3198,7 +3258,8 @@ function show(html, compact = false, title = null) {
   pauseHero();
   modal.removeAttribute('aria-label');
   modal.className = compact ? 'compact' : '';
-  modal.innerHTML = ib('close', 'Close', 'dismiss()', 'icon close') + html;
+  const close = ib('close', 'Close', 'dismiss()', 'icon close');
+  modal.innerHTML = (title ? `<div class="detailTop"><strong>${esc(title)}</strong>${close}</div>` : close) + html;
   modal.scrollTop = 0;
   if (!modal.open) modal.showModal();
   presenceDetail = title;
@@ -3215,6 +3276,7 @@ function dismiss() {
     modal.replaceChildren();
   }, reduced() ? 0 : 170);
 }
+modal.addEventListener('scroll',()=>modal.querySelector('.detailTop')?.classList.toggle('pinned',modal.scrollTop>80),{passive:true});
 modal.oncancel = (e) => {
   e.preventDefault();
   dismiss();
@@ -3355,7 +3417,7 @@ async function details(k) {
   // A TV stream is requested only after its catalog air date has been checked.
   if (x.type !== 'tv') fetchStreams(x, '').catch(() => {});
   show(
-    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="libraryActions">${libraryActions(k)}</div>${detailMarks(k)}<p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
+    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior && !prior.queued ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="libraryActions">${libraryActions(k)}</div>${detailMarks(k)}<p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
     false,
     x.title,
   );
@@ -3486,7 +3548,7 @@ function episodeTile(x,e,drawer) {
   const action = playing ? 'options.hidden=true;player.focus()' : `start('${x.key}','${e.code}')`;
   const hidden = user.hideSpoilers && !finished;
   const still = img((!hidden && e.still) || x.art || x.poster, 'w300');
-  return `<button class="episodeTile" onclick="${action}" aria-current="${playing}" data-code="${e.code}">
+  return `<button class="episodeTile" onclick="${action}" aria-current="${playing}" data-code="${e.code}" data-watched="${finished}">
     <span class="epImage">${still ? `<img src="${still}" loading="lazy" alt="" onerror="this.remove()">` : ''}
       <span class="epPlay">${icon(playing?'sound':finished?'replay':'play',16)}</span>
       ${e.length ? `<span class="epDuration">${e.length} min</span>` : ''}
@@ -3495,11 +3557,42 @@ function episodeTile(x,e,drawer) {
       <strong>${hidden?'Episode '+e.number:esc(e.name)}</strong>${!hidden && e.summary ? `<span class="epSynopsis">${esc(e.summary)}</span>` : ''}</span>
   </button>`;
 }
+function matchesEpisode(number,title,query) {
+  const term=query.trim().toLowerCase();
+  return /^\d+$/.test(term) ? Number(term)===number : title.toLowerCase().includes(term);
+}
+function filterSeason(el) {
+  const rows=el.querySelector('.epRows');
+  const query=el.querySelector('input')?.value || '';
+  const mode=el.querySelector('select').value;
+  const tiles=Array.from(rows.children);
+  let count=0;
+  for (const tile of tiles) {
+    const number=Number(tile.dataset.code.split('x')[1]);
+    const match=matchesEpisode(number,tile.querySelector('strong').textContent,query);
+    tile.hidden=!match || (mode==='unwatched' && tile.dataset.watched==='true');
+    if (!tile.hidden) count++;
+  }
+  if ((mode==='latest')!==rows.classList.contains('newest')) {
+    rows.classList.toggle('newest');
+    rows.append(...tiles.reverse());
+  }
+  el.querySelector('.noEpisodes').hidden=count!==0;
+}
 function seasonMarkup(x,list,drawer) {
   const available = list.filter(e=>e.released);
   const upcoming = list.filter(e=>!e.released);
-  return `<div class="epCount">${available.length}${upcoming.length ? ' of '+list.length : ''} episode${list.length===1?'':'s'} released</div>
-    ${releaseNotice(upcoming)}<div class="epRows">${available.map(e=>episodeTile(x,e,drawer)).join('')}</div>
+  const finished = available.filter(e=>{
+    const progress=episodeProgress(x.key,e.code);
+    return progress?.total && progress.time>=progress.total*.98;
+  }).length;
+  const filters = available.length>1 ? `<div class="seasonFilters">
+    ${available.length>=6 ? `<input type="search" placeholder="${user.hideSpoilers?'Episode number':'Find episode'}" aria-label="Find episode by number or visible title" oninput="filterSeason(this.closest('.seasonBody'))">` : ''}
+    <select aria-label="Episode order and progress" onchange="filterSeason(this.closest('.seasonBody'))">
+      <option value="all">First to last</option><option value="latest">Newest first</option><option value="unwatched">Unwatched</option>
+    </select></div><p class="noEpisodes epNotice" role="status" hidden>No matching episodes</p>` : '';
+  return `<div class="epCount">${available.length}${upcoming.length ? ' of '+list.length : ''} episode${list.length===1?'':'s'} released${finished ? ' · '+finished+' watched' : ''}</div>
+    ${releaseNotice(upcoming)}${filters}<div class="epRows">${available.map(e=>episodeTile(x,e,drawer)).join('')}</div>
     ${list.length ? '' : '<p class="epNotice">Coming soon · No air dates announced yet.</p>'}`;
 }
 function updateSeriesAction(x,list,s) {
@@ -3533,7 +3626,8 @@ async function episodes(k,s,drawer=false) {
     if (!drawer) updateSeriesAction(x,list,s);
     else {
       const active = el.querySelector('[aria-current=true]');
-      if (active && active.offsetTop+active.offsetHeight > el.clientHeight) el.scrollTop = active.offsetTop - 18;
+      if (active && active.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom)
+        el.scrollTop += active.getBoundingClientRect().top - el.getBoundingClientRect().top - 18;
     }
   } catch {
     if (isCurrent()) el.innerHTML = `<button class="epRetry" onclick="episodes('${k}',${s},${drawer})">Episodes unavailable · Retry</button>`;
@@ -5005,7 +5099,9 @@ function saveMark() {
   if (localFilename || !Number.isFinite(video.duration) || !video.duration) return notify('Bookmarks need a streaming title');
   const time = Math.floor(video.currentTime);
   if (sceneMarks(current.key,episode).some(m=>m.time===time)) return notify('Scene already saved');
-  user.bookmarks = [{key:current.key,episode,time}, ...(user.bookmarks || [])];
+  const {key,id,title,type,year,poster,art,rating}=current;
+  const titleInfo={key,id,title,type,year,poster,art,rating};
+  user.bookmarks = [{key,episode,time,titleInfo}, ...(user.bookmarks || [])];
   save();
   notify('Scene saved · ' + clock(time));
   if (!options.hidden && options.dataset.kind === 'marks') playerOptions('marks',true);
@@ -5050,7 +5146,14 @@ function record() {
   }
   user.history = user.history.filter((x) => x.key !== current.key);
   if (video.currentTime < video.duration * 0.98)
-    user.history.unshift({ ...current, time: video.currentTime, total: video.duration, episode });
+    user.history.unshift({ ...current, queued:false, time: video.currentTime, total: video.duration, episode });
+  else if (episode && nextEpisode?.released) {
+    const next = user.episodeProgress[current.key][nextEpisode.code];
+    if (!next || next.time < next.total * .98) {
+      user.history.unshift({ ...current, episode:nextEpisode.code, queued:!next?.time,
+        time:next?.time || 0, total:next?.total || 0 });
+    }
+  }
   else if (current.type === 'movie' && !onShelf('watched',current.key))
     user.watched = [current,...shelfTitles(user,'watched')];
   user.history = user.history.slice(0, 40);
@@ -5345,7 +5448,7 @@ function refreshWatching() {
     }
     if (anchor < window.innerHeight / 2) window.scrollBy(0, $('rail0').getBoundingClientRect().top - anchor);
     const button = $('hero').querySelector('.primary');
-    if (button) button.outerHTML = playButton(slides[slide].key);
+    if (button && slides[slide]) button.outerHTML = playButton(slides[slide].key);
   }
 }
 

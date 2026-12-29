@@ -425,3 +425,40 @@ summary.premiere svg:last-child { margin-left:auto; transition:transform .3s var
   #sourceBox .btn { height:36px }
   #player:not(.idle) #subOverlay { bottom:90px }
 }
+
+.seasonFilters { display:flex; align-items:center; gap:8px; margin:0 0 10px }
+.seasonFilters input,.seasonFilters select,#playerMenu .seasonFilters select {
+  border:1px solid #ffffff1a; color:#eee; background:#ffffff09; border-radius:10px;
+  height:42px; font-size:14px; padding:0 10px; min-width:0; width:auto; margin:0;
+}
+.seasonFilters input { flex:1; width:0; font-size:16px }
+.seasonFilters input::placeholder { color:#aaa; font-size:14px }
+.seasonFilters option { background:var(--panel) }
+.seasonFilters :focus-visible { outline:1px solid var(--accent) }
+.epRows .episodeTile[hidden] { display:none!important }
+.installed #player #playerMenu[data-kind=episodes] { right:var(--side); max-width:calc(100vw - 2 * var(--side)); max-height:calc(100dvh - var(--top) - 18px) }
+
+#listTools { display:flex; gap:8px; align-items:center; padding:14px 0 0 }
+#listTools[hidden],#listTools [hidden] { display:none }
+#listQuery,#listTools button { height:42px; border-radius:12px; background:#ffffff09; border:1px solid #ffffff19; color:#ddd; padding:0 14px }
+#listQuery { flex:1; max-width:360px; min-width:0; font-size:16px }
+#listQuery::placeholder { color:#aaa; font-size:14px }
+#listTools button { font-size:13px; font-weight:650; white-space:nowrap }
+#listTools button:is(:hover,[aria-pressed=true]) { background:var(--accent); color:#101010 }
+#listTools button:disabled { opacity:.45 }
+#listTools #shuffleShelf { width:44px; padding:0 }
+#listTools+.resultTools { margin:14px 0 18px; border-bottom:0; padding-bottom:0 }
+@media (max-width:620px) {
+  #listTools { gap:5px }
+  #listTools button,#listQuery { padding:0 9px }
+  #listTools button { font-size:12px }
+  .shelves { gap:16px; white-space:nowrap }
+}
+
+/* Keep dismissal in reach after scrolling through a long season or cast. */
+.detailTop { position:sticky; top:0; z-index:5; height:54px; margin-bottom:-54px; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:5px 10px 5px 5%; pointer-events:none; transition:background .16s }
+.detailTop strong { font-size:15px; opacity:0; transition:opacity .16s; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.detailTop .close { position:static; pointer-events:auto; width:44px; height:44px; flex:none }
+.detailTop.pinned { background:var(--panel); box-shadow:0 1px #ffffff12; pointer-events:auto }
+.detailTop.pinned strong { opacity:1 }
+#modal:has(.detailTop) { scroll-padding-top:54px }

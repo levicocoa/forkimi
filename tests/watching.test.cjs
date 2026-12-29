@@ -149,3 +149,17 @@ test('trailer keeps artwork until playback and restores it on pause, buffering a
   send(2,3);assert.equal(visible,false);send(1,3);send(3,4);assert.equal(visible,false);
   send(1,49.5);assert.ok(removed);assert.ok(frame.src.includes('controls=0'));
 });
+
+test('library matching combines title words, accents, year and the hide-watched switch',()=>{
+  const c=vm.createContext({});vm.runInContext(section('function narrowLibrary(', 'function libraryMatches('),c);
+  const items=[{key:'a',title:'Amélie',year:'2001'},{key:'b',title:'Amelie',year:'2002'}];
+  assert.deepEqual(c.narrowLibrary(items,'2001 amelie',[],false),[items[0]]);
+  assert.deepEqual(c.narrowLibrary(items,'am',[items[0]],true),[items[1]]);
+  assert.equal(items.length,2);assert.ok(html.includes("const choices=libraryMatches(shelfTitles(user,shelf))"));
+});
+test('Scenes deduplicates saved moments, falls back to local artwork and uses the active profile only',()=>{
+  const titleInfo={key:'movie-9',title:'Night'},mark={key:titleInfo.key,titleInfo};
+  const c=vm.createContext({library:new Map()});vm.runInContext(section('function shelfTitles(', 'function onShelf('),c);
+  const xs=c.shelfTitles({bookmarks:[mark,mark]},'scenes');assert.equal(xs.length,1);assert.equal(xs[0],titleInfo);
+  assert.equal(c.shelfTitles({},'scenes').length,0);
+});

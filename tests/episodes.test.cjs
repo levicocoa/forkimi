@@ -138,3 +138,19 @@ test('spoiler protection withholds unwatched titles, stills and summaries from b
   const watched=c.seasonMarkup(x,list,false);
   assert.match(watched,/Title 1/);assert.match(watched,/Twist/);assert.match(watched,/spoiler.jpg/);
 });
+
+test('finished episodes queue only the next released episode and keep its partial progress',async()=>{
+  const c=fixture([ep(1,past),ep(2,past)]);
+  await c.loadQueue(4,1,1);c.video.currentTime=119;c.record();c.record();
+  assert.equal(c.user.history.length,1);assert.equal(c.user.history[0].episode,'1x2');assert.equal(c.user.history[0].queued,true);
+  c.user.episodeProgress['tv-33']['1x2']={time:60,total:120,episode:'1x2'};c.record();
+  assert.equal(c.user.history[0].time,60);assert.equal(c.user.history[0].queued,false);
+  c.nextEpisode={code:'1x3',released:false};c.record();assert.equal(c.user.history.length,0);
+});
+test('picker searches visible titles or exact numbers and offers sorting without leaking spoilers',()=>{
+  const c=fixture();assert.ok(c.matchesEpisode(2,'The Start','start'));assert.ok(!c.matchesEpisode(12,'Episode 12','2'));
+  assert.ok(c.matchesEpisode(2,'Episode 2','02'));c.user.hideSpoilers=true;
+  const list=c.episodeList({episodes:Array.from({length:8},(_,i)=>ep(i+1,past))},1);
+  const view=c.seasonMarkup(c.current,list,false);
+  assert.match(view,/Episode number/);assert.match(view,/Newest first/);assert.match(view,/Unwatched/);assert.doesNotMatch(view,/Title [0-9]/);
+});
