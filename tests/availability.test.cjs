@@ -17,11 +17,12 @@ test('recent theatrical release with complete empty availability data gets a qua
   assert.equal(result.checked,'2026-12-29');
 });
 
-test('availability anywhere and past digital, physical or TV releases suppress CAM warnings',async()=>{
+test('subscriptions and elapsed home-release dates clear warnings while standalone store listings do not',async()=>{
   const {classifyAvailability}=await moduleData();
   for(const kind of ['flatrate','rent','buy','free','ads']) {
     const result=classifyAvailability(item,data([release(3,'2026-12-18')],{GB:{[kind]:[{provider_id:8,provider_name:'Netflix'}]}}),'2026-12-29');
-    assert.equal(result.state,'home');assert.equal(result.label,'');assert.deepEqual(result.services,['Netflix']);
+    assert.equal(result.state,kind==='flatrate'?'home':'theatrical');assert.equal(result.label,kind==='flatrate'?'':'CAM likely');
+    assert.deepEqual(result.services,kind==='flatrate'?['Netflix']:[]);
   }
   for(const type of [4,5,6]) assert.equal(classifyAvailability(item,data([release(3,'2026-12-18'),release(type,'2026-12-28')]),'2026-12-29').label,'');
 });
@@ -63,12 +64,66 @@ test('visible-title release lookups deduplicate requests and limit concurrency t
 
 test('network failure stays unknown and an explicit retry can clear a prior warning',async()=>{
   let requests=0,failed=false,home=false;
-  const f=await host(async()=>{requests++;if(failed) throw Error('offline');return data([release(3,'2026-12-18'),...(home?[release(4,'2026-12-29')]:[])])});
+  const f=await host(async()=>{requests++;if(failed) throw Error('offline');return data([release(3,'2026-12-18')],home?{US:{flatrate:[{provider_id:8,provider_name:'Netflix'}]}}:{})});
   assert.equal((await f.check(item)).label,'CAM likely');
   failed=true;assert.equal((await f.check(item,true)).label,'');
   failed=false;home=true;assert.equal((await f.check(item,true)).state,'home');
   assert.equal(requests,3);
-  assert.equal((await f.check({...item,id:671,key:'movie-671',released:'2001-11-16'})).label,'');assert.equal(requests,3);
+  // Older or missing catalog dates must not prevent the detailed metadata lookup.
+  assert.equal((await f.check({...item,id:671,key:'movie-671',released:'2001-11-16'})).label,'');assert.equal(requests,4);
+});
+
+test('all title surfaces can check missing or old summary dates and TV uses its provider endpoint',async()=>{
+  const paths=[];
+  const f=await host(async(path,params)=>{paths.push([path,params.append_to_response]);return {...data([release(3,'2026-12-18')]),id:Number(path.split('/')[1])}});
+  const undated={...item,id:1170608,key:'movie-1170608',released:''};
+  assert.match(f.slot(undated,true),/data-release-quality="movie-1170608"/);
+  assert.equal((await f.check(undated)).label,'CAM likely');
+  assert.equal((await f.check({...item,released:'2026-01-01'})).label,'CAM likely');
+  assert.equal((await f.check({...item,type:'tv',key:'tv-'+item.id})).label,'');
+  assert.equal(paths[2][0],'tv/'+item.id);assert.equal(paths[2][1],'watch/providers');
+  assert.equal(f.slot({...item,type:'tv'}),'');
+});
+
+test('Dune purchase-only listing retains CAM likely and never adds a storefront panel',async()=>{
+  const {classifyAvailability}=await moduleData();
+  const dune={...item,id:1170608,key:'movie-1170608'};
+  const record={...data([release(3,'2026-12-18')],{CA:{buy:[{provider_id:140,provider_name:'CosmoGo'}]}}),id:dune.id};
+  const result=classifyAvailability(dune,record,'2026-12-29');
+  assert.equal(result.label,'CAM likely');assert.equal(result.state,'theatrical');assert.deepEqual(result.services,[]);
+  const f=await host(async()=>record);
+  const text=f.notice(result);assert.match(text,/CAM likely/);assert.match(text,/Theatrical release/);
+  assert.doesNotMatch(text,/CosmoGo|Digital availability listed|availabilityInfo|pre-orders/);
+  const subscription=classifyAvailability(dune,{...record,'watch/providers':{results:{US:{flatrate:[{provider_id:8,provider_name:'Netflix'}]}}}},'2026-12-29');
+  assert.equal(subscription.label,'');assert.equal(f.notice(subscription),'');
+});
+
+test('digital-store release dates never turn into invented subscription countdowns',async()=>{
+  const {classifyAvailability}=await moduleData(),f=await host(async()=>{});
+  const result=classifyAvailability(item,data([release(3,'2026-12-18'),release(4,'2027-02-01'),release(4,'2027-01-30'),release(5,'2027-01-01')]),'2026-12-29');
+  assert.equal(result.label,'CAM likely');assert.equal(result.nextDigital,undefined);
+  assert.doesNotMatch(f.notice(result),/digitalCountdown|2027-01-30|32 days/);
+  const none=classifyAvailability(item,data([release(3,'2026-12-18')]),'2026-12-29');
+  assert.equal(none.nextDigital,undefined);assert.match(f.notice(none),/Theatrical release/);
+  assert.doesNotMatch(f.notice(none),/digitalCountdown|in \d+ days/);
+});
+
+test('Hunger Games clears its warning after the dated digital release even before a subscription window',async()=>{
+  const {classifyAvailability}=await moduleData(),f=await host(async()=>{});
+  const hunger={id:1300968,key:'movie-1300968',type:'movie',released:'2026-11-18'};
+  const record={...data([release(3,'2026-11-18'),release(4,'2026-12-28')],{CA:{buy:[{provider_id:140,provider_name:'CosmoGo'}]}}),id:hunger.id};
+  const after=classifyAvailability(hunger,record,'2026-12-29');
+  assert.equal(after.label,'');assert.equal(after.state,'home');assert.equal(after.day,'2026-12-28');
+  assert.equal(after.reason,'dated-home-release');assert.equal(f.notice(after),'');
+  const before=classifyAvailability(hunger,record,'2026-12-27');
+  assert.equal(before.label,'CAM likely');
+});
+
+test('theater-only films stay eligible beyond four months while old catalog gaps remain unknown',async()=>{
+  const {classifyAvailability}=await moduleData();
+  assert.equal(classifyAvailability(item,data([release(3,'2026-07-01')]),'2026-12-29').label,'CAM likely');
+  assert.equal(classifyAvailability(item,data([release(3,'2001-07-01')]),'2026-12-29').label,'');
+  assert.equal(classifyAvailability({...item,type:'tv'},data([],{GB:{flatrate:[{provider_id:8,provider_name:'Netflix'}]}}),'2026-12-29').state,'home');
 });
 
 test('quality notices stay concise, preserve uncertainty and keep provider attribution in the site footer',async()=>{

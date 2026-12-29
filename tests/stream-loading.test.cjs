@@ -206,3 +206,12 @@ test('manual server selection cancels discovery and late results cannot replace 
   c.playStreamAt(0);
   assert.equal(c.selected,'first');assert.equal(await pending,false);assert.equal(c.streamDiscoveryTask,null);
 });
+
+test('a later provider claim cannot overwrite resolution already read from the active playlist',async()=>{
+  const c=setup(async()=>response([{url:'active',maxHeight:2160,qualityLabel:'4K'}],true));
+  c.STREAM_CACHE.set('movie:1',{complete:false});
+  c.currentStreams=[{url:'active',maxHeight:1080,manifestHeight:1080,playingHeight:720,advertisedHeight:2160,qualityLabel:'720p',qualityEvidence:'hls-level'}];
+  await c.continueStreamDiscovery({type:'movie',id:1},'',4);
+  assert.equal(c.currentStreams[0].maxHeight,1080);assert.equal(c.currentStreams[0].playingHeight,720);
+  assert.equal(c.currentStreams[0].qualityLabel,'720p');assert.equal(c.currentStreams[0].advertisedHeight,2160);
+});

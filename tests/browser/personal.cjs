@@ -9,13 +9,13 @@ const episode=(n,day)=>({id:100+n,season_number:1,episode_number:n,air_date:day,
 const seed={name:'Tester',photo:0,list:[],history:[],reduce:true,trailers:false,intro:false};
 const movies=[671,672,673,674,675,767,12444,12445],beasts=[259316,338952,338953];
 
-async function suite(engine,phone) {
+async function suite(engine,phone,installed=phone) {
   const browser=await engine.launch(engine===chromium?{headless:true,channel:'msedge'}:{headless:true});
   const errors=[];
   try {
     const page=await browser.newPage({viewport:phone?{width:390,height:844}:{width:1366,height:900},...(phone?{isMobile:true,hasTouch:true}:{}),reducedMotion:'reduce'});
     page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(({seed,phone})=>{if(!localStorage.getItem('vanta-1')) localStorage.setItem('vanta-1',JSON.stringify({active:0,profiles:[seed]}));if(phone) Object.defineProperty(navigator,'standalone',{value:true})},{seed,phone});
+    await page.addInitScript(({seed,installed})=>{if(!localStorage.getItem('vanta-1')) localStorage.setItem('vanta-1',JSON.stringify({active:0,profiles:[seed]}));if(installed) Object.defineProperty(navigator,'standalone',{value:true})},{seed,installed});
     await page.route('https://api.themoviedb.org/3/**',async route=>{
       const url=new URL(route.request().url()),p=url.pathname.replace('/3/','');
       let body={results:[]};
@@ -34,8 +34,32 @@ async function suite(engine,phone) {
     await page.locator('.updatesPrompt').waitFor();
     await page.getByRole('button',{name:'Not now',exact:true}).click();
     await page.waitForFunction(()=>!document.getElementById('modal').open);
-    assert.equal(await page.evaluate(()=>user.lastUpdatePrompted),'2026-12-29-startup');
+    assert.equal(await page.evaluate(()=>user.lastUpdatePrompted),'2026-12-29-mobile-quality');
     assert.equal(await page.evaluate(()=>user.lastUpdateSeen),undefined);
+    if(phone) {
+      const tabs=page.getByRole('navigation',{name:'App tabs'});
+      assert.ok(await tabs.isVisible());assert.equal(await tabs.locator('button').count(),4);
+      await tabs.getByRole('button',{name:'Search',exact:true}).click();
+      await page.locator('#query').fill('Harry');
+      await tabs.getByRole('button',{name:'Home',exact:true}).click();
+      await tabs.getByRole('button',{name:'Search',exact:true}).click();
+      assert.equal(await page.locator('#query').inputValue(),'Harry');
+      await tabs.getByRole('button',{name:'Home',exact:true}).click();
+      await page.getByRole('button',{name:'Browse',exact:true}).click();
+      assert.ok(await page.locator('.appChannels').isVisible());
+      await page.locator('.appChannels').getByRole('button',{name:'TV Shows',exact:true}).click();
+      await tabs.getByRole('button',{name:'Home',exact:true}).click();
+      for(const width of [320,360,390,430,768]) {
+        await page.setViewportSize({width,height:844});
+        await page.waitForTimeout(100);
+        const layout=await page.evaluate(()=>({width:innerWidth,doc:document.documentElement.scrollWidth,padding:getComputedStyle(document.documentElement).padding,
+          buttons:[...document.querySelectorAll('#header .brand,#header .browseTab,#header .tools>button')].filter(e=>e.getBoundingClientRect().width).map(e=>e.getBoundingClientRect().toJSON())}));
+        assert.equal(layout.padding,'0px');assert.ok(layout.doc<=layout.width);
+        assert.ok(layout.buttons.every(r=>r.left>=0 && r.right<=layout.width));
+        assert.ok(layout.buttons.every((r,i)=>i===0 || r.left>=layout.buttons[i-1].right));
+      }
+      await page.setViewportSize({width:390,height:844});
+    } else assert.ok(await page.locator('#dock').isHidden());
     await page.evaluate(async()=>{track(await api('tv/224377'),'tv');await details('tv-224377')});
     await page.locator('.followShow').click();
     assert.equal(await page.getByRole('button',{name:'Favorite',exact:true}).count(),0);
@@ -99,21 +123,77 @@ async function suite(engine,phone) {
     });
     await page.locator('.qualityNotice').waitFor();
     assert.match(await page.locator('.qualityNotice').innerText(),/CAM likely/);
+    assert.equal(await page.locator('.qualityNotice').getAttribute('open'),null);
+    await page.locator('.qualityNotice summary').click();
     assert.match(await page.locator('.qualityNotice').innerText(),/isn’t guaranteed/);
     assert.equal(await page.locator('#detailMeta .camBadge').count(),1);
     assert.equal(await page.locator('.qualityNotice small').count(),0);
     assert.ok(!(await page.locator('.qualityNotice').innerText()).includes('Release data via'));
+    assert.match(await page.locator('.qualityNotice').innerText(),/Theatrical release/);
+    await page.evaluate(async()=>{
+      const d={id:1170608,title:'Dune: Part Three',release_date:'2026-12-15',overview:'A recent release',genres:[],vote_average:8,
+        release_dates:{results:[{iso_3166_1:'CA',release_dates:[{type:3,release_date:'2026-12-18T00:00:00.000Z'}]}]},
+        'watch/providers':{results:{CA:{buy:[{provider_id:140,provider_name:'CosmoGo'}]}}}};
+      track(d,'movie');cache.set('movie/1170608'+JSON.stringify({append_to_response:'release_dates,watch/providers'}),Promise.resolve(d));
+      await details('movie-1170608');
+    });
+    await page.locator('.qualityNotice').waitFor();
+    assert.equal(await page.locator('#detailMeta .camBadge').count(),1);
+    assert.equal(await page.locator('.availabilityInfo').count(),0);
+    assert.ok(!(await page.locator('#modal').innerText()).includes('CosmoGo'));
+    await page.evaluate(async()=>{
+      const d={id:1300968,title:'The Hunger Games: Sunrise on the Reaping',release_date:'2026-11-18',overview:'A digitally released film',genres:[],vote_average:8,
+        release_dates:{results:[{iso_3166_1:'US',release_dates:[{type:3,release_date:'2026-11-18T00:00:00.000Z'},{type:4,release_date:'2026-12-28T00:00:00.000Z'}]}]},
+        'watch/providers':{results:{CA:{buy:[{provider_id:140,provider_name:'CosmoGo'}]}}}};
+      track(d,'movie');cache.set('movie/1300968'+JSON.stringify({append_to_response:'release_dates,watch/providers'}),Promise.resolve(d));
+      await details('movie-1300968');await kipRelease.check(library.get('movie-1300968'));
+    });
+    assert.equal(await page.locator('#detailMeta .camBadge').count(),0);
+    assert.equal(await page.locator('.qualityNotice,.availabilityInfo').count(),0);
+    await page.evaluate(async()=>{
+      const d={id:999991,title:'Digital release fixture',release_date:'2026-12-15',overview:'A listed future digital release',genres:[],vote_average:8,
+        release_dates:{results:[{iso_3166_1:'US',release_dates:[{type:3,release_date:'2026-12-18T00:00:00.000Z'},{type:4,release_date:'2027-01-30T00:00:00.000Z'}]}]},'watch/providers':{results:{}}};
+      track(d,'movie');cache.set('movie/999991'+JSON.stringify({append_to_response:'release_dates,watch/providers'}),Promise.resolve(d));
+      await details('movie-999991');
+    });
+    await page.locator('.qualityNotice summary').click();
+    assert.equal(await page.locator('.digitalCountdown').count(),0);
+    assert.ok(!(await page.locator('.qualityNotice').innerText()).includes('2027-01-30'));
+    assert.equal(await page.locator('#detailMeta .camBadge').count(),1);
     await page.evaluate(()=>dismiss());await page.waitForFunction(()=>!document.getElementById('modal').open);
+    // Mock the media engine. No film or third-party media URL is fetched by this regression check.
+    await page.evaluate(()=>{
+      window.__qualityOriginal={Hls:window.Hls,play:video.play};
+      window.Hls=class {
+        static isSupported(){return true}
+        static Events={MANIFEST_PARSED:'manifest',LEVEL_SWITCHED:'level',ERROR:'error'};
+        static ErrorTypes={MEDIA_ERROR:'media',NETWORK_ERROR:'network'};
+        constructor(){this.levels=[];this.currentLevel=-1;this.events={}}
+        on(name,fn){this.events[name]=fn}
+        loadSource(){} attachMedia(){} startLoad(){} destroy(){}
+      };
+      video.play=()=>Promise.resolve();player.hidden=false;
+      currentStreams=buildCandidateList([{url:'https://fixture.invalid/master.m3u8',quality:'4K',provider:'Test server',type:'hls'}]);currentStreamIdx=0;
+      loadVideo(currentStreams[0].url,true,currentStreams[0]);
+      playerOptions('quality',true);
+    });
+    assert.equal(await page.locator('.qualityCurrent').innerText(),'Reported up to 2160p');
+    await page.evaluate(()=>{hls.levels=[{height:1080,bitrate:3000000}];hls.events.manifest()});
+    assert.equal(await page.locator('.qualityCurrent').innerText(),'Up to 1080p');
+    assert.match(await page.locator('#playerMenu').innerText(),/Server reported up to 2160p. Its compatible playlist tops out at 1080p/);
+    await page.evaluate(()=>hls.events.level(null,{level:0}));
+    assert.equal(await page.locator('.qualityCurrent').innerText(),'1080p');
+    await page.evaluate(()=>{resetMedia();player.hidden=true;window.Hls=__qualityOriginal.Hls;video.play=__qualityOriginal.play;delete window.__qualityOriginal});
     await page.evaluate(()=>dropdown('user'));
     assert.equal(await page.locator('#menu .updateNew').count(),1);
     await page.locator('#menu button').filter({hasText:'What’s new'}).click();
     await page.locator('.updatesPanel .updateEntry').first().waitFor();
-    assert.equal(await page.locator('.updatesPanel .updateEntry').count(),2);
+    assert.equal(await page.locator('.updatesPanel .updateEntry').count(),3);
     if(phone) {
       const size=await page.evaluate(()=>({width:innerWidth,modal:modal.getBoundingClientRect().toJSON()}));
       assert.ok(size.modal.left>=0 && size.modal.right<=size.width);
     }
-    assert.equal(await page.evaluate(()=>user.lastUpdateSeen),'2026-12-29-startup');
+    assert.equal(await page.evaluate(()=>user.lastUpdateSeen),'2026-12-29-mobile-quality');
     await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.getElementById('modal').open);
     await page.evaluate(()=>dropdown('user'));
     assert.equal(await page.locator('#menu .updateNew').count(),0);
@@ -147,7 +227,7 @@ async function suite(engine,phone) {
     assert.equal(await page.evaluate(()=>user.episodeWatched['tv-224377']['1x2']),true);
     assert.equal(await page.evaluate(()=>state.profiles.length),2);
     assert.deepEqual(errors,[]);
-    console.log((phone?'WebKit phone PWA':'Edge desktop')+' passed follow, notifications, calendar, unreleased-episode guard, franchise order, backup restore, persistence and layout checks.');
+    console.log((phone?'WebKit phone '+(installed?'PWA':'browser'):'Edge desktop')+' passed navigation, release availability, follow, notifications, calendar, unreleased-episode guard, franchise order, backup restore, persistence and layout checks.');
   } finally {await browser.close()}
 }
-(async()=>{await suite(chromium,false);await suite(webkit,true)})().catch(e=>{console.error(e.stack);process.exitCode=1});
+(async()=>{await suite(chromium,false);await suite(webkit,true);await suite(webkit,true,false)})().catch(e=>{console.error(e.stack);process.exitCode=1});

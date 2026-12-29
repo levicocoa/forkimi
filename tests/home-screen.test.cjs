@@ -48,3 +48,14 @@ test('discovery sort waits for Apply so rating and decade choices are kept',()=>
   assert.ok(html.includes('<select id="discoverSort">'));
   assert.match(html,/refine\(.*discoverSort.*rating.*decade.*Apply/);
 });
+
+test('phone browser navigation follows viewport changes without sharing the compact-dialog class',()=>{
+  const states=[];let change;const viewport={matches:true,addEventListener:(name,fn)=>{assert.equal(name,'change');change=fn}};
+  vm.runInNewContext(block('const compactViewport','let STREAM_API'),{matchMedia:query=>{assert.equal(query,'(max-width: 960px)');return viewport},document:{documentElement:{classList:{toggle:(name,on)=>states.push([name,on])}}}});
+  assert.deepEqual(states,[['mobile-layout',true]]);viewport.matches=false;change();
+  assert.deepEqual(states[1],['mobile-layout',false]);
+  assert.ok(block('function header(', 'function dropdown(').includes("$('dock').innerHTML=appTabs(route)"));
+  assert.ok(!block('function header(', 'function dropdown(').includes('if (installedApp)'));
+  const css=read('mobile.css').toString();assert.ok(css.includes(':is(.installed,.mobile-layout)'));assert.ok(!css.includes('.compact'));
+  assert.ok(html.includes('class="mobilePick" onclick="movieNight()"'));
+});

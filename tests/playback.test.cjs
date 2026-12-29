@@ -29,6 +29,7 @@ function player(supported = true, supportsHevc = false) {
   const context = vm.createContext({
     video, Hls, window: { Hls, MediaSource: { isTypeSupported: type => supportsHevc || type.includes('avc1') } },
     sleepPaused: false, loadAttempt: 0, hls: null, user: { rate: 1 }, $: () => ({}),
+    options: { hidden:true,dataset:{} },
     recoverPlayback: () => recoveries++, wake() {}, notify() {}, console: { warn() {} },
   });
   // loadVideo relies on the page-level HLS level-height helper.
@@ -50,6 +51,14 @@ test('native mobile playback remains available without MSE', () => {
   const p = player(false);
   assert.equal(p.context.hls, null);
   assert.equal(p.video.src, 'https://example.test/master.m3u8');
+});
+
+test('old profiles with missing or invalid playback speed start safely at normal speed',()=>{
+  const {context:c,events,video}=player();
+  for(const value of [undefined,NaN,Infinity,-1,0,10,'invalid']) {
+    c.user.rate=value;events.manifest();assert.equal(video.playbackRate,1);
+  }
+  c.user.rate=1.5;events.manifest();assert.equal(video.playbackRate,1.5);
 });
 
 test('remembered HLS height selects a compatible rendition or automatic adaptation', () => {
@@ -127,4 +136,33 @@ test('Highest available clears a remembered cap and honors device codec support 
   assert.equal(c.video.disableRemotePlayback,true);
   c.setHlsLevel(-2);
   assert.equal(c.hls.currentLevel,1);
+});
+
+test('reported 4K never becomes a confirmed playback label when the playlist has only 1080p',()=>{
+  const {context:c,events}=player();
+  const source={maxHeight:2160,advertisedHeight:2160,playingHeight:2160,qualityLabel:'2160p'};
+  let refreshes=0;
+  Object.assign(c,{currentStreams:[source],currentStreamIdx:0,options:{hidden:false,dataset:{kind:'quality'}},playerOptions:()=>refreshes++});
+  c.loadVideo('https://example.test/master.m3u8',true,source);
+  assert.equal(source.playingHeight,undefined);assert.equal(source.qualityLabel,'');
+  assert.equal(c.streamQualityLabel(source,true),'Reported up to 2160p');
+  c.hls.levels=[{height:720,videoCodec:'avc1'},{height:1080,videoCodec:'avc1'}];
+  events.manifest();
+  assert.equal(source.manifestHeight,1080);assert.equal(source.maxHeight,1080);
+  assert.equal(source.advertisedHeight,2160);assert.equal(c.streamQualityLabel(source,true),'Up to 1080p');
+  events.level(null,{level:1});
+  assert.equal(c.streamQualityLabel(source,true),'1080p');assert.equal(refreshes,2);
+  events.level(null,{level:0});
+  assert.equal(c.streamQualityLabel(source,true),'720p');assert.equal(source.maxHeight,1080);
+  assert.equal(c.streamQualityLabel(source),'Up to 1080p');
+});
+
+test('native playback labels follow decoder resize without snapping cropped dimensions to a quality tier',()=>{
+  const {context:c}=player(false);const listeners={};let refreshed=0;
+  Object.assign(c,{currentStreams:[{advertisedHeight:2160}],currentStreamIdx:0,objectURL:null,options:{hidden:false,dataset:{kind:'quality'}},playerOptions:()=>refreshed++});
+  Object.assign(c.video,{videoWidth:1280,videoHeight:534,addEventListener:(name,fn)=>listeners[name]=fn});
+  vm.runInContext(html.slice(html.indexOf('function updateDecodedQuality('),html.indexOf('video.onwaiting =')),c);
+  listeners.loadedmetadata();assert.equal(c.streamQualityLabel(c.currentStreams[0],true),'534p');
+  c.video.videoWidth=1920;c.video.videoHeight=1080;listeners.resize();
+  assert.equal(c.streamQualityLabel(c.currentStreams[0],true),'1080p');assert.equal(refreshed,2);
 });

@@ -1,5 +1,19 @@
 export const UPDATES = [
   {
+    id:'2026-12-29-mobile-quality',date:'2026-12-29',title:'Less clutter, clearer quality',
+    sections:[
+      {title:'On your phone',items:[
+        'Home, Search, Anime and My List now stay in a compact bottom bar in both your browser and the Home Screen app.',
+        'Browse keeps Movies, TV Shows, genres and the release calendar together. Title pages put the story first and keep release explanations expandable.'
+      ]},
+      {title:'Clearer release information',items:[
+        'Server-reported quality stays separate from the compatible playlist and the quality currently playing. Open menus update as playback changes.',
+        'Theatrical warnings check movie metadata throughout the catalog and clear after a dated home release or subscription streaming listing.',
+        'Store purchase and rental listings alone do not remove a warning. No subscription countdown is guessed from a digital-store date.'
+      ]}
+    ]
+  },
+  {
     id:'2026-12-29-startup',date:'2026-12-29',title:'Keep up with your next watch',
     sections:[
       {title:'New',items:[
