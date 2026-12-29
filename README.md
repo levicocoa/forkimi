@@ -42,7 +42,7 @@ Run `npm.cmd test`, `npx.cmd tsc -p cinema/tsconfig.json` and `npm.cmd run build
 
 Recent theatrical movies can show **CAM likely** when release and provider data lists no home release. This is a warning about the release window. Actual source quality remains unverified. Missing data, provider failures, old films and TV series do not generate CAM warnings. Any listed streaming, rental, purchase, free or ad-supported availability, or a past digital, physical or TV release, suppresses the warning. The title page explains that HD/4K availability and timing vary. Availability data is attributed to JustWatch.
 
-Open **What’s new** from your profile menu or the footer to read dated, customer-facing release notes. A small New indicator in the profile menu clears after you view the latest entry. The log opens only when requested and works without a network request.
+Open **What’s new** from your profile menu or the footer to read dated, customer-facing release notes. A small New indicator in the profile menu clears after you view the latest entry. After profile selection, a small prompt offers the latest unseen update once per release for each profile. Choose See what’s new to open it or Not now to continue. Dismissing the prompt leaves the log available from the menu. Existing title links and active player views stay uninterrupted. The full log works without a network request.
 
 ## Discord setup
 

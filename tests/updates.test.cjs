@@ -65,3 +65,46 @@ test('calendar is available in Browse and notifications, and updates are reachab
   assert.ok(dropdown.includes('kipUpdates.open()'));assert.ok(dropdown.includes('kipUpdates?.badge()'));
   assert.ok(!personal.includes('class="personalHomeTools"'));
 });
+
+async function promptHost(initial={name:'A'}) {
+  const {installUpdates}=await model();
+  let profile=initial,allowed=true,shows=0,saves=0,dismisses=0;
+  const buttons={open:{},later:{focus(){}}},attributes={};
+  const updates=installUpdates({profile:()=>profile,canPrompt:()=>allowed,save:()=>saves++,esc,show:()=>shows++,dismiss:()=>dismisses++,
+    modal:{classList:{add(){}},setAttribute:(key,value)=>attributes[key]=value,querySelector:selector=>selector.includes('"open"')?buttons.open:buttons.later}});
+  return {updates,buttons,attributes,profile:()=>profile,setProfile:p=>profile=p,setAllowed:v=>allowed=v,counts:()=>({shows,saves,dismisses})};
+}
+
+test('startup invitation appears once per update per profile and Not now leaves the update unread',async()=>{
+  const {UPDATES}=await model(),h=await promptHost();
+  assert.equal(h.counts().shows,0);assert.equal(h.updates.prompt(),true);assert.equal(h.counts().shows,1);
+  assert.equal(h.profile().lastUpdatePrompted,UPDATES[0].id);assert.equal(h.profile().lastUpdateSeen,undefined);
+  assert.equal(h.attributes['aria-labelledby'],'updatePromptTitle');
+  h.buttons.later.onclick();assert.equal(h.counts().dismisses,1);assert.match(h.updates.badge(),/New/);
+  assert.equal(h.updates.prompt(),false);
+  const restored=await promptHost(JSON.parse(JSON.stringify(h.profile())));assert.equal(restored.updates.prompt(),false);
+  h.setProfile({name:'B'});assert.equal(h.updates.prompt(),true);assert.equal(h.counts().shows,2);
+});
+
+test('See what’s new opens the log and marks the latest update read',async()=>{
+  const {UPDATES}=await model(),h=await promptHost();
+  h.updates.prompt();h.buttons.open.onclick();
+  assert.equal(h.counts().shows,2);assert.equal(h.profile().lastUpdateSeen,UPDATES[0].id);assert.equal(h.updates.badge(),'');
+});
+
+test('startup prompt respects busy views, seen releases and profile changes',async()=>{
+  const {UPDATES}=await model(),h=await promptHost();
+  h.setAllowed(false);assert.equal(h.updates.prompt(),false);assert.equal(h.profile().lastUpdatePrompted,undefined);
+  h.setAllowed(true);h.setProfile({name:'Read',lastUpdateSeen:UPDATES[0].id});assert.equal(h.updates.prompt(),false);
+  h.setProfile(undefined);assert.equal(h.updates.prompt(),false);
+  h.setProfile({name:'A'});h.updates.prompt();h.setProfile({name:'B'});h.buttons.open.onclick();h.buttons.later.onclick();
+  assert.equal(h.counts().shows,1);assert.equal(h.counts().dismisses,0);
+  assert.match(html,/else globalThis\.kipUpdates\?\.prompt\(\)/);
+  assert.ok(html.includes('gate.hidden && player.hidden && !modal.open && !readTitleLink(location.href)'));
+});
+
+test('profile backups preserve the last offered update separately from the last read update',async()=>{
+  const {makeBackup,readBackup}=await import('../features/model.mjs');
+  const out=readBackup(makeBackup({name:'A',lastUpdatePrompted:'2026-12-29-startup'}));
+  assert.equal(out.lastUpdatePrompted,'2026-12-29-startup');assert.equal(out.lastUpdateSeen,undefined);
+});

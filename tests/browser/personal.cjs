@@ -31,6 +31,11 @@ async function suite(engine,phone) {
     await page.goto(base,{waitUntil:'domcontentloaded'});
     await page.locator('#gate .faces button').first().click();
     await page.waitForFunction(()=>document.getElementById('gate').hidden && !!window.kipFeatures);
+    await page.locator('.updatesPrompt').waitFor();
+    await page.getByRole('button',{name:'Not now',exact:true}).click();
+    await page.waitForFunction(()=>!document.getElementById('modal').open);
+    assert.equal(await page.evaluate(()=>user.lastUpdatePrompted),'2026-12-29-startup');
+    assert.equal(await page.evaluate(()=>user.lastUpdateSeen),undefined);
     await page.evaluate(async()=>{track(await api('tv/224377'),'tv');await details('tv-224377')});
     await page.locator('.followShow').click();
     assert.equal(await page.getByRole('button',{name:'Favorite',exact:true}).count(),0);
@@ -108,7 +113,7 @@ async function suite(engine,phone) {
       const size=await page.evaluate(()=>({width:innerWidth,modal:modal.getBoundingClientRect().toJSON()}));
       assert.ok(size.modal.left>=0 && size.modal.right<=size.width);
     }
-    assert.equal(await page.evaluate(()=>user.lastUpdateSeen),'2026-12-29-releases');
+    assert.equal(await page.evaluate(()=>user.lastUpdateSeen),'2026-12-29-startup');
     await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.getElementById('modal').open);
     await page.evaluate(()=>dropdown('user'));
     assert.equal(await page.locator('#menu .updateNew').count(),0);
@@ -137,6 +142,7 @@ async function suite(engine,phone) {
     await page.locator('#gate .faces button').first().click();
     await page.waitForFunction(()=>document.getElementById('gate').hidden && !!document.getElementById('personalHome'));
     assert.equal(await page.locator('#followedEpisodes').count(),0);
+    assert.equal(await page.locator('.updatesPrompt').count(),0);
     assert.equal(await page.evaluate(()=>user.ratings['tv-224377'].value),3);
     assert.equal(await page.evaluate(()=>user.episodeWatched['tv-224377']['1x2']),true);
     assert.equal(await page.evaluate(()=>state.profiles.length),2);

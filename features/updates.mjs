@@ -1,6 +1,6 @@
 export const UPDATES = [
   {
-    id:'2026-12-29-releases',date:'2026-12-29',title:'Keep up with your next watch',
+    id:'2026-12-29-startup',date:'2026-12-29',title:'Keep up with your next watch',
     sections:[
       {title:'New',items:[
         'Follow a series to see its new episodes on Home and in notifications.',
@@ -9,6 +9,7 @@ export const UPDATES = [
         'Back up your profile in Settings to transfer your list, progress and preferences to another device.'
       ]},
       {title:'Improved',items:[
+        'A quick prompt after profile selection lets you choose whether to read the latest updates.',
         'Mark a released episode watched from its notification to clear it from notifications and Home. Undo brings it back.',
         'Like, Love and Dislike help shape your recommendations. New badges make recent releases easier to spot.',
         'Recent theatrical films can show a CAM likely warning with a short explanation of HD and 4K availability.',
@@ -40,8 +41,21 @@ export function renderUpdates(esc) {
 
 export function installUpdates(b) {
   const latest=UPDATES[0].id;
-  return {
+  const updates={
     badge:()=>b.profile()?.lastUpdateSeen===latest?'':'<span class="updateNew">New</span>',
+    prompt() {
+      const profile=b.profile();
+      if(!profile || profile.lastUpdateSeen===latest || profile.lastUpdatePrompted===latest || b.canPrompt?.()===false) return false;
+      b.show('<section class="body updatePromptBody"><span class="updatePromptKicker">Kip updates</span><h1 id="updatePromptTitle">Want to see what’s new?</h1><p>Catch up on the latest features and improvements.</p><div class="actions"><button class="btn primary" data-update-action="open">See what’s new</button><button class="btn" data-update-action="later">Not now</button></div></section>',true);
+      b.modal.classList.add('updatesPrompt');
+      b.modal.setAttribute('aria-labelledby','updatePromptTitle');
+      profile.lastUpdatePrompted=latest;b.save();
+      const open=b.modal.querySelector('[data-update-action="open"]'),later=b.modal.querySelector('[data-update-action="later"]');
+      open.onclick=()=>{if(b.profile()===profile) updates.open()};
+      later.onclick=()=>{if(b.profile()===profile) b.dismiss()};
+      later.focus({preventScroll:true});
+      return true;
+    },
     open() {
       b.show(renderUpdates(b.esc),false,'What’s new');
       b.modal.classList.add('updatesPanel');
@@ -50,4 +64,5 @@ export function installUpdates(b) {
       if(profile && profile.lastUpdateSeen!==latest) {profile.lastUpdateSeen=latest;b.save()}
     }
   };
+  return updates;
 }

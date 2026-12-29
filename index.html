@@ -3311,6 +3311,7 @@ function show(html, compact = false, title = null) {
   detailId++;
   pauseHero();
   modal.removeAttribute('aria-label');
+  modal.removeAttribute('aria-labelledby');
   modal.className = compact ? 'compact' : '';
   const close = ib('close', 'Close', 'dismiss()', 'icon close');
   modal.innerHTML = (title ? `<div class="detailTop"><strong>${esc(title)}</strong>${close}</div>` : close) + html;
@@ -3834,6 +3835,7 @@ async function launch(i, el) {
   panel.replaceChildren();
   main.inert = $('header').inert = false;
   if (readTitleLink(location.href)) openTitleLink();
+  else globalThis.kipUpdates?.prompt();
 }
 
 // Settings share the player's profile values. No separate draft to go stale.
@@ -5752,7 +5754,9 @@ startup();
   });
   if (user && gate.hidden && route==='home') kipFeatures.home(version);
   window.kipRelease = installAvailability({api,library,esc,today:()=>localDay()});
-  window.kipUpdates = installUpdates({show,esc,modal,profile:()=>user,save});
+  window.kipUpdates = installUpdates({show,esc,modal,dismiss,profile:()=>user,save,
+    canPrompt:()=>gate.hidden && player.hidden && !modal.open && !readTitleLink(location.href)});
+  if (user && gate.hidden) kipUpdates.prompt();
 
   let audio;
   window.kipAudio = (enabled, mix) => {
