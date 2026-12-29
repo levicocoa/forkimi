@@ -4,6 +4,11 @@ Kip is the web app in forkimi. It shares `index.html` with the VANTA desktop app
 
 ## Watching on the web
 
+- On iPhone, use Safari’s **Share → Add to Home Screen** and open Kip from its icon. The standalone layout has tabs for Home, Search, Anime and My List. Movies and TV Shows are under Browse. Tap the active tab to return to the top. Streaming requires a connection.
+- Home mixes movies with recent popular series. On high-resolution screens the featured backdrop upgrades to the original when available, except on connections reporting data saver or 2G.
+- In My List, filter by words or year, hide watched titles, or shuffle to choose from your current results. Scenes groups bookmarks by title. In long seasons, search by episode number or visible title. Sort newest first or show only unwatched episodes. Finishing an episode queues the next confirmed release in Continue Watching.
+- Kip displays overlapping captions, removes subtitle formatting codes and stops its caption animation loop when paused. Subtitles load automatically from available tracks.
+
 - Open **Profile → Settings** or press **`,`** while browsing. Changes save automatically for this profile in this browser. Preview six themes, resize posters, or turn off trailers and automatic slides.
 - In **Playback**, set defaults for quality, speed and framing, or hide spoilers for unwatched episodes. Preview subtitle styles in **Subtitles**. Quality and language choices depend on the tracks available.
 - **Profile** lets you stop saving searches and clear saved searches, progress or bookmarks separately. Each action asks for confirmation. Resetting preferences keeps your list, viewing history and bookmarks.
@@ -24,7 +29,7 @@ Kip is the web app in forkimi. It shares `index.html` with the VANTA desktop app
 - **Cinema audio** on the player or in **Settings → Audio** adds reverb to normal playback. Choose Subtle, Theater or Immersive. It defaults to off. The old 3D auditoriums are no longer imported by the site.
 - **Anime** opens Japanese animation series and film shelves. Leaving the tab restores your regular theme. Home highlights released movies and scripted series. Search still covers the full catalog.
 
-Run `npm.cmd test`, `npx.cmd tsc -p cinema/tsconfig.json` and `npm.cmd run build` from the repository root on Windows. Local Vite proxies the API. EdgeOne uses the root middleware for production. Netlify uses the API rewrite in `public/_redirects`, copied into `dist` during the build. HTTPS pages upgrade insecure playlist URLs. Servers are ranked by reported resolution, then provider preference. Native HLS browsers may adapt playback quality automatically.
+Run `npm.cmd test`, `npx.cmd tsc -p cinema/tsconfig.json` and `npm.cmd run build` from the repository root on Windows. Local Vite proxies the API. EdgeOne uses the root middleware for production. Vercel uses the external rewrite in `vercel.json`. On kipeu.vercel.app only, Vercel Web Analytics is loaded from the same origin with query strings and fragments removed from event URLs. Netlify uses the API rewrite in `public/_redirects`, copied into `dist` during the build. HTTPS pages upgrade insecure playlist URLs. Servers are ranked by reported resolution, then provider preference. Native HLS browsers may adapt playback quality automatically.
 
 ## Discord setup
 

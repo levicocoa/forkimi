@@ -38,6 +38,20 @@ let hls = null;
 let preferredSubLang = 'en';
 </script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.15/hls.min.js" integrity="sha384-oJR5PTkR0gvqJ/UnX1IkFQgxg6BByX7jPWmgSSY5dz0+Yc7O3mloo717zZpF/xpb" crossorigin="anonymous"></script>
+<script>
+// Same-origin Vercel Web Analytics. Never include a title query or fragment in page views.
+if (location.hostname==='kipeu.vercel.app') {
+  window.va = window.va || function() { (window.vaq = window.vaq || []).push(arguments); };
+  window.va('beforeSend', event=>{
+    const url = new URL(event.url,location.origin);
+    return {...event,url:url.origin+url.pathname};
+  });
+  const analytics = document.createElement('script');
+  analytics.src = '/_vercel/insights/script.js';
+  analytics.defer = true;
+  document.head.append(analytics);
+}
+</script>
 <link rel="preconnect" href="https://image.tmdb.org"><link rel="preconnect" href="https://api.themoviedb.org">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <style>

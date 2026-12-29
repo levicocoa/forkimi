@@ -40,3 +40,23 @@ test("EdgeOne build uses the production output and avoids caching API responses"
   assert.equal(config.outputDirectory, "dist");
   assert.ok(config.headers.some(rule => rule.source === "/api/*" && rule.headers.some(header => header.key === "Cache-Control" && header.value === "no-store")));
 });
+
+test('Vercel leaves the EdgeOne handler alone and routes API calls to the same Bun service',async()=>{
+  const {middleware}=await getMiddleware();
+  assert.equal(middleware(new Request('https://kipeu.vercel.app/api/sources')),undefined);
+  const rules=JSON.parse(fs.readFileSync(path.join(__dirname,'../vercel.json'),'utf8'));
+  assert.deepEqual(rules.rewrites,[{source:'/api/:path*',destination:origin+'/api/:path*'}]);
+  assert.equal(rules.headers[0].headers[0].value,'no-store');
+});
+test('Web Analytics runs only on Kip production and strips the query and fragment before sending',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  const start=html.indexOf('// Same-origin Vercel Web Analytics');
+  const code=html.slice(start,html.indexOf('</script>',start));
+  for(const hostname of ['localhost','kipeu.netlify.app','kipeu.vercel.app']) {
+    const tags=[],window={},location=new URL('https://'+hostname+'/?tmdb=12#test');
+    require('node:vm').runInNewContext(code,{URL,location,window,document:{head:{append:t=>tags.push(t)},createElement:()=>({})}});
+    if (hostname!=='kipeu.vercel.app') {assert.equal(tags.length,0);continue}
+    assert.equal(tags.length,1);assert.equal(tags[0].src,'/_vercel/insights/script.js');
+    assert.equal(window.vaq[0][0],'beforeSend');assert.equal(window.vaq[0][1]({url:location.href}).url,location.origin+'/');
+  }
+});

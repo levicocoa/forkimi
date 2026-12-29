@@ -3,6 +3,8 @@
 const MOVIES_API_ORIGIN = "https://movies.go.altare.global";
 
 export function middleware(context) {
+  // Vercel Git builds may still detect this EdgeOne file. Let vercel.json route there.
+  if (!context.request) return;
   const incoming = new URL(context.request.url);
   if (incoming.pathname !== "/api" && !incoming.pathname.startsWith("/api/")) {
     return context.next();
