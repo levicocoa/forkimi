@@ -90,6 +90,7 @@ export function readBackup(input) {
   for(const [key,r] of Object.entries(p.ratings || {})) if (/^(movie|tv)-\d+$/.test(key) && [1,2,3].includes(r?.value)) out.ratings[key]={value:r.value,at:Number.isFinite(r.at)?r.at:0,...(safeTitle(r.item)?.key===key?{item:safeTitle(r.item)}:{})};
   out.notificationRead=Array.isArray(p.notificationRead)?p.notificationRead.filter(x=>typeof x==='string' && /^(movie|tv)-\d+:(?:movie|\d+x\d+)$/.test(x)).slice(-500):[];
   out.recentSearches=p.saveSearches===false?[]:(Array.isArray(p.recentSearches)?p.recentSearches.filter(x=>typeof x==='string').slice(0,6).map(x=>x.slice(0,100)):[]);
+  if(typeof p.lastUpdateSeen==='string' && /^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,60}$/.test(p.lastUpdateSeen)) out.lastUpdateSeen=p.lastUpdateSeen;
   const strings={theme:['original','midnight','indigo','ember','forest','rose'],posterSize:['small','standard','large'],fitMode:['contain','cover','stretch','fill'],captionFont:['sans','serif','mono','rounded'],captionColor:['white','cream','yellow','mint','blue','pink'],captionEdge:['soft','line','none']};
   for(const [key,allowed] of Object.entries(strings)) if(allowed.includes(p[key])) out[key]=p[key];
   for(const key of ['reduce','autoNext','hideSpoilers','captionsOff','darkCaptions','cinemaAudio','remaining','trailers','slideshow','saveSearches','intro']) if(typeof p[key]==='boolean') out[key]=p[key];

@@ -41,7 +41,11 @@ async function suite(engine,phone) {
     await page.evaluate(()=>dismiss());await page.waitForFunction(()=>!document.getElementById('modal').open);
     await page.locator('#followedEpisodes .tile').waitFor();
     assert.equal(await page.locator('#followedEpisodes .tile').count(),1);
-    assert.ok(!(await page.locator('.personalHomeTools').innerText()).includes('Harry Potter'));
+    assert.equal(await page.locator('.personalHomeTools').count(),0);
+    await page.evaluate(()=>dropdown('discovery'));
+    await page.getByRole('button',{name:'Release calendar',exact:true}).click();
+    await page.locator('#personalCalendar').waitFor();
+    await page.evaluate(()=>dismiss());await page.waitForFunction(()=>!document.getElementById('modal').open);
     await page.getByRole('button',{name:/Notifications/}).click();
     await page.locator('#noticeBody .noticeRow').first().waitFor();
     assert.equal(await page.locator('#noticeBody .noticeRow').count(),2);
@@ -92,6 +96,25 @@ async function suite(engine,phone) {
     assert.match(await page.locator('.qualityNotice').innerText(),/CAM likely/);
     assert.match(await page.locator('.qualityNotice').innerText(),/isn’t guaranteed/);
     assert.equal(await page.locator('#detailMeta .camBadge').count(),1);
+    assert.equal(await page.locator('.qualityNotice small').count(),0);
+    assert.ok(!(await page.locator('.qualityNotice').innerText()).includes('Release data via'));
+    await page.evaluate(()=>dismiss());await page.waitForFunction(()=>!document.getElementById('modal').open);
+    await page.evaluate(()=>dropdown('user'));
+    assert.equal(await page.locator('#menu .updateNew').count(),1);
+    await page.locator('#menu button').filter({hasText:'What’s new'}).click();
+    await page.locator('.updatesPanel .updateEntry').first().waitFor();
+    assert.equal(await page.locator('.updatesPanel .updateEntry').count(),2);
+    if(phone) {
+      const size=await page.evaluate(()=>({width:innerWidth,modal:modal.getBoundingClientRect().toJSON()}));
+      assert.ok(size.modal.left>=0 && size.modal.right<=size.width);
+    }
+    assert.equal(await page.evaluate(()=>user.lastUpdateSeen),'2026-12-29-releases');
+    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.getElementById('modal').open);
+    await page.evaluate(()=>dropdown('user'));
+    assert.equal(await page.locator('#menu .updateNew').count(),0);
+    await page.evaluate(()=>menu.hidden=true);
+    await page.locator('footer button').filter({hasText:'What’s new'}).click();
+    await page.locator('.updatesPanel').waitFor();
     await page.evaluate(()=>settings('profile'));
     const downloadPromise=page.waitForEvent('download');
     await page.getByRole('button',{name:'Download backup'}).click();

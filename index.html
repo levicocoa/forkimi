@@ -2005,7 +2005,7 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
 <link rel="stylesheet" href="./mobile.css">
 </head>
 <body>
-<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><header id="header"></header><nav id="dock" aria-label="App tabs"></nav><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span>Streaming availability data provided by <a href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a>.</span><span id="status"></span></footer>
+<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><header id="header"></header><nav id="dock" aria-label="App tabs"></nav><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span>Streaming availability data provided by <a href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a>.</span><button onclick="kipUpdates.open()">What’s new</button><span id="status"></span></footer>
 <dialog id="modal"></dialog><div id="toast" class="toast" role="status" hidden></div>
 <section id="player" hidden tabindex="-1" aria-label="Video player">
  <img id="still" class="art" alt=""><video id="video" playsinline crossorigin="anonymous"></video><div id="subOverlay" aria-live="polite"></div>
@@ -2655,6 +2655,7 @@ function dropdown(kind) {
     menu.className = 'menu discovery';
     menu.innerHTML =
       (installedApp ? `<div class="appChannels"><button onclick="go('movie')">Movies</button><button onclick="go('tv')">TV Shows</button></div>` : '') +
+      '<div class="discoverShortcuts"><button onclick="kipFeatures.calendar()">'+icon('calendar',17)+'Release calendar</button></div>' +
       '<div class="discoverGroup"><b>Genres</b><div class="discoverGenres">' +
       Object.entries(genres).sort((a, b) => a[1].localeCompare(b[1]))
         .map(([id, name]) => `<button onclick="genre=${id};go('genre')">${name}</button>`).join('') +
@@ -2682,7 +2683,7 @@ function dropdown(kind) {
   if (kind === 'filters')
     menu.innerHTML = `<b>Filters</b><label>Minimum rating<select id="rating">${[0, 5, 6, 7, 8, 9].map((x) => `<option value="${x}" ${x === minScore ? 'selected' : ''}>${x ? x + '+' : 'Any rating'}</option>`).join('')}</select></label><label>Release decade<select id="decade">${[0, 2020, 2010, 2000, 1990, 1980, 1970, 1960].map((x) => `<option value="${x}" ${x === era ? 'selected' : ''}>${x ? x + 's' : 'Any year'}</option>`).join('')}</select></label><button onclick="refine(sortBy,+$('rating').value,+$('decade').value)">Apply filters ${icon('check', 16)}</button><button onclick="refine(sortBy,0,0)">Reset filters</button>`;
   if (kind === 'user')
-    menu.innerHTML = `<b>${esc(user.name)}</b><hr><button onclick="profiles()">Switch profile</button><button onclick="profiles(true)">Manage profiles</button><button onclick="settings()" aria-keyshortcuts="," title="Settings (,)" aria-label="Settings">${icon('settings', 18)}Settings</button>`;
+    menu.innerHTML = `<b>${esc(user.name)}</b><hr><button onclick="profiles()">Switch profile</button><button onclick="profiles(true)">Manage profiles</button><button onclick="settings()" aria-keyshortcuts="," title="Settings (,)" aria-label="Settings">${icon('settings', 18)}Settings</button><button onclick="kipUpdates.open()">${icon('info',18)}What’s new${globalThis.kipUpdates?.badge() || ''}</button>`;
   if (kind === 'news') {
     menu.className = 'menu releases';
     menu.innerHTML = '<div class="releaseHead"><div><b>New releases</b><small>Now playing in theaters</small></div>' + ib('close', 'Close', 'menu.hidden=true', 'icon', 17) + '</div><div class="releaseList"><div class="skeleton" style="height:60px"></div><div class="skeleton" style="height:60px"></div></div>';
@@ -5737,6 +5738,7 @@ startup();
 
   import { installPersonal } from './features/personal.mjs';
   import { installAvailability } from './features/availability.mjs';
+  import { installUpdates } from './features/updates.mjs';
   window.kipFeatures = installPersonal({
     $,esc,icon,api,track,img,cards,show,save,notify,library,menu,row,railState,details,refreshWatching,
     profile:()=>user, today:()=>localDay(), version:()=>version, route:()=>route,
@@ -5750,6 +5752,7 @@ startup();
   });
   if (user && gate.hidden && route==='home') kipFeatures.home(version);
   window.kipRelease = installAvailability({api,library,esc,today:()=>localDay()});
+  window.kipUpdates = installUpdates({show,esc,modal,profile:()=>user,save});
 
   let audio;
   window.kipAudio = (enabled, mix) => {

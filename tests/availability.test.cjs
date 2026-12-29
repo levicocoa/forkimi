@@ -71,10 +71,14 @@ test('network failure stays unknown and an explicit retry can clear a prior warn
   assert.equal((await f.check({...item,id:671,key:'movie-671',released:'2001-11-16'})).label,'');assert.equal(requests,3);
 });
 
-test('quality notices include attribution and explain uncertainty without promising a one-day 4K release',async()=>{
+test('quality notices stay concise, preserve uncertainty and keep provider attribution in the site footer',async()=>{
   const f=await host(async()=>data([release(3,'2026-12-18')]));
   const text=f.notice(await f.check(item));
-  assert.match(text,/CAM likely/);assert.match(text,/JustWatch/);assert.match(text,/TMDB/);assert.match(text,/isn’t guaranteed/);assert.match(text,/incomplete/);
+  assert.match(text,/CAM likely/);assert.match(text,/Some available copies may/);assert.match(text,/isn’t guaranteed/);
+  assert.doesNotMatch(text,/<small>|Release data via|checked \d|Resolution alone/);
+  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  const footer=html.slice(html.indexOf('<footer>'),html.indexOf('</footer>'));
+  assert.match(footer,/JustWatch/);assert.match(footer,/TMDB/);
   const source=fs.readFileSync(file,'utf8');
   assert.doesNotMatch(source,/createElement\(['"](?:video|audio)['"]\)|video\.src|new Hls/);
 });

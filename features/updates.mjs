@@ -1,0 +1,53 @@
+export const UPDATES = [
+  {
+    id:'2026-12-29-releases',date:'2026-12-29',title:'Keep up with your next watch',
+    sections:[
+      {title:'New',items:[
+        'Follow a series to see its new episodes on Home and in notifications.',
+        'Check Release calendar in Browse or notifications for announced dates for saved movies and saved or followed series.',
+        'Explore franchise collections from title details, including the Harry Potter films and series.',
+        'Back up your profile in Settings to transfer your list, progress and preferences to another device.'
+      ]},
+      {title:'Improved',items:[
+        'Mark a released episode watched from its notification to clear it from notifications and Home. Undo brings it back.',
+        'Like, Love and Dislike help shape your recommendations. New badges make recent releases easier to spot.',
+        'Recent theatrical films can show a CAM likely warning with a short explanation of HD and 4K availability.',
+        'A cleaner title page and a tidier Home keep the focus on what you want to watch.'
+      ]}
+    ]
+  },
+  {
+    id:'2026-12-29-watching',date:'2026-12-29',title:'A smoother watch, on every screen',
+    sections:[
+      {title:'Watching',items:[
+        'Cleaner subtitles handle overlapping dialogue and remove stray formatting codes.',
+        'Search and filter long seasons, hide spoilers, and continue with the next confirmed released episode.',
+        'Save a scene from the player and find it again in My List → Scenes.'
+      ]},
+      {title:'On your phone',items:[
+        'Add Kip to your Home Screen for compact navigation, larger tap targets and spacing around your screen’s safe areas.',
+        'Home spotlights movies and recent series with sharper featured artwork on high-resolution displays.'
+      ]}
+    ]
+  }
+];
+
+export function renderUpdates(esc) {
+  const date=day=>new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'});
+  return '<section class="body updatesBody"><div class="updatesIntro"><span>Kip updates</span><h1>What’s new</h1><p>New ways to find your next watch, and the little things that make watching better.</p></div><div class="updatesTimeline">'+UPDATES.map((entry,i)=>
+    '<article class="updateEntry" aria-labelledby="update-'+entry.id+'"><div class="updateDate"><time datetime="'+entry.date+'">'+date(entry.date)+'</time>'+(i===0?'<span class="updateLatest">Latest</span>':'')+'</div><h2 id="update-'+entry.id+'">'+esc(entry.title)+'</h2>'+entry.sections.map(section=>'<section class="updateSection"><h3>'+esc(section.title)+'</h3><ul>'+section.items.map(text=>'<li>'+esc(text)+'</li>').join('')+'</ul></section>').join('')+'</article>').join('')+'</div></section>';
+}
+
+export function installUpdates(b) {
+  const latest=UPDATES[0].id;
+  return {
+    badge:()=>b.profile()?.lastUpdateSeen===latest?'':'<span class="updateNew">New</span>',
+    open() {
+      b.show(renderUpdates(b.esc),false,'What’s new');
+      b.modal.classList.add('updatesPanel');
+      b.modal.setAttribute('aria-label','What’s new on Kip');
+      const profile=b.profile();
+      if(profile && profile.lastUpdateSeen!==latest) {profile.lastUpdateSeen=latest;b.save()}
+    }
+  };
+}

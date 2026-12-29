@@ -34,7 +34,7 @@ export function installAvailability(b) {
   }
   function notice(result) {
     if(result?.state!=='theatrical') return '';
-    return '<aside class="qualityNotice"><div><span class="tag camBadge">CAM likely</span><strong>No streaming or digital release listed yet</strong></div><p>Some available copies may be cinema recordings. HD and 4K versions depend on a digital release and the sources available. A next-day upgrade isn’t guaranteed.</p><small>Release data via TMDB. Availability via JustWatch, checked '+b.esc(result.checked)+'. Listings vary by country and can be incomplete. Resolution alone does not verify source quality.</small></aside>';
+    return '<aside class="qualityNotice"><div><span class="tag camBadge">CAM likely</span><strong>No streaming or digital release listed yet</strong></div><p>Some available copies may be cinema recordings. HD and 4K versions depend on a digital release and the sources available. A next-day upgrade isn’t guaranteed.</p></aside>';
   }
   function render(key,result) {
     document.querySelectorAll('[data-release-quality="'+key+'"]').forEach(el=>el.innerHTML=badge(result));

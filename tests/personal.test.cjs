@@ -165,6 +165,8 @@ test('the detail view no longer renders favorite or whole-title watched actions 
   const details=html.slice(html.indexOf('async function details('),html.indexOf('async function castTitles('));
   assert.ok(!details.includes('libraryActions(k)'));
   const home=source.slice(source.indexOf('async function home('),source.indexOf('function refreshHome('));
-  assert.ok(!home.includes('Harry Potter collection'));assert.ok(home.includes('Release calendar'));
+  assert.ok(!home.includes('Harry Potter collection'));assert.ok(!home.includes('personalHomeTools'));
+  assert.ok(html.includes('class="discoverShortcuts"'));assert.ok(html.includes('kipFeatures.calendar()'));
+  assert.ok(source.includes('class="calendarLink"'));
   assert.ok(source.includes('class="episodeDone"'));assert.ok(source.includes('undoWatched'));
 });

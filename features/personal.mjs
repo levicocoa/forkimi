@@ -177,7 +177,6 @@ export function installPersonal(b) {
     const area=document.createElement('div');area.id='personalHome';
     const resume=$('ongoing')?.closest('section');
     if(resume) resume.after(area);else container.prepend(area);
-    area.innerHTML='<div class="personalHomeTools"><button onclick="kipFeatures.calendar()">'+icon('calendar',16)+'Release calendar</button></div>';
     if(!titles(p).length) {updateDot(p,[]);return}
     const result=await schedule(p,false,'following');
     if(!area.isConnected || owner()!==p || v!==b.version()) return;
