@@ -163,3 +163,20 @@ test('Scenes deduplicates saved moments, falls back to local artwork and uses th
   const xs=c.shelfTitles({bookmarks:[mark,mark]},'scenes');assert.equal(xs.length,1);assert.equal(xs[0],titleInfo);
   assert.equal(c.shelfTitles({},'scenes').length,0);
 });
+
+test('Home spotlights recent popular series alongside movies without changing the movie chart',()=>{
+  const c=vm.createContext({});vm.runInContext(section('function animeFilter(', 'function browse('),c);
+  const rows=c.catalogRows('home',null,'2026-12-29');
+  assert.equal(rows[0][2],'movie');const params=rows.find(r=>r[0]==='Trending Series')[3];
+  assert.ok(params['vote_count.gte']<=350);assert.equal(params['first_air_date.lte'],'2026-12-29');
+  const feature=key=>({key,art:'cover',desc:'story'}), movies=['a','b','c','d','e'].map(feature);
+  const mixed=c.mixFeatures(movies,[feature('tv-224377'),feature('s')]);
+  assert.deepEqual(Array.from(mixed,x=>x.key),['a','tv-224377','b','s','c']);
+  assert.equal(c.mixFeatures(movies,[]).length,5);
+});
+test('hero upgrades for desktop and high-density portrait crops without ignoring data saver',()=>{
+  const c=vm.createContext({});vm.runInContext(section('function shouldSharpen(', 'async function hero('),c);
+  assert.equal(c.shouldSharpen(1920,800,1),true);assert.equal(c.shouldSharpen(358,422,3),true);
+  assert.equal(c.shouldSharpen(390,360,1),false);assert.equal(c.shouldSharpen(1920,800,2,{saveData:true}),false);
+  assert.ok(html.includes("original.src = img(x.art,'original')"));
+});

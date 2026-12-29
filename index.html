@@ -2756,6 +2756,11 @@ function bindCarousel(root) {
 }
 document.addEventListener('visibilitychange',queueHero);
 modal.addEventListener('close',queueHero);
+function shouldSharpen(width,height,density,connection) {
+  if (connection?.saveData || ['slow-2g','2g'].includes(connection?.effectiveType)) return false;
+  // object-fit: cover crops the sides on a portrait display.
+  return Math.max(width,height*16/9)*density >= 1200;
+}
 async function hero(n) {
   clearTimeout(heroTimer);
   const request = ++heroVersion;
@@ -2768,7 +2773,7 @@ async function hero(n) {
   backdrop.className = 'art';
   backdrop.alt = '';
   backdrop.fetchPriority = 'high';
-  const path = img(x.art, matchMedia('(max-width: 620px)').matches ? 'w780' : 'w1280') || img(x.poster);
+  const path = img(x.art, 'w1280') || img(x.poster,'w780');
   let ready = Boolean(path);
   if (path) {
     backdrop.src = path;
@@ -2798,6 +2803,15 @@ async function hero(n) {
       } else backdrop.remove();
     };
     root.prepend(backdrop);
+    if (x.art && !backdrop.dataset.retry && shouldSharpen(root.clientWidth,root.clientHeight,devicePixelRatio,navigator.connection)) {
+      const original = new Image();
+      original.src = img(x.art,'original');
+      original.decode().then(()=>{
+        if (request!==heroVersion || !backdrop.isConnected || original.naturalWidth<=1280) return;
+        backdrop.onerror=null;
+        backdrop.src=original.src;
+      }).catch(()=>{}); // Retain the preview if the full backdrop is unavailable.
+    }
   }
   if (ready && previous && previous.complete && previous.naturalWidth && !reduced()) {
     root.prepend(previous);
@@ -2913,7 +2927,7 @@ function catalogRows(type,seed,today) {
   return [
     shelf(tv?'Top 10 Series':'Top 10 Movies',kind),
     shelf(tv?'New Series':'New & Noteworthy',kind,{[tv?'first_air_date.gte':'primary_release_date.gte']:start,'vote_count.gte':80,'vote_average.gte':6.8,sort_by:'vote_average.desc'}),
-    ...(home?[shelf('Popular Series','tv',{'vote_count.gte':750,'vote_average.gte':7,'first_air_date.gte':'2010-01-01'})]:[]),
+    ...(home?[shelf('Trending Series','tv',{'vote_count.gte':80,'vote_average.gte':7,'first_air_date.gte':start})]:[]),
     seed ? ['Recommended For You',seed.type+'/'+seed.id+'/recommendations',seed.type] : shelf('Critically Acclaimed',kind,acclaimed),
     ...(tv?[]:[shelf('Big Screen Adventures','movie',{with_genres:'12','vote_count.gte':2000})]),
     ...(home||tv?[shelf('Top Rated Series','tv',acclaimed)]:[]),
@@ -2921,6 +2935,11 @@ function catalogRows(type,seed,today) {
     shelf('Science Fiction',kind,{with_genres:tv?10765:878}),
     shelf('Comedy',kind,{with_genres:35}),
   ];
+}
+function mixFeatures(movies,series) {
+  const seen=new Set();
+  return [movies[0],series[0],movies[1],series[1],...movies.slice(2),...series.slice(2)]
+    .filter(x=>x && x.art && x.desc && !seen.has(x.key) && seen.add(x.key)).slice(0,5);
 }
 function browse(v) {
   const anime=route==='anime', tv=route==='tv', today=localDay();
@@ -2934,7 +2953,7 @@ function browse(v) {
   if (anime || waitForChart) $('hero').classList.add('skeleton');
   else hero(0);
   document.querySelectorAll('.rail').forEach(railState);
-  let topPending=true, alternate=[];
+  let topPending=true, alternate=[], movieFeatures=[], seriesFeatures=[];
   rows.forEach(async ([name, path, t, params], i) => {
     let items;
     try {
@@ -2956,6 +2975,15 @@ function browse(v) {
       rail.innerHTML = i===0 ? cards(items.slice(0,10),false,true) : cards(items);
       railState(rail);
     }
+    if (route==='home' && name==='Trending Series') {
+      seriesFeatures=items.filter(x=>x.art && x.desc);
+      // Don't interrupt a viewer who has already moved to another slide.
+      if (!topPending && movieFeatures.length && seriesFeatures.length && slide===0) {
+        slides=mixFeatures(movieFeatures,seriesFeatures);
+        const pager=$('hero').querySelector('.pager');
+        if (pager) pager.outerHTML=filmstrip();
+      }
+    }
     if (i===0) topPending=false;
     if (i===0 || (anime && !slides.length)) {
       const features=items.filter(x=>x.art && x.desc).slice(0,5);
@@ -2966,6 +2994,10 @@ function browse(v) {
       const featured=features.length ? features : alternate;
       if (featured.length) {
         slides=featured;
+        if (route==='home') {
+          movieFeatures=featured;
+          slides=mixFeatures(movieFeatures,seriesFeatures);
+        }
         $('hero').classList.remove('skeleton');
         hero(0);
       } else if (!anime && waitForChart) {
@@ -5504,6 +5536,7 @@ async function loadFeature() {
   try {
     const data = await api('movie/693134', { append_to_response: 'credits,recommendations,similar' });
     if (!data.backdrop_path) return;
+    if ($('hero')?.dataset.title !== dune.key) return;
     const source = img(data.backdrop_path, 'w1280');
     const preload = new Image();
     preload.src = source;
@@ -5514,7 +5547,7 @@ async function loadFeature() {
     dune.poster = data.poster_path || dune.poster;
     library.set(dune.key, dune);
     const art = $('hero')?.querySelector('.art:last-of-type');
-    if ($('hero')?.dataset.title === dune.key && art?.src !== source) {
+    if ($('hero')?.dataset.title === dune.key && art?.src !== source && art?.naturalWidth<=1280) {
       preload.className = 'art';
       preload.alt = '';
       if (art) art.replaceWith(preload);
