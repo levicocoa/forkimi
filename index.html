@@ -2005,7 +2005,7 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
 <link rel="stylesheet" href="./mobile.css">
 </head>
 <body>
-<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><header id="header"></header><nav id="dock" aria-label="App tabs"></nav><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span id="status"></span></footer>
+<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><header id="header"></header><nav id="dock" aria-label="App tabs"></nav><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span>Streaming availability data provided by <a href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a>.</span><span id="status"></span></footer>
 <dialog id="modal"></dialog><div id="toast" class="toast" role="status" hidden></div>
 <section id="player" hidden tabindex="-1" aria-label="Video player">
  <img id="still" class="art" alt=""><video id="video" playsinline crossorigin="anonymous"></video><div id="subOverlay" aria-live="polite"></div>
@@ -2423,7 +2423,7 @@ function catalogItems(data, type) {
 const rate = (x) => (x.rating > 0 ? `<span class="star">${icon('star', 16)}${x.rating}</span>` : '');
 const dot = '<i class="dot"></i>';
 function metadata(x) {
-  return `<div class="meta">${[rate(x), x.year, x.duration || (x.type === 'tv' ? 'TV Series' : 'Movie')].filter(Boolean).join(dot)}${x.key === dune.key ? '<span class="tag">PG-13</span><span class="tag">4K</span>' : ''}</div>`;
+  return `<div class="meta">${[rate(x), x.year, x.duration || (x.type === 'tv' ? 'TV Series' : 'Movie')].filter(Boolean).join(dot)}${x.key === dune.key ? '<span class="tag">PG-13</span>' : ''}${globalThis.kipRelease?.slot(x) || ''}</div>`;
 }
 const saved = (k) => user.list.some((x) => x.key === k);
 function listButton(k, quick = false) {
@@ -2872,7 +2872,7 @@ function cards(xs, progress = false, ranked = false) {
   return xs
     .map(
       (x, index) =>
-      `<article class="tile"><button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${ranked ? (index + 1) + '. ' : ''}${esc(x.title)}" onclick="details('${x.key}')">${x.poster ? image(x) : ''}${globalThis.kipFeatures?.badge(x) || ''}${ranked ? `<span class="rank" aria-hidden="true">${index + 1}</span>` : ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span></button>${listButton(x.key,true)}</article>`,
+      `<article class="tile"><button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${ranked ? (index + 1) + '. ' : ''}${esc(x.title)}" onclick="details('${x.key}')">${x.poster ? image(x) : ''}${globalThis.kipFeatures?.badge(x) || ''}${globalThis.kipRelease?.slot(x,true) || ''}${ranked ? `<span class="rank" aria-hidden="true">${index + 1}</span>` : ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span></button>${listButton(x.key,true)}</article>`,
     )
     .join('');
 }
@@ -3094,7 +3094,7 @@ function applyResults() {
   results.innerHTML = cards(matches, list && shelf === 'history') || `<div class="empty">${empty}</div>`;
 }
 let shelf = 'list';
-const shelves = {list:'Saved', favorites:'Favorites', following:'Following', history:'Continue', watched:'Watched', scenes:'Scenes'};
+const shelves = {list:'Saved', following:'Following', history:'Continue', watched:'Watched', scenes:'Scenes'};
 const shelfEmpty = {
   following:'Follow a series from its details to keep up with new episodes.',
   scenes:'Save a scene with the bookmark button in the player to find it here.',
@@ -3470,7 +3470,7 @@ async function details(k, selectedEpisode) {
   // A TV stream is requested only after its catalog air date has been checked.
   if (x.type !== 'tv') fetchStreams(x, '').catch(() => {});
   show(
-    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior && !prior.queued ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="libraryActions">${libraryActions(k)}</div><div id="personalActions">${globalThis.kipFeatures?.controls(k) || ''}</div><div id="franchiseSlot"></div>${detailMarks(k)}<p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
+    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior && !prior.queued ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="personalActions">${globalThis.kipFeatures?.controls(k) || ''}</div><div id="franchiseSlot"></div>${detailMarks(k)}<p id="overview">${esc(x.desc)}</p><div data-release-notice="${k}"></div><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
     false,
     x.title,
   );
@@ -3598,7 +3598,7 @@ function episodeTile(x,e,drawer) {
   const playing = drawer && e.code===episode && $('sourceBox').hidden && !localFilename;
   const prior = playing && video.duration ? {time:video.currentTime,total:video.duration} : episodeProgress(x.key,e.code);
   const percent = prior?.total ? Math.min(100,100*prior.time/prior.total) : 0;
-  const finished = percent>=98;
+  const finished = user.episodeWatched?.[x.key]?.[e.code]===true || percent>=98;
   const tag = playing ? 'Now playing' : finished ? 'Watched' : percent ? 'Resume '+clock(prior.time) : dateLabel(e.airDate,true);
   const action = playing ? 'options.hidden=true;player.focus()' : `start('${x.key}','${e.code}')`;
   const hidden = user.hideSpoilers && !finished;
@@ -3639,7 +3639,7 @@ function seasonMarkup(x,list,drawer) {
   const upcoming = list.filter(e=>!e.released);
   const finished = available.filter(e=>{
     const progress=episodeProgress(x.key,e.code);
-    return progress?.total && progress.time>=progress.total*.98;
+    return user.episodeWatched?.[x.key]?.[e.code]===true || (progress?.total && progress.time>=progress.total*.98);
   }).length;
   const filters = available.length>1 ? `<div class="seasonFilters">
     ${available.length>=6 ? `<input type="search" placeholder="${user.hideSpoilers?'Episode number':'Find episode'}" aria-label="Find episode by number or visible title" oninput="filterSeason(this.closest('.seasonBody'))">` : ''}
@@ -4003,13 +4003,13 @@ function audioPrefs() {
     `<label class="prefRow">Default volume<span class="prefVolume"><input type="range" aria-label="Default volume" name="volume" min="0" max="1" step=".01" value="${user.volume}" data-number oninput="$('prefVolume').textContent=Math.round(this.value*100)+'%'" onchange="changePreference(this)"><output id="prefVolume">${Math.round(user.volume*100)}%</output></span></label>`;
 }
 const profileActions = {
-  history:['Viewing history','Removes Continue Watching and episode progress. Your lists and bookmarks stay.'],
+  history:['Viewing history','Removes Continue Watching, episode progress and manual episode watched marks. Your lists and bookmarks stay.'],
   searches:['Recent searches','Removes the searches saved on this device.'],
   bookmarks:['Scene bookmarks','Removes every saved scene for this profile.'],
   preferences:['Reset settings','Restores the default appearance, playback, subtitle and audio settings. Keeps your lists, history and bookmarks.'],
 };
 function applyProfileAction(profile,action) {
-  if (action==='history') { profile.history=[]; profile.episodeProgress={}; }
+  if (action==='history') { profile.history=[]; profile.episodeProgress={}; profile.episodeWatched={}; }
   if (action==='searches') {
     profile.recentSearches=[];
     if (typeof appViews!=='undefined') appViews.delete(profile);
@@ -4024,7 +4024,7 @@ function applyProfileAction(profile,action) {
 }
 function profilePrefs() {
   const enabled = {
-    history:user.history.length || Object.keys(user.episodeProgress||{}).length,
+    history:user.history.length || Object.keys(user.episodeProgress||{}).length || Object.keys(user.episodeWatched||{}).length,
     searches:user.recentSearches?.length, bookmarks:user.bookmarks?.length, preferences:true,
   };
   return `<button class="prefUser" onclick="profiles(true)">${avatar(user)}<span>${esc(user.name)}<small>Manage profiles</small></span>${icon('right',18)}</button>` +
@@ -5736,8 +5736,9 @@ startup();
   import { attachCinemaAudio } from './cinema/cinema-audio.ts';
 
   import { installPersonal } from './features/personal.mjs';
+  import { installAvailability } from './features/availability.mjs';
   window.kipFeatures = installPersonal({
-    $,esc,icon,api,track,img,cards,show,save,notify,library,menu,row,railState,details,
+    $,esc,icon,api,track,img,cards,show,save,notify,library,menu,row,railState,details,refreshWatching,
     profile:()=>user, today:()=>localDay(), version:()=>version, route:()=>route,
     restoreProfile(profile) {
       const restored={...makeProfile(profile.name,profile.photo),...profile};
@@ -5748,6 +5749,7 @@ startup();
     },
   });
   if (user && gate.hidden && route==='home') kipFeatures.home(version);
+  window.kipRelease = installAvailability({api,library,esc,today:()=>localDay()});
 
   let audio;
   window.kipAudio = (enabled, mix) => {

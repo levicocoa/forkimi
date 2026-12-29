@@ -4,7 +4,7 @@ const {chromium,webkit}=require(process.env.KIP_PLAYWRIGHT_MODULE || 'playwright
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const base=process.env.KIP_BASE_URL || 'http://127.0.0.1:5173';
-const title=(id,type='movie')=>({id,[type==='movie'?'title':'name']:type==='tv'?'Harry Potter':'Film '+id,poster_path:'/wuMc08IPKEatf9rnMNXvIDxqP4W.jpg',backdrop_path:null,overview:'A story for this browser test.',genres:[{id:12,name:'Adventure'}],genre_ids:[12],vote_average:8,vote_count:3000,popularity:50,original_language:'en',adult:false,...(type==='movie'?{release_date:'2001-11-16',runtime:150,belongs_to_collection:{id:1241,name:'Harry Potter'}}:{first_air_date:'2026-12-25',number_of_seasons:1,seasons:[{season_number:1,name:'Season 1',episode_count:4}],last_episode_to_air:episode(2,'2026-12-28'),next_episode_to_air:episode(3,'2027-01-03')}),credits:{crew:[],cast:[]},similar:{results:[]},recommendations:{results:[]}});
+const title=(id,type='movie')=>({id,[type==='movie'?'title':'name']:type==='tv'?'Harry Potter':'Film '+id,poster_path:'/wuMc08IPKEatf9rnMNXvIDxqP4W.jpg',backdrop_path:null,overview:'A story for this browser test.',genres:[{id:12,name:'Adventure'}],genre_ids:[12],vote_average:8,vote_count:3000,popularity:50,original_language:'en',adult:false,...(type==='movie'?{release_date:id===1003596?'2026-12-16':'2001-11-16',runtime:150,belongs_to_collection:{id:1241,name:'Harry Potter'}}:{first_air_date:'2026-12-25',number_of_seasons:1,seasons:[{season_number:1,name:'Season 1',episode_count:4}],last_episode_to_air:episode(2,'2026-12-28'),next_episode_to_air:episode(3,'2027-01-03')}),credits:{crew:[],cast:[]},similar:{results:[]},recommendations:{results:[]}});
 const episode=(n,day)=>({id:100+n,season_number:1,episode_number:n,air_date:day,name:'Test episode '+n,overview:'A hidden spoiler',runtime:50,still_path:null});
 const seed={name:'Tester',photo:0,list:[],history:[],reduce:true,trailers:false,intro:false};
 const movies=[671,672,673,674,675,767,12444,12445],beasts=[259316,338952,338953];
@@ -33,18 +33,32 @@ async function suite(engine,phone) {
     await page.waitForFunction(()=>document.getElementById('gate').hidden && !!window.kipFeatures);
     await page.evaluate(async()=>{track(await api('tv/224377'),'tv');await details('tv-224377')});
     await page.locator('.followShow').click();
+    assert.equal(await page.getByRole('button',{name:'Favorite',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Mark watched',exact:true}).count(),0);
     await page.getByRole('button',{name:'Love',exact:true}).click();
     assert.equal(await page.evaluate(()=>user.following[0].key),'tv-224377');
     assert.equal(await page.evaluate(()=>user.ratings['tv-224377'].value),3);
     await page.evaluate(()=>dismiss());await page.waitForFunction(()=>!document.getElementById('modal').open);
     await page.locator('#followedEpisodes .tile').waitFor();
     assert.equal(await page.locator('#followedEpisodes .tile').count(),1);
+    assert.ok(!(await page.locator('.personalHomeTools').innerText()).includes('Harry Potter'));
     await page.getByRole('button',{name:/Notifications/}).click();
     await page.locator('#noticeBody .noticeRow').first().waitFor();
     assert.equal(await page.locator('#noticeBody .noticeRow').count(),2);
     await page.getByRole('button',{name:'Mark all as read'}).click();
     await page.waitForFunction(()=>document.querySelectorAll('#noticeBody .noticeRow.read').length===2);
     assert.equal(await page.locator('#followedEpisodes .tile').count(),1);
+    await page.getByRole('button',{name:'Mark S1 E2 watched',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('#noticeBody .noticeRow').length===1);
+    assert.equal(await page.evaluate(()=>user.episodeWatched['tv-224377']['1x2']),true);
+    assert.equal(await page.evaluate(()=>user.episodeProgress?.['tv-224377']?.['1x2']),undefined);
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('#noticeBody .noticeRow').length===2);
+    assert.equal(await page.evaluate(()=>user.episodeWatched['tv-224377']['1x2']),undefined);
+    await page.getByRole('button',{name:'Mark S1 E2 watched',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('#noticeBody .noticeRow').length===1);
+    await page.getByRole('button',{name:'Mark S1 E1 watched',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('#noticeBody .noticeRow').length===0 && !document.getElementById('followedEpisodes'));
     await page.locator('.calendarLink').click();
     await page.locator('#personalCalendar .calendarDay').first().waitFor();
     assert.equal(await page.locator('#personalCalendar .noticeRow').count(),2);
@@ -66,12 +80,25 @@ async function suite(engine,phone) {
       const size=await page.evaluate(()=>({width:innerWidth,doc:document.documentElement.scrollWidth,modal:modal.getBoundingClientRect().toJSON()}));
       assert.ok(size.doc<=size.width);assert.ok(size.modal.left>=0 && size.modal.right<=size.width);
     }
+    await page.evaluate(async()=>{
+      const d={id:1003596,title:'Avengers: Doomsday',release_date:'2026-12-16',overview:'Test theatrical release',genres:[],vote_average:8,
+        release_dates:{results:[{iso_3166_1:'US',release_dates:[{type:3,release_date:'2026-12-18T00:00:00.000Z'}]}]},'watch/providers':{results:{}}};
+      track(d,'movie');
+      // Seed only this deterministic release metadata response in the host API cache.
+      cache.set('movie/1003596'+JSON.stringify({append_to_response:'release_dates,watch/providers'}),Promise.resolve(d));
+      await details('movie-1003596');
+    });
+    await page.locator('.qualityNotice').waitFor();
+    assert.match(await page.locator('.qualityNotice').innerText(),/CAM likely/);
+    assert.match(await page.locator('.qualityNotice').innerText(),/isn’t guaranteed/);
+    assert.equal(await page.locator('#detailMeta .camBadge').count(),1);
     await page.evaluate(()=>settings('profile'));
     const downloadPromise=page.waitForEvent('download');
     await page.getByRole('button',{name:'Download backup'}).click();
     const download=await downloadPromise;
     const backup=JSON.parse(await fs.readFile(await download.path(),'utf8'));
     assert.equal(backup.profile.following[0].key,'tv-224377');assert.equal(backup.profile.ratings['tv-224377'].value,3);
+    assert.equal(backup.profile.episodeWatched['tv-224377']['1x2'],true);
     await page.locator('#profileBackupFile').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{broken')});
     await page.waitForFunction(()=>document.getElementById('backupStatus')?.textContent.includes('valid JSON'));
     assert.equal(await page.evaluate(()=>state.profiles.length),1);
@@ -85,8 +112,10 @@ async function suite(engine,phone) {
     assert.equal(await page.locator('#results .tile').count(),1);
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('#gate .faces button').first().click();
-    await page.locator('#followedEpisodes .tile').waitFor();
+    await page.waitForFunction(()=>document.getElementById('gate').hidden && !!document.getElementById('personalHome'));
+    assert.equal(await page.locator('#followedEpisodes').count(),0);
     assert.equal(await page.evaluate(()=>user.ratings['tv-224377'].value),3);
+    assert.equal(await page.evaluate(()=>user.episodeWatched['tv-224377']['1x2']),true);
     assert.equal(await page.evaluate(()=>state.profiles.length),2);
     assert.deepEqual(errors,[]);
     console.log((phone?'WebKit phone PWA':'Edge desktop')+' passed follow, notifications, calendar, unreleased-episode guard, franchise order, backup restore, persistence and layout checks.');

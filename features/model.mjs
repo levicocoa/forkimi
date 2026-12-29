@@ -4,12 +4,24 @@ export function dayNumber(day) {
   const n = Date.parse(day + 'T00:00:00Z');
   return Number.isFinite(n) && new Date(n).toISOString().slice(0,10) === day ? n / 86400000 : NaN;
 }
-export function newLabel(item, today, latest, progress) {
+export function episodeWatched(profile,key,code) {
+  const progress=profile.episodeProgress?.[key]?.[code];
+  return profile.episodeWatched?.[key]?.[code]===true || !!(progress?.total && progress.time / progress.total >= .98);
+}
+export function markEpisodeWatched(profile,event,today) {
+  if(!/^tv-[1-9]\d*$/.test(event?.key || '') || !/^[1-9]\d*x[1-9]\d*$/.test(event?.code || '') || !(dayNumber(event.day)<=dayNumber(today))) return false;
+  profile.episodeWatched ||= {};
+  profile.episodeWatched[event.key] ||= {};
+  profile.episodeWatched[event.key][event.code]=true;
+  profile.notificationRead=[...new Set([...(profile.notificationRead || []),event.id])].slice(-500);
+  profile.history=(profile.history || []).filter(x=>x.key!==event.key || x.episode!==event.code);
+  return true;
+}
+export function newLabel(item, today, latest, progress, marked) {
   const now = dayNumber(today);
   if (item.type === 'tv' && latest) {
     const age = now - dayNumber(latest.day);
-    const watched = progress?.[item.key]?.[latest.code];
-    if (age >= 0 && age <= 14 && !(watched?.total && watched.time / watched.total >= .98)) return 'New episode';
+    if (age >= 0 && age <= 14 && !episodeWatched({episodeProgress:progress,episodeWatched:marked},item.key,latest.code)) return 'New episode';
   }
   const age = now - dayNumber(item.released);
   return age >= 0 && age <= 30 ? 'New' : '';
@@ -61,6 +73,12 @@ export function readBackup(input) {
   for (const field of lists) out[field]=Array.isArray(p[field]) ? [...new Map(p[field].map(safeTitle).filter(Boolean).map(x=>[x.key,x])).values()] : [];
   out.following=out.following.filter(x=>x.type==='tv');
   out.episodeProgress={};
+  out.episodeWatched={};
+  for(const [key,episodes] of Object.entries(p.episodeWatched || {})) {
+    if(!/^tv-[1-9]\d*$/.test(key) || !episodes || typeof episodes!=='object') continue;
+    const valid=Object.fromEntries(Object.entries(episodes).filter(([code,value])=>/^[1-9]\d*x[1-9]\d*$/.test(code) && value===true));
+    if(Object.keys(valid).length) out.episodeWatched[key]=valid;
+  }
   for (const [key,episodes] of Object.entries(p.episodeProgress || {})) {
     if (!/^tv-\d+$/.test(key) || !episodes || typeof episodes!=='object') continue;
     const rows={};

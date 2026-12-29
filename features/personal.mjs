@@ -1,18 +1,18 @@
-import {dayNumber,newLabel,releaseEvents,ratingSeed,sortFranchise,readBackup,makeBackup} from './model.mjs';
+import {dayNumber,newLabel,releaseEvents,ratingSeed,sortFranchise,readBackup,makeBackup,episodeWatched,markEpisodeWatched} from './model.mjs';
 import './personal.css';
 
 // The host keeps playback, navigation and profile persistence authoritative.
 export function installPersonal(b) {
   const {$,esc,icon,api,track,img,cards,show,save,notify}=b;
   const data=new WeakMap(), latest=new Map();
-  let panelTicket=0, newsTab='personal', calendarOffset=0, franchiseItems=[], franchiseTitle='', franchiseStory=[];
+  let panelTicket=0, newsTab='personal', calendarOffset=0, franchiseItems=[], franchiseTitle='', franchiseStory=[], lastWatched;
   const owner=()=>b.profile();
   const today=()=>b.today();
   const short=day=>new Date(day+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'});
   const dated=day=>new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
   const following=p=>p.following || [];
   const titles=p=>[...new Map([...following(p),...p.list].map(x=>[x.key,x])).values()];
-  const unwatched=(p,e)=>!(e.code && p.episodeProgress?.[e.key]?.[e.code]?.time / p.episodeProgress?.[e.key]?.[e.code]?.total >= .98);
+  const unwatched=(p,e)=>!e.code || !episodeWatched(p,e.key,e.code);
   const unseen=(p,e)=>!(p.notificationRead || []).includes(e.id) && unwatched(p,e);
   const button=(text,action,active=false)=>'<button aria-pressed="'+active+'" onclick="kipFeatures.'+action+'">'+text+'</button>';
 
@@ -74,7 +74,7 @@ export function installPersonal(b) {
     notify(p.ratings[k] ? ['','You disliked this title','You liked this title','You loved this title'][value] : 'Rating removed');
   }
   function badge(x) {
-    const label=newLabel(x,today(),latest.get(x.key),owner()?.episodeProgress);
+    const label=newLabel(x,today(),latest.get(x.key),owner()?.episodeProgress,owner()?.episodeWatched);
     return label?'<span class="newBadge">'+label+'</span>':'';
   }
   function updateDot(p,events) {
@@ -86,10 +86,12 @@ export function installPersonal(b) {
   function skeleton(label) {return '<div class="personalLoading" role="status">'+esc(label)+'<div class="skeleton"></div><div class="skeleton"></div></div>'}
   function eventRow(e,p,calendar=false) {
     const read=!unseen(p,e), episode=e.code?'Season '+e.season+' · Episode '+e.number:'Movie';
-    return '<button class="noticeRow '+(read?'read':'')+'" data-release="'+e.id+'" onclick="kipFeatures.openEvent(\''+e.id+'\',\''+e.key+'\')">'+
+    const watched=e.code && !unwatched(p,e);
+    return '<div class="noticeEntry"><button class="noticeRow '+(read?'read':'')+'" data-release="'+e.id+'" onclick="kipFeatures.openEvent(\''+e.id+'\',\''+e.key+'\')">'+
       (e.item.poster?'<img loading="lazy" alt="" src="'+img(e.item.poster,'w185')+'">':'<span class="noticePlaceholder">'+icon('play',20)+'</span>')+
-      '<span class="noticeCopy"><strong>'+esc(e.item.title)+'</strong><small>'+esc(episode)+'</small><span class="releaseState">'+(e.released?(e.code?'New episode':'Recently released'):'Coming '+short(e.day))+'</span></span>'+
-      (calendar?'<time datetime="'+e.day+'">'+short(e.day)+'</time>':(!read&&e.released?'<i class="unreadDot" aria-label="Unread"></i>':icon('right',15)))+'</button>';
+      '<span class="noticeCopy"><strong>'+esc(e.item.title)+'</strong><small>'+esc(episode)+'</small><span class="releaseState">'+(watched?'Watched':e.released?(e.code?'New episode':'Recently released'):'Coming '+short(e.day))+'</span></span>'+
+      (calendar?'<time datetime="'+e.day+'">'+short(e.day)+'</time>':(!read&&e.released?'<i class="unreadDot" aria-label="Unread"></i>':icon('right',15)))+'</button>'+
+      (e.code && e.released?'<button class="episodeDone" title="'+(watched?'Watched':'Mark watched')+'" aria-label="'+(watched?'Watched':'Mark')+' S'+e.season+' E'+e.number+(watched?'':' watched')+'" '+(watched?'disabled':'onclick="kipFeatures.watched(\''+e.id+'\')"')+'>'+icon('check',16)+'</button>':'')+'</div>';
   }
   function noticeHead() {
     return '<div class="noticeHead"><div><h2>Notifications</h2><p>Keep up with your next watch.</p></div><button class="icon" aria-label="Close notifications" onclick="menu.hidden=true">'+icon('close',18)+'</button></div>'+
@@ -105,12 +107,40 @@ export function installPersonal(b) {
         result={events:(d.results || []).filter(x=>!x.adult && x.poster_path).slice(0,12).map(d=>{const x=track(d,'movie');return {id:x.key+':movie',key:x.key,item:x,day:d.release_date,released:true}}),failures:[]};
       } else result=await schedule(p,force);
       if(ticket!==panelTicket || owner()!==p || b.menu.hidden || b.menu.dataset.kind!=='news') return;
-      const events=result.events.filter(e=>e.released).sort((a,b)=>b.day.localeCompare(a.day));
+      const events=result.events.filter(e=>e.released && unwatched(p,e)).sort((a,b)=>b.day.localeCompare(a.day));
       if(tab==='personal') updateDot(p,result.events);
       $('noticeBody').innerHTML=events.length?events.map(e=>eventRow(e,p)).join(''):'<div class="personalEmpty">'+icon('bell',28)+'<h3>'+ (titles(p).length?'You’re all caught up':'Make this yours')+'</h3><p>'+(titles(p).length?'No releases in the last two weeks. Your calendar shows what’s coming.':'Follow a series or save a movie to get its releases here.')+'</p></div>';
       if(result.failures.length) $('noticeBody').insertAdjacentHTML('afterbegin','<p class="personalWarning">Some release dates could not be checked. <button onclick="kipFeatures.news(\'personal\',true)">Retry</button></p>');
       if(events.length) $('noticeBody').insertAdjacentHTML('beforeend','<button class="markRead" onclick="kipFeatures.markRead()">Mark all as read</button>');
+      if(lastWatched?.profile===p) $('noticeBody').insertAdjacentHTML('beforeend','<div class="watchedUndo" role="status">Episode marked watched<button onclick="kipFeatures.undoWatched()">Undo</button></div>');
     } catch {if(ticket===panelTicket && owner()===p && $('noticeBody')) $('noticeBody').innerHTML='<div class="personalEmpty"><h3>Releases unavailable</h3><p>Your saved titles are safe.</p><button class="btn" onclick="kipFeatures.news(\''+tab+'\',true)">Try again</button></div>'}
+  }
+  async function watched(id) {
+    const p=owner(),result=await schedule(p),event=result.events.find(e=>e.id===id && e.code && e.released);
+    if(owner()!==p || !event || !unwatched(p,event)) return;
+    const before={profile:p,event,marked:p.episodeWatched?.[event.key]?.[event.code],read:(p.notificationRead || []).includes(id),history:p.history.find(x=>x.key===event.key && x.episode===event.code)};
+    if(!markEpisodeWatched(p,event,today())) return;
+    if(save()===false) {restoreWatched(before);return notify('Couldn’t save this change')}
+    lastWatched=before;
+    b.refreshWatching?.();refreshHome();refreshBell();
+    if(!b.menu.hidden && b.menu.dataset.kind==='news') news(newsTab);
+    else if($('personalCalendar')) calendar(calendarOffset);
+    notify('Episode marked watched');
+  }
+  function restoreWatched(before) {
+    const {profile:p,event:e}=before;
+    if(before.marked===undefined) delete p.episodeWatched[e.key][e.code];
+    else p.episodeWatched[e.key][e.code]=before.marked;
+    if(!before.read) p.notificationRead=p.notificationRead.filter(id=>id!==e.id);
+    if(before.history && !p.history.some(x=>x.key===e.key)) p.history.unshift(before.history);
+  }
+  function undoWatched() {
+    if(lastWatched?.profile!==owner()) return;
+    const previous=lastWatched;
+    restoreWatched(previous);
+    if(save()===false) {markEpisodeWatched(owner(),previous.event,today());return notify('Couldn’t save this change')}
+    lastWatched=undefined;b.refreshWatching?.();refreshHome();refreshBell();
+    if($('personalCalendar')) calendar(calendarOffset);else news(newsTab);
   }
   async function markRead() {
     const p=owner(), ids=[...b.menu.querySelectorAll('.noticeRow')].map(el=>el.dataset.release);
@@ -138,6 +168,7 @@ export function installPersonal(b) {
     const scheduled=new Set(result.events.filter(e=>!e.released).map(e=>e.key)),waiting=following(p).filter(x=>!scheduled.has(x.key));
     if(waiting.length) el.insertAdjacentHTML('beforeend','<section class="calendarWaiting"><h3>Following · no upcoming date confirmed</h3><div class="grid">'+cards(waiting)+'</div></section>');
     if(result.failures.length) el.insertAdjacentHTML('afterbegin','<p class="personalWarning">Some titles could not be checked. <button onclick="kipFeatures.calendar('+calendarOffset+',true)">Retry</button></p>');
+    if(lastWatched?.profile===p) el.insertAdjacentHTML('beforeend','<div class="watchedUndo" role="status">Episode marked watched<button onclick="kipFeatures.undoWatched()">Undo</button></div>');
   }
   async function home(v) {
     const p=owner(),container=$('rows');
@@ -146,7 +177,7 @@ export function installPersonal(b) {
     const area=document.createElement('div');area.id='personalHome';
     const resume=$('ongoing')?.closest('section');
     if(resume) resume.after(area);else container.prepend(area);
-    area.innerHTML='<div class="personalHomeTools"><button onclick="kipFeatures.calendar()">'+icon('calendar',16)+'Release calendar</button><button onclick="kipFeatures.franchise(\'wizarding\')">Harry Potter collection '+icon('right',15)+'</button></div>';
+    area.innerHTML='<div class="personalHomeTools"><button onclick="kipFeatures.calendar()">'+icon('calendar',16)+'Release calendar</button></div>';
     if(!titles(p).length) {updateDot(p,[]);return}
     const result=await schedule(p,false,'following');
     if(!area.isConnected || owner()!==p || v!==b.version()) return;
@@ -212,6 +243,6 @@ export function installPersonal(b) {
     } catch(e) {if(status.isConnected) status.textContent=e instanceof SyntaxError?'This file isn’t valid JSON. Choose a Kip profile backup.':e.message}
     input.value='';
   }
-  return {controls,follow,rate,badge,news,calendar,markRead,openEvent,home,franchise,franchiseLink,orderFranchise,backupUI,exportProfile,importProfile,refreshBell,
+  return {controls,follow,rate,badge,news,calendar,markRead,watched,undoWatched,openEvent,home,franchise,franchiseLink,orderFranchise,backupUI,exportProfile,importProfile,refreshBell,
     preferred:p=>ratingSeed(p).map(k=>b.library.get(k)||p.ratings[k].item).filter(Boolean),acceptable:x=>owner()?.ratings?.[x.key]?.value!==1,schedule,updateDot};
 }

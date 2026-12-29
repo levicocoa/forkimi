@@ -140,3 +140,31 @@ test('personal UI preserves the player, respects reduced motion and provides mob
   assert.ok(css.includes('.tools .bellButton{display:flex'));assert.ok(css.includes('.card:has(.rank) .newBadge'));
   assert.ok(source.includes('Restore as new profile'));assert.ok(html.includes('state.profiles.pop()'));
 });
+
+test('marking an aired episode watched dismisses it without fabricating playback or changing other episodes',async()=>{
+  const {markEpisodeWatched,episodeWatched,newLabel}=await model();
+  const event={id:'tv-224377:1x2',key:show.key,code:'1x2',day:'2026-12-28'};
+  const p={...profile(),following:[show],list:[show],history:[{...show,episode:'1x2',time:100,total:300},movie],episodeProgress:{[show.key]:{'1x1':{time:20,total:100},'1x2':{time:100,total:300}}}};
+  assert.equal(markEpisodeWatched(p,event,'2026-12-29'),true);
+  assert.equal(episodeWatched(p,show.key,'1x2'),true);assert.equal(episodeWatched(p,show.key,'1x1'),false);
+  assert.equal(p.episodeProgress[show.key]['1x2'].time,100);assert.equal(p.history.length,1);assert.equal(p.history[0].key,movie.key);
+  assert.equal(p.notificationRead[0],event.id);assert.equal(p.following.length,1);assert.equal(p.list.length,1);
+  assert.notEqual(newLabel(show,'2026-12-29',{day:event.day,code:event.code},p.episodeProgress,p.episodeWatched),'New episode');
+  for(const e of [{...event,day:'2027-01-03'},{...event,day:'2026-02-30'},{...event,code:'0x3'},{...event,key:'movie-671'}]) assert.equal(markEpisodeWatched(p,e,'2026-12-29'),false);
+});
+
+test('episode watched marks survive backup restore and reject malformed keys',async()=>{
+  const {makeBackup,readBackup}=await model();
+  const backup=makeBackup({...profile(),episodeWatched:{'tv-224377':{'1x2':true,'1x3':false,'x':true},'movie-671':{'1x1':true}}});
+  const out=readBackup(JSON.parse(JSON.stringify(backup)));
+  assert.deepEqual(out.episodeWatched,{'tv-224377':{'1x2':true}});
+  assert.ok(html.includes('user.episodeWatched?.[x.key]?.[e.code]===true'));
+});
+
+test('the detail view no longer renders favorite or whole-title watched actions and Home has no pinned Harry Potter shortcut',()=>{
+  const details=html.slice(html.indexOf('async function details('),html.indexOf('async function castTitles('));
+  assert.ok(!details.includes('libraryActions(k)'));
+  const home=source.slice(source.indexOf('async function home('),source.indexOf('function refreshHome('));
+  assert.ok(!home.includes('Harry Potter collection'));assert.ok(home.includes('Release calendar'));
+  assert.ok(source.includes('class="episodeDone"'));assert.ok(source.includes('undoWatched'));
+});
