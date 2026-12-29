@@ -126,3 +126,30 @@ test('a late episode-list error cannot replace a newer season', async () => {
   assert.equal(element.innerHTML, latest);
   assert.match(latest, /New season/);
 });
+
+test('SRT and WebVTT keep numeric dialogue, named cues, overlaps and precise end boundaries after seeks',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function srtToVtt('),html.indexOf('async function fetchExternalSubs('))+
+    html.slice(html.indexOf('function cleanCaption('),html.indexOf('function renderSubOverlay(')),c);
+  const cues=c.parseVttCues(c.srtToVtt('1\r\n00:00:02,000 --> 00:00:04,000\r\n42\n\ncue-a\n00:01.000 --> 00:05.000 align:start\nHello\n\nBAD\n00:10.000 --> 00:01.000\nNo'));
+  assert.equal(cues.length,2);
+  assert.equal(c.captionAt(cues,5),'');assert.equal(c.captionAt(cues,4),'Hello');
+  assert.equal(c.captionAt(cues,2),'Hello\n42');assert.equal(c.captionAt(cues,0),'');
+  assert.equal(c.parseVttCues('WEBVTT\n\nlabel\n00:01.000 --> 00:03.000\nHi')[0].text,'Hi');
+});
+
+test('Kip subtitles disable duplicate native captions and preserve the chosen language',()=>{
+  const {context:c}=controls();c.video.textTracks=[{mode:'showing',language:'it'}];
+  c.window.__subTracks=[{lang:'en',vttText:'test'}];c.captions(0);
+  assert.equal(c.activeSubCues.length,1);assert.equal(c.video.textTracks[0].mode,'disabled');
+  assert.equal(c.preferredSubLang,'en');
+});
+
+test('subtitle formatting prefixes, colors and timestamp codes never appear over dialogue',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function cleanCaption('),html.indexOf('function captionAt(')),c);
+  assert.equal(c.cleanCaption('{\\an8}{\\pos(3,4)}<font color="red"><i>One</i></font>\\N<c.yellow>Two</c>'),'One\nTwo');
+  assert.equal(c.cleanCaption('<v Speaker><00:01.100>It&#39;s&nbsp;&lt;b&gt;fine&lt;/b&gt; &amp; <literal>'),'It\'s fine & <literal>');
+  assert.equal(c.cleanCaption('{Y:i}5 < 6\\h!'),'5 < 6 !');
+  assert.doesNotMatch(html,/id="(?:subs|playReady)"|Load WebVTT file|Load SRT/);
+});

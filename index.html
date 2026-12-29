@@ -26,7 +26,6 @@ let refreshedStreams = false;
 let loadAttempt = 0;
 let currentStreamIdx = 0;
 let hls = null;
-let activeBlobUrls = [];
 let preferredSubLang = 'en';
 </script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.15/hls.min.js" integrity="sha384-oJR5PTkR0gvqJ/UnX1IkFQgxg6BByX7jPWmgSSY5dz0+Yc7O3mloo717zZpF/xpb" crossorigin="anonymous"></script>
@@ -1989,14 +1988,14 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
  <div id="sourceBox" hidden class="center stack" role="status"><h2 id="playingTitle"></h2><p></p>
    <div class="actions"><button class="btn primary" id="retryStream" onclick="retryServers()">Retry servers</button><button class="btn" id="problemEpisodes" onclick="playerOptions('episodes')">Episodes</button><button class="btn" id="problemBack" onclick="exitPlayer()">Go back</button></div>
  </div>
- <div id="feedback" class="center"></div><div id="buffer" hidden class="center" role="status" aria-label="Buffering"><div class="spinner"></div><span>Finding a stream…</span></div>
+ <div id="feedback" class="center"></div><div id="buffer" hidden class="center" role="status" aria-label="Buffering"><div class="spinner"></div><span id="finding">Finding a stream…</span></div>
  <div class="bar flex" id="playerTop"></div>
  <div class="bar bottom">
   <div class="time flex"><span id="elapsed">0:00</span><div id="scrub"><input aria-label="Seek" id="seek" type="range" min="0" max="100" step="0.05" value="0"><output hidden id="cue"></output></div><button id="total" title="Switch duration and remaining time" onclick="user.remaining=!user.remaining;save();paintTimeline()">0:00</button></div>
   <div id="controls"></div>
  </div>
  <aside id="upNext" hidden></aside><div class="menu" hidden id="playerMenu"></div>
- <input hidden id="file" type="file" accept="video/*"><input hidden id="subs" type="file" accept=".vtt">
+ <input hidden id="file" type="file" accept="video/*">
 </section>
 <script>
 'use strict';
@@ -2418,7 +2417,7 @@ function toggleList(k) {
 }
 function playButton(k) {
   const prior = user.history.find(x => x.key === k);
-  return `<button class="btn primary" onclick="start('${k}')">${icon('play', 20)}${prior ? 'Resume <span class="resumeTime">' + clock(prior.time) + '</span>' : 'Play Now'}</button>`;
+  return `<button class="btn primary" onclick="start('${k}')">${icon('play', 20)}${prior ? 'Resume <span class="resumeTime">' + clock(prior.time) + '</span>' : 'Play'}</button>`;
 }
 // Movie night uses only the catalog. No stream lookup until Play or More Info.
 function nightFilters(genreId, minutes, rating, today) {
@@ -3893,7 +3892,6 @@ let current,
   autoHide,
   objectURL,
   localFilename,
-  captionURL,
   lastWrite = 0,
   returnTo;
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -3926,10 +3924,9 @@ function resetMedia() {
   video.removeAttribute('src');
   video.replaceChildren();
   video.load();
-  for (const u of [captionURL, objectURL, ...activeBlobUrls]) if (u) URL.revokeObjectURL(u);
-  captionURL = objectURL = null;
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  objectURL = null;
   localFilename = null;
-  activeBlobUrls = [];
   currentStreams = [];
   currentStreamIdx = 0;
   subtitleChoice++;
@@ -4001,7 +3998,7 @@ async function fetchStreams(item, ep, refresh = false, poll = false) {
 async function fetchStreamsRequest(item, ep, refresh = false, poll = false) {
   const key = item.type === 'tv' && ep ? `tv:${item.id}:${ep}` : `movie:${item.id}`;
   const hit = STREAM_CACHE.get(key);
-  if (!refresh && !poll && hit && Date.now() - hit.ts < CACHE_TTL) return hit.streams;
+  if (!refresh && !poll && hit?.streams?.length && Date.now() - hit.ts < CACHE_TTL) return hit.streams;
   let path;
   if (item.type === 'tv' && ep) {
     const [s, n] = String(ep).split('x').map(Number);
@@ -4032,17 +4029,28 @@ async function fetchStreamsRequest(item, ep, refresh = false, poll = false) {
     finally { clearTimeout(timer); }
   }
   if (!received && poll && hit) return hit.streams;
-  if (received) STREAM_CACHE.set(key, { ts: Date.now(), streams: best, complete });
+  if (received) {
+    // A poll can contain only the newly arrived sources. Keep earlier links on replay.
+    if (poll && hit?.streams?.length) {
+      const merged = new Map(hit.streams.map(s=>[s?.url,s]));
+      for (const source of best) {
+        const prior = merged.get(source?.url);
+        merged.set(source?.url,prior ? {...prior,...source} : source);
+      }
+      best = [...merged.values()];
+    }
+    STREAM_CACHE.set(key, { ts: Date.now(), streams: best, complete });
+  }
   else if (!poll) STREAM_CACHE.delete(key);
   return best;
 }
 
-async function continueStreamDiscovery(item, ep, playbackSession) {
+async function continueStreamDiscovery(item, ep, playbackSession, onProgress) {
   const run = ++streamDiscoveryRun;
   const key = item.type === 'tv' && ep ? `tv:${item.id}:${ep}` : `movie:${item.id}`;
   const deadline = Date.now() + 30000;
-  // Let every server finish loading before anything plays; the merged list stays
-  // ordered by resolution, then reliability.
+  // Keep the viewer informed while waiting for the best reported resolution.
+  if (STREAM_CACHE.get(key)?.complete === false) onProgress?.(currentStreams);
   while (Date.now() < deadline && STREAM_CACHE.get(key)?.complete === false) {
     await new Promise(resolve => setTimeout(resolve, 1000));
     if (run !== streamDiscoveryRun || session !== playbackSession || player.hidden) return false;
@@ -4060,6 +4068,7 @@ async function continueStreamDiscovery(item, ep, playbackSession) {
     }
     if (candidates.length) {
       currentStreams.sort(compareServers);
+      onProgress?.(currentStreams);
       if (!options.hidden && (options.dataset.kind === 'servers' || options.dataset.kind === 'quality')) playerOptions(options.dataset.kind, true);
     }
   }
@@ -4077,39 +4086,33 @@ function proxyUrl(rawUrl, headers) {
 }
 
 function srtToVtt(srt) {
-  let clean = String(srt || '').replace(/^\uFEFF/, '').replace(/\r+/g, '').trim();
+  const clean = String(srt || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
   if (clean.startsWith('WEBVTT')) return clean;
-  // drop numeric cue indexes, convert SRT commas to VTT dots, normalize blank lines
-  clean = clean
-    .replace(/^\d+\s*$/gm, '')
-    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-  return 'WEBVTT\n\n' + clean;
+  // Preserve numeric dialogue and cue IDs. Convert commas only on timing lines.
+  return 'WEBVTT\n\n' + clean.replace(/^.*-->.*$/gm, line=>line.replace(/(\d{2}:\d{2}),(\d{3})/g,'$1.$2'));
 }
 
 function parseVttCues(vtt) {
   const cues = [];
-  const blocks = String(vtt || '').replace(/\r/g, '').split(/\n\n+/);
-  for (const block of blocks) {
-    const lines = block.split('\n').filter(Boolean);
-    if (!lines.length) continue;
-    let i = 0;
-    if (lines[0].startsWith('WEBVTT') || /^\d+$/.test(lines[0])) i = 1;
-    if (i >= lines.length) continue;
-    const m = lines[i].match(/(\d{2}:\d{2}:\d{2}\.\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}\.\d{3})/);
-    if (!m) continue;
-    const toSec = (t) => {
-      const [hh, mm, rest] = t.split(':');
-      const [ss, ms] = rest.split('.');
-      return (+hh) * 3600 + (+mm) * 60 + (+ss) + (+ms) / 1000;
-    };
-    cues.push({ start: toSec(m[1]), end: toSec(m[2]), text: lines.slice(i + 1).join('\n') });
+  const seconds = value=>value.split(':').reduce((n,part)=>n*60+Number(part),0);
+  for (const block of String(vtt || '').replace(/\r\n?/g,'\n').split(/\n(?:[ \t]*\n)+/)) {
+    const lines = block.trim().split('\n');
+    if (/^NOTE(?:\s|$)/.test(lines[0])) continue;
+    const i = lines[0].includes('-->') ? 0 : 1;
+    const match = lines[i]?.match(/^((?:\d{2,}:)?[0-5]\d:[0-5]\d\.\d{3})\s*-->\s*((?:\d{2,}:)?[0-5]\d:[0-5]\d\.\d{3})(?:\s|$)/);
+    if (!match) continue;
+    const start=seconds(match[1]), end=seconds(match[2]);
+    const text=lines.slice(i+1).join('\n').trim();
+    if (end>start && text) cues.push({start,end,text});
   }
+  cues.sort((a,b)=>a.start-b.start);
+  // Prefix maxima let a backward seek find overlapping cues without scanning the film.
+  let latest=0;
+  for (const cue of cues) cue.latestEnd=latest=Math.max(latest,cue.end);
   return cues;
 }
 
-async function fetchExternalSubs(item, ep) {
+async function fetchExternalSubs(item, ep, onPreferred) {
   try {
     const type = item.type === 'tv' ? 'tv' : 'movie';
     let imdb = null;
@@ -4180,10 +4183,11 @@ async function fetchExternalSubs(item, ep) {
         }
         if (!body) return null;
         const vtt = srtToVtt(body);
-        const blobUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
-        activeBlobUrls.push(blobUrl);
+        if (!vtt.includes('-->')) return null;
         const lang = trackLanguage(s.lang);
-        return { label: languages.find(row=>row[0]===lang)?.[1] || lang.toUpperCase(), lang, src: blobUrl, vttText: vtt };
+        const track = { label: languages.find(row=>row[0]===lang)?.[1] || lang.toUpperCase(), lang, vttText: vtt };
+        if (lang===preferredSubLang) onPreferred?.(track);
+        return track;
       } catch { return null; }
     }));
     return tracks.filter(Boolean);
@@ -4206,12 +4210,34 @@ let activeSubLang = null;
 let subRaf = 0;
 let subtitleChoice = 0;
 
+// Remove styling directives while preserving literal text and dialogue.
+function cleanCaption(text) {
+  const entities = {amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' ',lrm:'',rlm:''};
+  return text.replace(/&(#x[\da-f]+|#\d+|amp|quot|apos|lt|gt|nbsp|lrm|rlm);/gi,(raw,id)=>{
+    if (id[0]!=='#') return entities[id.toLowerCase()];
+    const n = id[1].toLowerCase()==='x' ? parseInt(id.slice(2),16) : Number(id.slice(1));
+    return n>0 && n<=0x10ffff ? String.fromCodePoint(n) : raw;
+  }).replace(/\{\s*(?:\\|[yYfFsScC]:)[^{}\n]*\}/g,'')
+    .replace(/<br\s*\/?>|\\[Nn]/gi,'\n').replace(/\\h/g,' ')
+    .replace(/<\/?(?:i|b|u|s|font|span|strong|em|ruby|rt|v|c|lang)(?:[.\s][^>\n]*)?>|<(?:\d+:)?\d\d:\d\d\.\d+>/gi,'')
+    .replace(/^[ \t]+|[ \t]+$/gm,'').trim();
+}
+function captionAt(cues,t) {
+  let lo=0, hi=cues.length;
+  while (lo<hi) {
+    const mid=(lo+hi)>>>1;
+    if (cues[mid].start<=t) lo=mid+1;
+    else hi=mid;
+  }
+  const hits=[];
+  for (let i=lo-1;i>=0 && (cues[i].latestEnd ?? cues[i].end)>t;i--)
+    if (cues[i].end>t) hits.push(cues[i].plain ??= cleanCaption(cues[i].text));
+  return hits.reverse().join('\n');
+}
 function renderSubOverlay() {
   const el = $('subOverlay');
   if (!el) return;
-  const t = (video.currentTime || 0) - subtitleDelay;
-  const hit = activeSubCues.find(c => t >= c.start && t <= c.end);
-  const text = hit ? hit.text.replace(/<\/?(?:i|b|u)>/gi,'').replace(/&amp;/g,'&') : '';
+  const text = captionAt(activeSubCues,(video.currentTime || 0) - subtitleDelay);
   if (el.textContent === text) return;
   el.replaceChildren();
   if (text) {
@@ -4225,10 +4251,12 @@ function startSubClock() {
   cancelAnimationFrame(subRaf);
   const tick = () => {
     renderSubOverlay();
-    subRaf = requestAnimationFrame(tick);
+    subRaf = video.paused || !activeSubCues.length ? 0 : requestAnimationFrame(tick);
   };
-  subRaf = requestAnimationFrame(tick);
+  tick();
 }
+video.addEventListener('playing',startSubClock);
+video.addEventListener('seeked',renderSubOverlay);
 
 function stopSubClock() {
   cancelAnimationFrame(subRaf);
@@ -4250,6 +4278,7 @@ function attachSubTracks(tracks) {
   const disabled = user.captionsOff === true;
   // Prefer custom overlay (positioned above controls) over native ::cue which sits too low
   if (preferred?.vttText) {
+    for (const t of Array.from(video.textTracks)) t.mode='disabled';
     if (disabled) return;
     activeSubCues = parseVttCues(preferred.vttText);
     activeSubLang = preferred.lang;
@@ -4359,6 +4388,7 @@ async function loadStreamsForCurrent(id, refresh = false) {
   try {
     $('sourceBox').hidden = true;
     $('buffer').hidden = false;
+    $('finding').textContent = 'Finding a stream…';
     if (episode) {
       const [s,n] = episode.split('x').map(Number);
       const selected = await loadQueue(id,s,n);
@@ -4368,18 +4398,26 @@ async function loadStreamsForCurrent(id, refresh = false) {
         return sourceProblem('Coming soon', message, true);
       }
     }
-    if (!refresh || (!window.__subTracks?.length && !captionURL && !user.captionsOff)) {
+    if (!refresh || (!window.__subTracks?.length && !user.captionsOff)) {
       const choice = subtitleChoice;
-      fetchExternalSubs(current,episode).then(tracks=>{
-        if (session===id && choice===subtitleChoice) attachSubTracks(tracks);
-      });
+      const receive = tracks=>{
+        if (session!==id) return;
+        if (tracks.includes(window.__subTracks[0])) window.__subTracks=tracks;
+        else if (choice!==subtitleChoice) return;
+        else attachSubTracks(tracks);
+        if (!options.hidden && options.dataset.kind==='tracks') playerOptions('tracks',true);
+      };
+      fetchExternalSubs(current,episode,track=>receive([track])).then(receive);
     }
     const raw = await fetchStreams(current, episode, refresh);
     if (session !== id || loadAttempt !== attempt) return;
     currentStreams = buildCandidateList(raw);
     currentStreamIdx = 0;
     // Include late high-resolution results before selecting the first source.
-    streamDiscoveryTask = continueStreamDiscovery(current, episode, id).catch(() => {});
+    streamDiscoveryTask = continueStreamDiscovery(current, episode, id, streams=>{
+      if (!streams.length) return;
+      $('finding').textContent = 'Checking for higher quality…';
+    }).catch(() => {});
     await streamDiscoveryTask;
     if (session !== id || loadAttempt !== attempt) return;
     if (!currentStreams.length) return sourceProblem('No streams available', 'We couldn’t find a working server for this title.');
@@ -4413,6 +4451,7 @@ function playStreamAt(idx) {
   if (idx < 0 || idx >= currentStreams.length) { notify('No more servers'); return; }
   // Stop background discovery from reordering a manually selected source.
   streamDiscoveryRun++;
+  streamDiscoveryTask=null;
   if (video.currentTime > 0) resume = video.currentTime;
   currentStreamIdx = idx;
   const src = currentStreams[idx];
@@ -5059,7 +5098,7 @@ function captions(i) {
       startSubClock();
     }
   }
-  Array.from(video.textTracks).forEach((t, j) => (t.mode = i === j ? 'showing' : 'disabled'));
+  Array.from(video.textTracks).forEach((t, j) => (t.mode = !activeSubCues.length && i === j ? 'showing' : 'disabled'));
   options.hidden = true;
 }
 function toggleCaptions() {
@@ -5107,7 +5146,7 @@ function playerOptions(kind, refresh = false) {
     const audioList = useHlsAudio ? hls.audioTracks : Array.from(video.audioTracks || []);
     const subOn = activeSubCues.length > 0 || subs.some((t) => t.mode === 'showing');
     const subItems = os.length
-      ? os.map((t, i) => item(t.label || t.lang || 'Track ' + (i + 1), `captions(${i})`, activeSubLang === t.lang)).join('')
+      ? os.map((t, i) => item(t.label || t.lang || 'Track ' + (i + 1), `captions(${i})`, activeSubCues.length > 0 && activeSubLang === t.lang)).join('')
       : subs.map((t, i) => item(t.label || t.language || 'Track ' + (i + 1), `captions(${i})`, t.mode === 'showing')).join('');
     options.innerHTML =
       '<b>Audio</b>' +
@@ -5117,8 +5156,7 @@ function playerOptions(kind, refresh = false) {
       '<hr><b>Subtitles</b>' +
       item('Subtitle appearance & sync', "playerOptions('captionStyle')") +
       item('Off', 'captions(-1)', !subOn) +
-      (subItems || '<small>No subtitles loaded yet · try another title or load a VTT file</small>') +
-      item('Load WebVTT file', "$('subs').click()");
+      (subItems || '<small>No subtitles available yet.</small>');
   } else if (kind === 'captionStyle') {
     options.innerHTML = '<b>Subtitle appearance</b>' + captionControls() +
       (activeSubCues.length ? `<hr><b>Subtitle timing</b><div class="syncRow"><button aria-label="Earlier by 0.25 seconds" onclick="adjustTiming(-.25)">−</button><output id="syncValue">${subtitleDelay.toFixed(2)} s</output><button aria-label="Later by 0.25 seconds" onclick="adjustTiming(.25)">+</button></div>` + item('Reset timing','adjustTiming(0)') : '') +
@@ -5222,34 +5260,6 @@ player.addEventListener('click', (e) => {
   if (!e.composedPath().includes(options) && !e.composedPath().includes($('controls')) && !e.target.closest('.sessionTools,#problemEpisodes')) options.hidden = true;
 });
 
-$('subs').onchange = (e) => {
-  const f = e.target.files[0];
-  if (!f) return;
-  subtitleChoice++;
-  activeSubCues = [];
-  activeSubLang = null;
-  window.__subTracks = [];
-  stopSubClock();
-  video.querySelectorAll('track').forEach((track) => track.remove());
-  if (captionURL) URL.revokeObjectURL(captionURL);
-  captionURL = URL.createObjectURL(new Blob([f], { type: 'text/vtt' }));
-  const t = document.createElement('track');
-  t.kind = 'subtitles';
-  t.src = captionURL;
-  t.default = true;
-  t.label = f.name;
-  t.onerror = () => {
-    t.remove();
-    playerOptions('tracks', true);
-    options.insertAdjacentHTML(
-      'afterbegin',
-      '<small>Unable to load subtitles. Choose a valid WebVTT file.</small>',
-    );
-  };
-  video.append(t);
-  captions(Array.from(video.textTracks).indexOf(t.track));
-  e.target.value = '';
-};
 function exitPlayer() {
   clearSleep();
   record();

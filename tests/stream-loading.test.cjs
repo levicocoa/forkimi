@@ -183,3 +183,26 @@ test('Netlify rewrites API paths and HTTPS pages upgrade insecure HLS subrequest
   for(const protocol of ['https:','http:']) vm.runInNewContext(snippet,{location:{protocol},document:{createElement:()=>({}),head:{append:x=>meta.push(x)}}});
   assert.deepEqual(meta,[{httpEquiv:'Content-Security-Policy',content:'upgrade-insecure-requests'}]);
 });
+
+test('empty prefetch is retried and incremental polls keep earlier links in replay cache',async()=>{
+  const replies=[response([]),response([{url:'first',maxHeight:720}],false),response([{url:'second',maxHeight:1080}])];
+  const c=setup(async()=>replies.shift()), item={type:'movie',id:13};
+  await c.fetchStreams(item);
+  c.currentStreams=await c.fetchStreams(item);
+  const seen=[];
+  await c.continueStreamDiscovery(item,'',4,x=>seen.push(x[0].maxHeight));
+  assert.deepEqual(seen,[720,1080]);
+  assert.deepEqual(Array.from(await c.fetchStreams(item),x=>x.url),['first','second']);
+});
+
+test('manual server selection cancels discovery and late results cannot replace that server',async()=>{
+  const c=setup(async()=>assert.fail('poll after manual selection'));
+  c.STREAM_CACHE.set('movie:13',{complete:false});
+  c.currentStreams=[{url:'first',maxHeight:720}];
+  Object.assign(c,{video:{currentTime:0},proxyUrl:u=>u,loadVideo:url=>c.selected=url});
+  vm.runInContext(html.slice(html.indexOf('function playStreamAt('),html.indexOf('async function loadQueue(')),c);
+  c.streamDiscoveryTask=c.continueStreamDiscovery({type:'movie',id:13},'',4);
+  const pending=c.streamDiscoveryTask;
+  c.playStreamAt(0);
+  assert.equal(c.selected,'first');assert.equal(await pending,false);assert.equal(c.streamDiscoveryTask,null);
+});
