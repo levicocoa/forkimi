@@ -2042,6 +2042,8 @@ const icons = {
   bookmark: '<path d="M5 4q0-1 1-1h12q1 0 1 1v17l-7-5-7 5Z"/>',
   search: '<circle cx="10.5" cy="10.5" r="7.6"/><path d="m16.5 16.5 5 5"/>',
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21q2 2 4 0"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h2"/>',
+  collection: '<rect x="5" y="8" width="16" height="13" rx="2"/><path d="M17 4H5a2 2 0 0 0-2 2v11m7-4 5 2.5-5 2.5Z"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   left: '<path d="m15 6-6 6 6 6"/>',
   right: '<path d="m9 6 6 6-6 6"/>',
@@ -2369,7 +2371,7 @@ dune.desc =
   'Paul Atreides unites with Chani and the Fremen while on a warpath of revenge against the conspirators who destroyed his family.';
 dune.duration = '2h 46m';
 function restore() {
-  for (const x of [...user.list, ...user.history, ...(user.favorites || []), ...(user.watched || [])]) if (!library.has(x.key)) library.set(x.key, x);
+  for (const x of [...user.list, ...user.history, ...(user.favorites || []), ...(user.watched || []), ...(user.following || [])]) if (!library.has(x.key)) library.set(x.key, x);
   drawAppearance();
 }
 if (user) restore();
@@ -2382,8 +2384,9 @@ function image(x, art = false) {
     : img(art ? x.poster : x.art);
   return `<img ${art ? 'class="art" fetchpriority="high"' : 'loading="lazy" decoding="async"'} alt="" src="${url || backup}" onerror="if(!this.dataset.retry&&'${backup}'){this.dataset.retry=1;this.src='${backup}'}else{this.parentNode.classList.add('noimg');this.remove()}">`;
 }
-async function api(path, params = {}) {
+async function api(path, params = {}, fresh = false) {
   const key = path + JSON.stringify(params);
+  if (fresh) cache.delete(key);
   if (cache.has(key)) return cache.get(key);
   const task = (async () => {
     const ctl = new AbortController(),
@@ -2637,6 +2640,7 @@ function header() {
   $('header').innerHTML =
     `<button class="brand" aria-label="Kip home" onclick="go('home')">${kipLogo}<span>Kip</span>${route==='anime'?'<em>Anime</em>':''}</button><nav class="nav">${navButtons()}<button class="browseTab" onclick="dropdown('discovery')">Browse${icon('down', 15)}</button>${tools()}</nav><div class="tools"><button class="pickTool" aria-label="Pick for me" title="Pick a movie" onclick="movieNight()">${icon('shuffle',19)}<span>Pick for me</span></button><button class="searchTool" aria-label="Search" title="Search (/)" onclick="go('search')">${icon('search',21)}<span>Search</span><kbd>/</kbd></button>${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
   indicate(old);
+  globalThis.kipFeatures?.refreshBell();
 }
 function dropdown(kind) {
   if (!menu.hidden && menu.dataset.kind === kind) {
@@ -2646,6 +2650,7 @@ function dropdown(kind) {
   menu.dataset.kind = kind;
   menu.className = 'menu ' + (kind === 'genres' ? 'genres' : '');
   menu.hidden = false;
+  if (kind === 'news' && globalThis.kipFeatures) return kipFeatures.news();
   if (kind === 'discovery') {
     menu.className = 'menu discovery';
     menu.innerHTML =
@@ -2867,7 +2872,7 @@ function cards(xs, progress = false, ranked = false) {
   return xs
     .map(
       (x, index) =>
-      `<article class="tile"><button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${ranked ? (index + 1) + '. ' : ''}${esc(x.title)}" onclick="details('${x.key}')">${x.poster ? image(x) : ''}${ranked ? `<span class="rank" aria-hidden="true">${index + 1}</span>` : ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span></button>${listButton(x.key,true)}</article>`,
+      `<article class="tile"><button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${ranked ? (index + 1) + '. ' : ''}${esc(x.title)}" onclick="details('${x.key}')">${x.poster ? image(x) : ''}${globalThis.kipFeatures?.badge(x) || ''}${ranked ? `<span class="rank" aria-hidden="true">${index + 1}</span>` : ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span></button>${listButton(x.key,true)}</article>`,
     )
     .join('');
 }
@@ -2958,7 +2963,7 @@ function mixFeatures(movies,series) {
 function browse(v) {
   const anime=route==='anime', tv=route==='tv', today=localDay();
   const matches=x=>route==='home'||x.type===route||(anime&&isAnime(x));
-  const seed=[...user.history,...user.list].find(matches), ongoing=user.history.filter(matches);
+  const seed=[...(globalThis.kipFeatures?.preferred(user) || []),...user.history,...user.list].find(x=>matches(x) && globalThis.kipFeatures?.acceptable(x)!==false), ongoing=user.history.filter(matches);
   const rows=catalogRows(route,seed,today);
   slides = anime ? [] : tv ? [fallback[2],fallback[4],fallback[6],fallback[9],fallback[10]] : [dune,fallback[1],fallback[3],fallback[5],fallback[8]];
   const resumeRow = ongoing.length ? row('Continue Watching', 'ongoing', ongoing) : '';
@@ -2967,20 +2972,21 @@ function browse(v) {
   if (anime || waitForChart) $('hero').classList.add('skeleton');
   else hero(0);
   document.querySelectorAll('.rail').forEach(railState);
+  if (route==='home') globalThis.kipFeatures?.home(v);
   let topPending=true, alternate=[], movieFeatures=[], seriesFeatures=[];
   rows.forEach(async ([name, path, t, params], i) => {
     let items;
     try {
       const titles = new Set();
       items = (await fetchItems(path,t,params)).filter(x=>{
-        if (!shelfEligible(x,anime,today) || titles.has(x.title)) return false;
+        if (!shelfEligible(x,anime,today) || titles.has(x.title) || globalThis.kipFeatures?.acceptable(x)===false) return false;
         titles.add(x.title);
         return true;
       });
     } catch {
       if (v !== version) return;
       offline();
-      items = anime ? [] : fallback.filter(x=>x.type===t);
+      items = anime ? [] : fallback.filter(x=>x.type===t && globalThis.kipFeatures?.acceptable(x)!==false);
     }
     if (v !== version) return;
     const rail = $('rail'+i);
@@ -3088,8 +3094,9 @@ function applyResults() {
   results.innerHTML = cards(matches, list && shelf === 'history') || `<div class="empty">${empty}</div>`;
 }
 let shelf = 'list';
-const shelves = {list:'Saved', favorites:'Favorites', history:'Continue', watched:'Watched', scenes:'Scenes'};
+const shelves = {list:'Saved', favorites:'Favorites', following:'Following', history:'Continue', watched:'Watched', scenes:'Scenes'};
 const shelfEmpty = {
+  following:'Follow a series from its details to keep up with new episodes.',
   scenes:'Save a scene with the bookmark button in the player to find it here.',
   list:'Use + on a movie or series to save it here.', favorites:'Tap Favorite on a title you love.',
   history:'Movies and episodes you start will appear here.', watched:'Finish a movie or mark a title as watched.'
@@ -3454,7 +3461,7 @@ async function openTitleLink() {
 }
 window.addEventListener('popstate', openTitleLink);
 
-async function details(k) {
+async function details(k, selectedEpisode) {
   let x = library.get(k);
   if (!x) return;
   if (route === 'search' && !modal.open) rememberQuery($('query')?.value.trim());
@@ -3463,7 +3470,7 @@ async function details(k) {
   // A TV stream is requested only after its catalog air date has been checked.
   if (x.type !== 'tv') fetchStreams(x, '').catch(() => {});
   show(
-    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior && !prior.queued ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="libraryActions">${libraryActions(k)}</div>${detailMarks(k)}<p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
+    `<section class="detailHero">${image(x, true)}<div class="stack"><h1>${esc(x.title)}</h1><div id="detailMeta">${metadata(x)}</div><div class="actions">${prior && !prior.queued ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button><button class="btn" onclick="start('${k}',undefined,true)">Start over</button>` : playButton(k)}${listButton(k)}<button class="btn round" title="Copy title link" aria-label="Copy title link" onclick="shareTitle('${k}',this)">${icon('share',20)}</button></div><div id="shareStatus" role="status"></div>${prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : ''}</div></section><section class="body stack"><div id="libraryActions">${libraryActions(k)}</div><div id="personalActions">${globalThis.kipFeatures?.controls(k) || ''}</div><div id="franchiseSlot"></div>${detailMarks(k)}<p id="overview">${esc(x.desc)}</p><div id="extra" class="stack"><div class="skeleton" style="height:95px"></div></div></section>`,
     false,
     x.title,
   );
@@ -3480,6 +3487,8 @@ async function details(k) {
         ? `${d.number_of_seasons} season${d.number_of_seasons > 1 ? 's' : ''}`
         : '';
     $('detailMeta').innerHTML = metadata(x);
+    const franchise=$('franchiseSlot');
+    if (franchise) franchise.innerHTML=globalThis.kipFeatures?.franchiseLink(x,d) || '';
     $('overview').textContent = d.overview || x.desc || '';
     const crew = (
         d.created_by?.length ? d.created_by : d.credits?.crew.filter((a) => a.job === 'Director') || []
@@ -3500,7 +3509,7 @@ async function details(k) {
     }
     $('extra').innerHTML =
       `<p class="muted">${esc(d.release_date || d.first_air_date)} · ${esc(d.genres.map((g) => g.name).join(' · '))}${crew ? `<br>${x.type === 'tv' ? 'Created' : 'Directed'} by ${esc(crew)}` : ''}</p>${
-        x.type === 'tv' ? episodeSection(k,prior?.episode) : ''
+        x.type === 'tv' ? episodeSection(k,selectedEpisode || prior?.episode) : ''
       }${cast.length ? `<h2>Cast</h2><div class="cast">${cast.map((a) => `<button class="person" aria-label="More with ${esc(a.name)}" onclick="castTitles(${Number(a.id)},this)">${a.profile_path ? `<img loading="lazy" src="${img(a.profile_path, 'w185')}" alt="">` : ''}${esc(a.name)}<small>${esc(a.character)}</small></button>`).join('')}</div><section id="filmography" hidden></section>` : ''}${related}`;
     if ($('episodes')) episodes(k, $('episodes').dataset.season);
   } catch {
@@ -4021,7 +4030,7 @@ function profilePrefs() {
   return `<button class="prefUser" onclick="profiles(true)">${avatar(user)}<span>${esc(user.name)}<small>Manage profiles</small></span>${icon('right',18)}</button>` +
     prefSwitch('saveSearches','Remember searches',user.saveSearches!==false,'Show the last six searches on this device.') +
     Object.entries(profileActions).map(([key,[name]])=>`<div class="prefRow">${name}<button class="prefAction" aria-label="${key==='preferences'?name:'Clear '+name.toLowerCase()}" onclick="confirmPreference('${key}')" ${enabled[key]?'':'disabled'}>${key==='preferences'?'Reset':'Clear'}</button></div>`).join('') +
-    '<p class="prefNote">Settings and viewing data are saved locally for this profile in this browser.</p>';
+    (globalThis.kipFeatures?.backupUI() || '') + '<p class="prefNote">Settings and viewing data are saved locally for this profile in this browser.</p>';
 }
 function confirmPreference(action) {
   const [label,description] = profileActions[action];
@@ -5725,6 +5734,20 @@ startup();
 </script>
 <script type="module">
   import { attachCinemaAudio } from './cinema/cinema-audio.ts';
+
+  import { installPersonal } from './features/personal.mjs';
+  window.kipFeatures = installPersonal({
+    $,esc,icon,api,track,img,cards,show,save,notify,library,menu,row,railState,details,
+    profile:()=>user, today:()=>localDay(), version:()=>version, route:()=>route,
+    restoreProfile(profile) {
+      const restored={...makeProfile(profile.name,profile.photo),...profile};
+      state.profiles.push(restored);
+      if (save()) return true;
+      state.profiles.pop();
+      return false;
+    },
+  });
+  if (user && gate.hidden && route==='home') kipFeatures.home(version);
 
   let audio;
   window.kipAudio = (enabled, mix) => {

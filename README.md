@@ -4,6 +4,15 @@ Kip is the web app in forkimi. It shares `index.html` with the VANTA desktop app
 
 ## Watching on the web
 
+- Follow a series from its details to see **New episodes for you** on Home. **My List → Following** keeps followed shows together. Following and saving are independent.
+- The notification bell has **For you**, **New films**, unread indicators and **Mark all as read**. Reading a notification leaves unwatched episodes on Home. Episode notifications open the relevant season without starting playback.
+- Open **Release calendar** from Home or notifications for confirmed dates for saved movies and saved or followed shows. It covers the next 90 days and the last two weeks. Missing dates stay unannounced. Catalog dates can change and do not guarantee streaming availability or a release hour. Retry refreshes metadata after a lookup failure.
+- Rate a title **Dislike**, **Like** or **Love** in its details. Likes and loves seed recommendations on the next Home visit, with loves preferred. Dislikes are excluded from Home discovery and recommendation shelves. Ratings remain separate from Favorites and apply to the current profile.
+- **New** poster badges cover titles released in the last 30 days. **New episode** covers a known episode released in the last 14 days and retires when it is watched. Episode metadata is fetched for saved or followed shows when their releases are checked.
+- Collection links in film details open franchise pages with release order and newest-first sorting. Home also links to **Harry Potter & the Wizarding World**, including the original films, Fantastic Beasts and the Harry Potter series. Its story order puts Fantastic Beasts first and the separate TV adaptation after the films.
+- In **Settings → Profile → Profile backup**, download your list, progress, followed shows, ratings, bookmarks and settings as JSON. Restore previews the backup and creates a separate profile. Existing profiles stay intact. Backups include viewing history, so keep them private. File transfer is manual. Automatic device sync and watch parties are deferred.
+- Accurate intro and recap skipping is deferred until verified, episode-specific timing data is available. Kip does not guess skip intervals.
+
 - On iPhone, use Safari’s **Share → Add to Home Screen** and open Kip from its icon. The standalone layout has tabs for Home, Search, Anime and My List. Movies and TV Shows are under Browse. Tap the active tab to return to the top. Streaming requires a connection.
 - Home mixes movies with recent popular series. On high-resolution screens the featured backdrop upgrades to the original when available, except on connections reporting data saver or 2G.
 - In My List, filter by words or year, hide watched titles, or shuffle to choose from your current results. Scenes groups bookmarks by title. In long seasons, search by episode number or visible title. Sort newest first or show only unwatched episodes. Finishing an episode queues the next confirmed release in Continue Watching.
