@@ -2,10 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Kip — Profiles</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/kip-180.png">
+<meta name="theme-color" content="#090909">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kip">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>
 // Local experimentation only: this client-side key is publicly visible.
 const TMDB_API_KEY = 'c0d467086e3367303c40e0d066ad6ce1';
 const STREAM_API_FALLBACK = 'https://movies.go.altare.global';
+const installedApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+document.documentElement.classList.toggle('installed',installedApp);
 const bundledDesktop = window.location.hostname === 'tauri.localhost' || window.location.protocol === 'tauri:';
 let STREAM_API = window.VANTA_API_ORIGIN || (bundledDesktop ? STREAM_API_FALLBACK : '');
 // Some proxied HLS playlists contain absolute HTTP variant, key or segment URLs.
@@ -1979,9 +1988,10 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
 </style>
 <link rel="stylesheet" href="./vanta.css">
 <link rel="stylesheet" href="./settings.css">
+<link rel="stylesheet" href="./mobile.css">
 </head>
 <body>
-<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><header id="header"></header><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span id="status"></span></footer>
+<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><header id="header"></header><nav id="dock" aria-label="App tabs"></nav><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span id="status"></span></footer>
 <dialog id="modal"></dialog><div id="toast" class="toast" role="status" hidden></div>
 <section id="player" hidden tabindex="-1" aria-label="Video player">
  <img id="still" class="art" alt=""><video id="video" playsinline crossorigin="anonymous"></video><div id="subOverlay" aria-live="polite"></div>
@@ -2011,6 +2021,8 @@ const esc = (s) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 const icons = {
+  homeTab:'<path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
+  animeTab:'<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/><path d="M19 2v4m-2-2h4"/>',
   shuffle: '<path d="M3 6h2c5 0 8 12 13 12h3m-4-4 4 4-4 4M3 18h2q2 0 4-3m6-7q2-2 3-2h3m-4-4 4 4-4 4"/>',
   heart: '<path d="M12 21 3.8 13C-2 6.8 6 0 12 6.5 18 0 26 6.8 20.2 13Z"/>',
   bookmark: '<path d="M5 4q0-1 1-1h12q1 0 1 1v17l-7-5-7 5Z"/>',
@@ -2349,11 +2361,12 @@ function restore() {
 if (user) restore();
 const img = (path, size = 'w500') => (path ? 'https://image.tmdb.org/t/p/' + size + path : '');
 function image(x, art = false) {
-  const url = img(art ? x.art : x.poster, art ? 'original' : 'w500');
+  const phone = matchMedia('(max-width: 620px)').matches;
+  const url = img(art ? x.art : x.poster, art ? (phone ? 'w780' : 'w1280') : (phone ? 'w342' : 'w500'));
   const backup = x.imdb
     ? `https://images.metahub.space/${art ? 'background' : 'poster'}/medium/tt${x.imdb}/img`
     : img(art ? x.poster : x.art);
-  return `<img ${art ? 'class="art" fetchpriority="high"' : 'loading="lazy"'} alt="" src="${url || backup}" onerror="if(!this.dataset.retry&&'${backup}'){this.dataset.retry=1;this.src='${backup}'}else{this.parentNode.classList.add('noimg');this.remove()}">`;
+  return `<img ${art ? 'class="art" fetchpriority="high"' : 'loading="lazy" decoding="async"'} alt="" src="${url || backup}" onerror="if(!this.dataset.retry&&'${backup}'){this.dataset.retry=1;this.src='${backup}'}else{this.parentNode.classList.add('noimg');this.remove()}">`;
 }
 async function api(path, params = {}) {
   const key = path + JSON.stringify(params);
@@ -2584,7 +2597,27 @@ function navButtons() {
     )
     .join('');
 }
+function appTabs(active) {
+  const currentTab = ['movie','tv','genre'].includes(active) ? 'home' : active;
+  return [['home','Home','homeTab'],['search','Search','search'],['anime','Anime','animeTab'],['list','My List','bookmark']]
+    .map(([id,label,glyph])=>`<button aria-current="${id===currentTab?'page':'false'}" onclick="selectTab('${id}')">${icon(glyph,22)}${label}</button>`).join('');
+}
+// App navigation is session-local. Never carry a query or scroll position across profiles.
+const appViews = new WeakMap();
+function selectTab(id) {
+  if (id!==route) {
+    let views=appViews.get(user);
+    if (!views) appViews.set(user,views=new Map());
+    views.set(route,{scroll:window.scrollY,query:user.saveSearches===false ? '' : $('query')?.value, shelf, resultType,sortBy,minScore,era,
+      rails:Array.from(main.querySelectorAll('.rail'),el=>[el.id,el.scrollLeft])});
+    return go(id,views.get(id));
+  }
+  menu.hidden=true;
+  window.scrollTo({top:0,behavior:reduced()?'instant':'smooth'});
+  if (id==='search') $('query')?.focus({preventScroll:true});
+}
 function header() {
+  if (installedApp) $('dock').innerHTML=appTabs(route);
   document.body.classList.toggle('anime',route==='anime');
   const old = $('indicator')?.getBoundingClientRect().left;
   $('header').innerHTML =
@@ -2602,14 +2635,15 @@ function dropdown(kind) {
   if (kind === 'discovery') {
     menu.className = 'menu discovery';
     menu.innerHTML =
+      (installedApp ? `<div class="appChannels"><button onclick="go('movie')">Movies</button><button onclick="go('tv')">TV Shows</button></div>` : '') +
       '<div class="discoverGroup"><b>Genres</b><div class="discoverGenres">' +
       Object.entries(genres).sort((a, b) => a[1].localeCompare(b[1]))
         .map(([id, name]) => `<button onclick="genre=${id};go('genre')">${name}</button>`).join('') +
       '</div></div><div class="discoverGroup"><b>Discovery</b><div class="discoverControls">' +
-      `<label>Sort<select onchange="refine(+this.value)">${sorts.map((name, i) => `<option value="${i}" ${i === sortBy ? 'selected' : ''}>${name}</option>`).join('')}</select></label>` +
+      `<label>Sort<select id="discoverSort">${sorts.map((name, i) => `<option value="${i}" ${i === sortBy ? 'selected' : ''}>${name}</option>`).join('')}</select></label>` +
       `<label>Rating<select id="rating"><option value="0">Any rating</option>${[5, 6, 7, 8, 9].map((x) => `<option value="${x}" ${x === minScore ? 'selected' : ''}>${x}+</option>`).join('')}</select></label>` +
       `<label>Decade<select id="decade"><option value="0">Any year</option>${[2020, 2010, 2000, 1990, 1980, 1970, 1960].map((x) => `<option value="${x}" ${x === era ? 'selected' : ''}>${x}s</option>`).join('')}</select></label>` +
-      '</div></div><div class="discoverActions"><button class="btn primary" onclick="refine(sortBy,+$(\'rating\').value,+$(\'decade\').value)">Apply</button><button onclick="refine(0,0,0)">Reset</button></div>';
+      '</div></div><div class="discoverActions"><button class="btn primary" onclick="refine(+$(\'discoverSort\').value,+$(\'rating\').value,+$(\'decade\').value)">Apply</button><button onclick="refine(0,0,0)">Reset</button></div>';
     return;
   }
   if (kind === 'genres')
@@ -2734,7 +2768,7 @@ async function hero(n) {
   backdrop.className = 'art';
   backdrop.alt = '';
   backdrop.fetchPriority = 'high';
-  const path = img(x.art, 'w1280') || img(x.poster);
+  const path = img(x.art, matchMedia('(max-width: 620px)').matches ? 'w780' : 'w1280') || img(x.poster);
   let ready = Boolean(path);
   if (path) {
     backdrop.src = path;
@@ -2895,9 +2929,9 @@ function browse(v) {
   slides = anime ? [] : tv ? [fallback[2],fallback[4],fallback[6],fallback[9],fallback[10]] : [dune,fallback[1],fallback[3],fallback[5],fallback[8]];
   const resumeRow = ongoing.length ? row('Continue Watching', 'ongoing', ongoing) : '';
   main.innerHTML = `<section class="hero" id="hero"></section><div id="rows">${resumeRow}${rows.map(([name], i) => row(name, 'rail' + i)).join('')}</div>`;
-  if (anime) $('hero').classList.add('skeleton');
+  const waitForChart = document.documentElement?.classList.contains('installed');
+  if (anime || waitForChart) $('hero').classList.add('skeleton');
   else hero(0);
-  slides.forEach(loadTitleLogo);
   document.querySelectorAll('.rail').forEach(railState);
   let topPending=true, alternate=[];
   rows.forEach(async ([name, path, t, params], i) => {
@@ -2932,7 +2966,9 @@ function browse(v) {
       if (featured.length) {
         slides=featured;
         $('hero').classList.remove('skeleton');
-        slides.forEach(loadTitleLogo);
+        hero(0);
+      } else if (!anime && waitForChart) {
+        $('hero').classList.remove('skeleton');
         hero(0);
       } else if (anime && !slides.length) {
         $('hero').innerHTML='<button class="btn" onclick="go(\'anime\')">Reload anime</button>';
@@ -3092,7 +3128,7 @@ async function search(q = '', page = 1) {
     renderSearch(local, true);
   }
 }
-function go(id) {
+function go(id,view) {
   if (gate.hidden && readTitleLink(location.href)) clearTitleLink();
   detailId++;
   pauseHero();
@@ -3107,6 +3143,7 @@ function go(id) {
     // Keep local grid filters from replacing the home rails after a search.
     if (['list','genre','search'].includes(route)) sortBy = minScore = era = 0;
   }
+  if (view) ({shelf,resultType,sortBy,minScore,era}=view);
   route = id;
   queuePresence();
   version++;
@@ -3127,7 +3164,8 @@ function go(id) {
       )
       .join('')}</div><div id="recentSlot">${id === 'search' ? recentQueries() : ''}</div>${resultTools()}<div class="spread"><h2 id="resultTitle"></h2><small id="resultCount" role="status"></small></div><p id="searchMessage" role="status"></p><div id="results" class="grid"></div><button class="btn" id="moreResults" hidden>Load more</button></section>`;
     if ($('query')) {
-      $('query').focus();
+      if (view?.query) $('query').value=view.query;
+      else $('query').focus();
       $('query').onkeydown = e => {
         if (e.key !== 'Enter' || e.isComposing) return;
         e.preventDefault();
@@ -3140,9 +3178,17 @@ function go(id) {
         searchTimer = setTimeout(() => search(e.target.value.trim()), 280);
       };
     }
-    search();
+    search($('query')?.value.trim() || '');
   } else if (sortBy || era || minScore) discover(version);
   else browse(version);
+  if (view) {
+    const owner=version;
+    requestAnimationFrame(()=>{
+      if (owner!==version) return;
+      window.scrollTo({top:view.scroll,behavior:'instant'});
+      for (const [key,left] of view.rails) if ($(key)) $(key).scrollLeft=left;
+    });
+  }
   if (!$('hero')) motion(main, [{ opacity: 0.35 }, {}], 250);
 }
 // Modal views
@@ -3607,7 +3653,7 @@ async function launch(i, el) {
   save();
   const from = el.querySelector('.avatar').getBoundingClientRect();
   go('home');
-  loadFeature();
+  if (!installedApp) loadFeature();
   const dest = document.querySelector('.tools .avatar'),
     to = dest.getBoundingClientRect();
   if (!reduced()) {
@@ -3744,6 +3790,7 @@ function changePreference(control) {
   else if (key==='qualityHeight' && value==='best') delete user.qualityHeight;
   else user[key] = control.dataset.number!=null ? Number(value) : value;
   if (key==='subtitleLanguage') preferredSubLang = value;
+  if (key==='saveSearches' && !value && typeof appViews!=='undefined') appViews.delete(user);
   if (key==='reduce') motionState();
   if (key==='reduce' || key==='slideshow' || key==='posterSize' || key==='saveSearches') syncBrowsing();
   if (key.startsWith('caption')) {
@@ -3814,7 +3861,10 @@ const profileActions = {
 };
 function applyProfileAction(profile,action) {
   if (action==='history') { profile.history=[]; profile.episodeProgress={}; }
-  if (action==='searches') profile.recentSearches=[];
+  if (action==='searches') {
+    profile.recentSearches=[];
+    if (typeof appViews!=='undefined') appViews.delete(profile);
+  }
   if (action==='bookmarks') profile.bookmarks=[];
   if (action==='preferences') {
     for (const key of ['intro','slideshow','trailers','posterSize','saveSearches','remaining','autoNext','hideSpoilers','fitMode','qualityHeight','audioLanguage',
@@ -5045,6 +5095,7 @@ video.onended = () => {
   wake();
 };
 window.addEventListener('pagehide', record);
+document.addEventListener('visibilitychange',()=>{ if (document.hidden && !player.hidden) record(); });
 function wake() {
   player.classList.remove('idle');
   clearTimeout(autoHide);
@@ -5378,7 +5429,7 @@ const reveal = new IntersectionObserver(
       target.classList.toggle('above', r.bottom < 0);
     }
   },
-  { rootMargin: '-2% 0px' },
+  { rootMargin: installedApp ? '240px 0px' : '-2% 0px' },
 );
 new MutationObserver((records) => {
   for (const m of records) {
@@ -5392,7 +5443,7 @@ new MutationObserver((records) => {
         const selector = '.row,.grid>.tile';
         if (n.matches(selector)) reveal.observe(n);
         n.querySelectorAll(selector).forEach((el) => reveal.observe(el));
-        if (n.matches('.tile'))
+        if (!installedApp && n.matches('.tile'))
           motion(
             n,
             [{ opacity: 0, translate: '0 10px' }, {}],
