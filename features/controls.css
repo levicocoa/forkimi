@@ -1,0 +1,127 @@
+/* Playback chrome stays legible against bright frames and out of the picture when idle. */
+#player video { touch-action:manipulation }
+#player .bar { transition:opacity .28s,translate .36s var(--ease) }
+#player #playerTop { background:linear-gradient(#000c,#0006 45%,transparent); gap:16px }
+#player #playerTop b { letter-spacing:-.02em; font-weight:650 }
+#player .sessionTools { gap:6px }
+#playerTop .sessionTools .icon {
+  border:1px solid #ffffff21; background:#1112174d; backdrop-filter:blur(14px);
+}
+#playerTop .sessionTools .icon:hover { background:#ffffff29 }
+#playerTop .sessionTools .icon:hover:after { left:auto; right:0!important }
+#player #finishTime { font-size:13px; font-weight:550; margin-right:14px; font-variant-numeric:tabular-nums }
+#player .bottom { background:linear-gradient(transparent,#0006 36%,#000d 81%,#000e) }
+#player .time { font-weight:600 }
+#player #elapsed,#player #total { font-size:inherit; font-weight:inherit; font-variant-numeric:tabular-nums; min-height:36px; line-height:1; padding:0 }
+#player #elapsed:hover,#player #total:hover { color:var(--accent); text-decoration:underline; text-underline-offset:4px }
+#player #elapsed:disabled { text-decoration:none; cursor:default }
+#player #seek { height:36px; --h:4px }
+#player #seek:is(:hover,:active,:focus-visible) { --h:6px }
+#player #cue {
+  width:96px; padding:9px 4px; text-align:center; line-height:1.25; border-radius:12px;
+  font-size:14px; color:#fff; background:color-mix(in srgb,var(--panel) 92%,transparent); border:1px solid #ffffff2e;
+  box-shadow:0 6px 24px #0005;
+}
+#cue[data-offset]:not([data-offset=""])::after { content:attr(data-offset); display:block; font-size:11px; margin-top:3px; color:#c8c9cb; font-weight:550 }
+#player .transport #pauseBtn { background:var(--accent); color:#121214; margin-right:6px }
+#player .transport #pauseBtn svg { margin:0 }
+#player .transport #pauseBtn:not(.running) svg:first-child { margin-left:2px }
+#player .transport #pauseBtn:hover:after { color:#fff; left:0; right:auto }
+#player .transport #pauseBtn:hover { transform:scale(1.05) }
+#player .transport + .volumeGroup { padding-left:clamp(12px,1.55vw,26px); border-left:1px solid #ffffff36 }
+#player .playTools button[aria-label=Settings]:hover svg { transform:rotate(24deg) }
+#player:has(#playerMenu[data-kind=settings]:not([hidden])) .playTools [aria-label=Settings],
+#player:has(#playerMenu[data-kind=tracks]:not([hidden])) .playTools [aria-label="Audio and subtitles"],
+#player:has(#playerMenu[data-kind=marks]:not([hidden])) .sessionTools [aria-label="Scene bookmarks"],
+#player:has(#playerMenu[data-kind=speed]:not([hidden])) #speedButton { color:var(--accent); background:#ffffff27 }
+
+/* Keep menus readable without stacking entrance animations on every quality refresh. */
+#player #playerMenu:not([data-kind=episodes]) {
+  width:min(348px,92vw); max-height:min(610px,100dvh - 154px); bottom:calc(118px + max(12px,3.2vh));
+  padding:8px; background:color-mix(in srgb,var(--panel) 93%,transparent); border-radius:21px; border:1px solid #ffffff24;
+  backdrop-filter:blur(32px) saturate(1.25); box-shadow:0 22px 60px #0008; animation:none; overflow:auto;
+}
+#player #playerMenu:not([data-kind=episodes]) > button { animation:none; min-height:44px; padding:9px 12px; font-weight:540; gap:10px; transition:background .2s,color .2s }
+#playerMenu .playbackHeading { display:flex; justify-content:space-between; align-items:center; padding:4px 5px 10px; margin-bottom:4px; border-bottom:1px solid #ffffff17 }
+#playerMenu .playbackHeading b { padding:0 7px; text-transform:none; font-weight:680; font-size:18px; color:white; letter-spacing:-.025em }
+#playerMenu .playbackHeading button { width:34px; height:34px; min-height:34px; padding:0; justify-content:center; border-radius:50%; background:#ffffff10 }
+#player #playerMenu[data-kind=settings] > button { justify-content:flex-start }
+#player #playerMenu[data-kind=settings] > button > svg:first-child { flex:none; color:#ebebee }
+#player #playerMenu[data-kind=settings] > button > svg:not(:first-child) { color:#aeafb5; flex:none }
+#player #playerMenu[data-kind=settings] .optionValue { max-width:40%; font-variant-numeric:tabular-nums; color:#bcbcc2 }
+#player #playerMenu[data-kind=settings] .optionValue + svg { margin-left:0 }
+#playerMenu .playerSwitch { margin-left:auto; transition:background .2s }
+#playerMenu .playerSwitch::before { transition:transform .26s var(--ease) }
+#player #playerMenu hr { margin:6px 12px; border-color:#ffffff16 }
+#player #playerMenu small { color:#c0c0c8; line-height:1.55 }
+#playerMenu .jumpForm { padding:6px 12px 12px }
+#playerMenu .jumpForm > div { display:flex; align-items:flex-end; gap:9px; font-size:22px; margin-bottom:16px }
+#playerMenu .jumpForm span { line-height:48px; color:#bbb }
+#playerMenu .jumpForm label { color:#cbcbd2; font-size:12px; text-align:center; flex:1; min-width:0 }
+#playerMenu .jumpForm input { display:block; width:100%; padding:0; margin-top:8px; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; text-align:center; height:48px; background:#ffffff12; color:white; border-radius:10px; border:1px solid #ffffff26 }
+#playerMenu .jumpForm .btn.primary { width:100%; height:44px; margin:0; justify-content:center; border-radius:13px }
+#playerMenu .jumpForm small { text-align:center; padding:10px 0 0 }
+#playerMenu .jumpForm small:empty { display:none }
+#playerMenu .jumpForm #jumpError { color:#ffc2ad; padding:0 0 10px }
+
+/* Touch protection and edge tap feedback are separate from the media element. */
+#player #touchShield { position:absolute; z-index:25; inset:0; touch-action:manipulation }
+#player.edgeSeeking .bar,#player.edgeSeeking .bar * { pointer-events:none }
+#player #playerMenu .touchHint { display:none }
+#unlockControls,#tapFeedback {
+  position:absolute; z-index:9; padding:0 18px; min-height:46px; border:1px solid #ffffff30; border-radius:28px;
+  background:#101116b8; backdrop-filter:blur(12px); display:flex; align-items:center; justify-content:center; gap:10px;
+  font-size:14px; font-weight:650; transition:opacity .22s;
+}
+#tapFeedback { pointer-events:none; top:64%; translate:0 -50%; font-variant-numeric:tabular-nums }
+#tapFeedback.forward { right:12% }
+#tapFeedback.backward { left:12% }
+#unlockControls { bottom:max(12vh,env(safe-area-inset-bottom)); left:50%; translate:-50% 0; white-space:nowrap }
+#player.idle #unlockControls { opacity:0; pointer-events:none }
+#player:has(#touchShield:not([hidden])) :is(.bar,#upNext),#player:has(#still:not([hidden])) #lockControls { visibility:hidden }
+#player:has(#touchShield:not([hidden])) #subOverlay { bottom:clamp(28px,6vh,72px) }
+@media (min-width:801px) and (hover:hover) and (pointer:fine) { #player #lockControls { display:none } }
+@media (pointer:coarse) {
+  #player .icon[title]:hover:after,#player #playerMenu .keys,#player #playerMenu hr:has(+.keys) { display:none }
+  #player #playerMenu .touchHint { display:block; border-top:1px solid #ffffff16; margin-top:6px; font-size:12px }
+}
+@media (max-width:910px) {
+  #player #playerTop { gap:12px }
+  #player .sessionTools { gap:4px }
+  #player .transport + .volumeGroup { padding:0; border:none }
+  #player .transport #pauseBtn { margin:0 }
+  #player .time { gap:10px }
+}
+@media (max-width:630px) {
+  #player #finishTime { display:none }
+  #player #playerTop { gap:10px; padding-inline:max(12px,var(--side,0px)) }
+  #player #playerTop b { font-size:15px }
+  #player .sessionTools { gap:0 }
+  #playerTop .sessionTools .icon { background:none; border:none; backdrop-filter:none; width:42px }
+  #player #sleepStatus { font-size:11px; padding:6px 8px; white-space:nowrap }
+  #player .bottom { padding-inline:max(14px,var(--side,0px)); padding-top:60px }
+  #player .time { font-size:12px }
+  #player #controls .playTools,#player #controls .volumeGroup { gap:0 }
+  #player #controls .playTools .icon,#player #controls .volumeGroup .icon { width:44px }
+  #player #controls .transport .icon { background:#11121780; backdrop-filter:blur(16px); border:1px solid #ffffff26; width:48px; height:48px }
+  #player #controls .transport #pauseBtn { background:var(--accent); width:62px; height:62px; box-shadow:0 3px 18px #0002 }
+  #player #controls #nextControl { left:calc(100% + clamp(8px,4vw,22px)) }
+  #player #controls .transport { gap:clamp(8px,4vw,22px) }
+  #player #playerMenu:not([data-kind=episodes]) {
+    left:var(--edge); right:var(--edge); width:auto; bottom:max(12px,var(--foot,0px));
+    max-height:calc(100dvh - var(--top,0px) - max(12px,var(--foot,0px)) - 65px); border-radius:22px;
+  }
+  #player:has(#playerMenu:not([hidden])) .bottom { visibility:hidden }
+  #player #playerMenu:not([data-kind=episodes]) > button { min-height:46px; padding-inline:10px }
+}
+@media (max-width:355px) {
+  #player #controls .playTools .icon,#player #controls .volumeGroup .icon { width:40px }
+  #player .time { gap:7px; font-size:11px }
+}
+@media (max-height:510px) {
+  #player #playerMenu:not([data-kind=episodes]) { top:max(10px,var(--top,0px)); bottom:max(10px,var(--foot,0px)); right:max(12px,var(--side,0px)); max-height:none; left:auto; width:min(348px,92vw) }
+  #player:has(#playerMenu:not([hidden])) .bottom { visibility:hidden }
+  #player .time { height:30px }
+  #player:has(#playerMenu:not([hidden])) #playerTop .sessionTools { visibility:hidden }
+  #tapFeedback { top:45% }
+}

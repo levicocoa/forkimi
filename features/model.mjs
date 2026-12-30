@@ -52,6 +52,14 @@ export function sortFranchise(items, order, storyOrder = []) {
   });
   return list.sort((a,b)=>(order==='newest'?-1:1)*String(a.released || '9999').localeCompare(b.released || '9999'));
 }
+// New sections are appended to custom layouts. Never let a backup hide the entire Home view.
+export const homeSections = ['chart','new','moods','series','picks','adventure','rated','crime','scifi','comedy'];
+export function homeLayout(pref) {
+  const known = list => Array.isArray(list) ? [...new Set(list.filter(k=>homeSections.includes(k)))] : [];
+  const order = [...new Set([...known(pref?.order), ...homeSections])];
+  const hidden = known(pref?.hidden);
+  return {order,hidden:hidden.length<order.length ? hidden : [],previews:pref?.previews!==false};
+}
 const lists = ['list','history','favorites','watched','following'];
 function safeTitle(x) {
   if (!x || !/^(movie|tv)-[1-9]\d{0,9}$/.test(x.key || '') || typeof x.title !== 'string') return null;
@@ -71,6 +79,7 @@ export function readBackup(input) {
   if (!input || input.format !== 'kip-profile' || input.version !== 1 || !input.profile || typeof input.profile.name!=='string') throw Error('Choose a Kip profile backup');
   const p=input.profile, out={name:p.name.slice(0,20) || 'Restored profile',photo:Number.isInteger(p.photo)?Math.max(0,Math.min(5,p.photo)):0};
   for (const field of lists) out[field]=Array.isArray(p[field]) ? [...new Map(p[field].map(safeTitle).filter(Boolean).map(x=>[x.key,x])).values()] : [];
+  if (p.homeLayout) out.homeLayout=homeLayout(p.homeLayout);
   out.following=out.following.filter(x=>x.type==='tv');
   out.episodeProgress={};
   out.episodeWatched={};

@@ -1,27 +1,35 @@
-/* The play shape settles first. The two cuts close around it to form the K. */
+/* The three cuts assemble on the same diagonal as the play mark. */
 #ident {
-  position:fixed; inset:0; width:100%; height:100%; z-index:100;
-  overflow:hidden; color:white; background:#060607; cursor:pointer;
-  animation:identOut 360ms 1380ms ease-in both;
+  position:fixed; inset:0; width:100%; height:100%; z-index:100; display:grid; place-items:center;
+  overflow:hidden; color:white; background:#08080a; cursor:pointer; padding:0;
+  animation:identOut 300ms 1150ms ease-in both;
 }
 #ident:active { transform:none!important }
-.signature { display:grid; place-items:center; width:clamp(92px,11vw,164px); aspect-ratio:1; position:relative }
-.signature svg { width:100%; height:100%; overflow:visible; animation:settle 1350ms cubic-bezier(.2,.7,.15,1) both }
-.signature path { transform-origin:24px 24px; animation:playIn 850ms var(--ease) both }
-.signature path:nth-child(2),.signature path:nth-child(3) { animation:cutIn 640ms 420ms cubic-bezier(.14,.82,.16,1) both; --y:-1 }
-.signature path:nth-child(3) { --y:1; animation-delay:480ms }
-@keyframes playIn {
-  0% { opacity:0; transform:translateX(9px) scale(.03,.9) }
-  34%,54% { opacity:1; transform:translateX(9px) }
-  100% { transform:none }
+.signature {
+  display:block; width:clamp(90px,9vw,142px); aspect-ratio:1;
+  animation:identSettle 1450ms cubic-bezier(.22,.68,.23,1) both;
 }
-@keyframes cutIn {
-  0% { opacity:0; transform:translate(110px,calc(var(--y) * 110px)); fill:#ff9e55 }
-  32% { opacity:1; fill:#ffc986 }
-  85%,100% { transform:none; fill:white }
+.signature svg { display:block; width:100%; height:100%; overflow:visible }
+.signature path { transform-origin:24px 24px; animation:identPlay 730ms cubic-bezier(.16,.8,.2,1) both }
+.signature path:nth-child(n+2) { --side:-1; animation:identCut 630ms 140ms cubic-bezier(.16,.8,.2,1) both }
+.signature path:nth-child(3) { --side:1; animation-delay:200ms }
+@keyframes identPlay {
+  0% { opacity:0; transform:translateX(-38px); clip-path:inset(0 0 0 66%) }
+  42% { opacity:1; clip-path:inset(0) }
+  100% { transform:none; clip-path:inset(0) }
 }
-@keyframes settle { 0% { transform:scale(.78) } 55% { transform:scale(1.045) } 100% { transform:none } }
-@keyframes identOut { to { opacity:0; transform:scale(1.09) } }
+@keyframes identCut {
+  0% { opacity:0; transform:translate(24px,calc(var(--side) * 20px)); fill:#858590 }
+  50% { opacity:1 }
+  100% { transform:none; fill:white }
+}
+@keyframes identSettle {
+  0% { transform:scale(1.28) }
+  60% { transform:scale(1) }
+  79% { transform:scale(.99); animation-timing-function:ease-in }
+  100% { transform:scale(1.24) }
+}
+@keyframes identOut { to { opacity:0 } }
 
 /* Matte curtain folds frame the profile chooser. */
 #gate::before,#gate::after {

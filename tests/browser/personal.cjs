@@ -34,7 +34,7 @@ async function suite(engine,phone,installed=phone) {
     await page.locator('.updatesPrompt').waitFor();
     await page.getByRole('button',{name:'Not now',exact:true}).click();
     await page.waitForFunction(()=>!document.getElementById('modal').open);
-    assert.equal(await page.evaluate(()=>user.lastUpdatePrompted),'2026-12-29-mobile-quality');
+    assert.equal(await page.evaluate(()=>user.lastUpdatePrompted),'2026-12-30-your-home');
     assert.equal(await page.evaluate(()=>user.lastUpdateSeen),undefined);
     if(phone) {
       const tabs=page.getByRole('navigation',{name:'App tabs'});
@@ -188,12 +188,12 @@ async function suite(engine,phone,installed=phone) {
     assert.equal(await page.locator('#menu .updateNew').count(),1);
     await page.locator('#menu button').filter({hasText:'What’s new'}).click();
     await page.locator('.updatesPanel .updateEntry').first().waitFor();
-    assert.equal(await page.locator('.updatesPanel .updateEntry').count(),3);
+    assert.equal(await page.locator('.updatesPanel .updateEntry').count(),4);
     if(phone) {
       const size=await page.evaluate(()=>({width:innerWidth,modal:modal.getBoundingClientRect().toJSON()}));
       assert.ok(size.modal.left>=0 && size.modal.right<=size.width);
     }
-    assert.equal(await page.evaluate(()=>user.lastUpdateSeen),'2026-12-29-mobile-quality');
+    assert.equal(await page.evaluate(()=>user.lastUpdateSeen),'2026-12-30-your-home');
     await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.getElementById('modal').open);
     await page.evaluate(()=>dropdown('user'));
     assert.equal(await page.locator('#menu .updateNew').count(),0);

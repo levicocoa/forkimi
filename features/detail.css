@@ -1,0 +1,329 @@
+/* Title sheets. Keep the controls in the same place as the artwork resolves. */
+#modal.titleSheet {
+  --gutter:clamp(24px,4vw,46px);
+  --title-bar:54px;
+  width:min(950px,94vw);
+  max-height:92dvh;
+  border:0;
+  border-radius:22px;
+  box-shadow:0 28px 100px #000b,0 0 0 1px #ffffff12;
+  scroll-padding-top:calc(var(--title-bar) + 52px);
+  overflow-x:hidden;
+  scrollbar-width:none;
+}
+.titleSheet .detailTop { height:var(--title-bar); margin-bottom:calc(-1 * var(--title-bar)); padding:6px 12px 6px var(--gutter) }
+.titleSheet .detailTop .icon { width:44px; height:44px; background:#101012ab; backdrop-filter:blur(12px); pointer-events:auto }
+.titleSheet .detailTop .icon:hover { background:#323234 }
+.titleSheet .detailTop .icon:focus-visible { outline-offset:1px }
+.titleSheet .backTitle { margin-left:calc(12px - var(--gutter)) }
+.titleSheet .detailTop.pinned { background:var(--panel); box-shadow:none }
+.titleSheet .detailHero {
+  min-height:clamp(365px,45vw,438px);
+  padding:96px var(--gutter) 22px;
+  background:var(--panel);
+}
+.titleSheet .detailHero::after {
+  background:linear-gradient(0deg,var(--panel) 0%,transparent 52%),
+    linear-gradient(45deg,#020204ed 5%,#02020485 32%,transparent 67%);
+}
+.titleSheet .detailHero .art { object-position:center 32%; animation:frameIn .95s var(--ease) both }
+@keyframes frameIn { from { transform:scale(1.05) } to { transform:scale(1) } }
+.titleSheet .detailHero .stack { min-width:0; gap:15px; grid-template-columns:minmax(0,1fr) }
+#detailName { min-height:100px; display:flex; align-items:end; max-width:78%; line-height:1.08; overflow-wrap:anywhere; text-shadow:0 1px 18px #0008 }
+#detailName .logo { width:auto; max-width:min(95%,360px); max-height:110px; height:auto; object-fit:contain; object-position:left bottom; filter:drop-shadow(0 3px 12px #0009); animation:liftIn .36s var(--ease) both }
+#detailName .dune { max-width:324px; margin-inline:0 auto }
+#detailMeta .meta { font-size:14px; font-weight:650; color:#efeff1; gap:10px; flex-wrap:wrap }
+.titleSheet .detailHero .actions { gap:10px }
+.titleSheet .detailHero .btn { height:48px; font-size:15px; gap:9px; backdrop-filter:none }
+.titleSheet .detailHero .primary { min-width:146px }
+.titleSheet .detailHero .round { width:48px }
+.titleSheet .detailHero .btn:not(.primary) { border-color:#ffffff42; background:#ffffff12 }
+.titleSheet .detailHero .btn:not(.primary):hover { background:#ffffff24; border-color:#ffffff70 }
+.titleSheet [data-list][aria-pressed=true] { color:var(--accent) }
+.detailProgress { display:flex; align-items:center; gap:10px; font-size:12px; font-weight:650; color:#e3e3e5; font-variant-numeric:tabular-nums }
+.detailProgress progress { appearance:none; border:0; border-radius:5px; overflow:hidden; height:4px; width:min(220px,60%); background:#ffffff40; accent-color:var(--accent) }
+.detailProgress progress::-webkit-progress-bar { background:transparent }
+.detailProgress progress::-webkit-progress-value { background:var(--accent) }
+.detailProgress progress::-moz-progress-bar { background:var(--accent) }
+.titleSheet #shareStatus:empty,.titleSheet .detailBody>div:empty,.detailSynopsis:has(#overview:empty) { display:none }
+.titleSheet #shareStatus:not(:empty) { color:#ddd; font-size:13px }
+.titleSheet #shareStatus input { width:min(100%,340px) }
+
+#modal.titleSheet .detailBody { padding:0 var(--gutter) 40px; gap:14px; grid-template-columns:minmax(0,1fr) }
+#modal .detailBody #overview { font-size:15px; line-height:1.6; color:#ebebef; margin:0; max-width:76ch; overflow-wrap:anywhere }
+#overview:not(.expanded) { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+#expandStory { font-size:13px; font-weight:700; color:var(--accent); min-height:34px }
+#expandStory:hover { text-decoration:underline }
+.titleSheet #personalActions .personalControls { margin:0; column-gap:14px }
+.titleSheet .personalControls button { font-weight:650; border-radius:999px; border-color:transparent; font-size:13px; color:#cdced2; background:transparent }
+.titleSheet .personalControls button:hover { color:white; background:#ffffff0b }
+.titleSheet .personalControls button[aria-pressed=true] { color:var(--accent); background:#ffffff10 }
+.titleSheet .personalControls .followShow { border-color:#ffffff27; padding-inline:16px }
+.titleSheet .personalControls .titleRatings { gap:0 }
+.titleSheet #franchiseSlot .franchiseLink { margin:0; padding:12px 16px; border:0; border-radius:12px; background:#ffffff09 }
+.titleSheet #franchiseSlot .franchiseLink:hover { background:#ffffff12 }
+.titleSheet #franchiseSlot .franchiseLink small { display:none }
+.titleSheet .franchiseLink>svg { transition:transform .28s var(--ease) }
+.titleSheet .franchiseLink:hover>svg { transform:translateX(3px) }
+
+/* Tab selection switches content in place, keeping the heading in reach on long shows. */
+#modal.titleSheet #extra { grid-template-columns:minmax(0,1fr); gap:20px }
+#extra>.titleTabs {
+  position:sticky; top:var(--title-bar); z-index:4;
+  background:var(--panel); display:flex; align-items:center; gap:clamp(18px,3vw,32px);
+  margin-inline:calc(-1 * var(--gutter)); padding-inline:var(--gutter); animation:none;
+}
+.titleTabs::before { content:''; position:absolute; inset:auto var(--gutter) 0; height:1px; background:#ffffff14 }
+.titleTabs button { position:relative; height:50px; white-space:nowrap; font-size:15px; font-weight:700; color:#abacb0; letter-spacing:-.015em }
+.titleTabs button:is([aria-selected=true],:hover) { color:white }
+.titleTabs button:focus-visible { outline-offset:-1px }
+.titleTabs button::after { content:''; position:absolute; inset:auto 0 0; height:3px; border-radius:4px; background:var(--accent); transform:scaleX(0); transition:transform .3s var(--ease) }
+.titleTabs button[aria-selected=true]::after { transform:scaleX(1) }
+#extra>[role=tabpanel] { animation:liftIn .34s var(--ease) both; min-width:0 }
+.titleFacts { margin:0; display:grid; gap:12px }
+.titleFacts>div { display:grid; grid-template-columns:clamp(110px,20%,155px) 1fr; gap:15px; line-height:1.55; font-size:14px; overflow-wrap:anywhere }
+.titleFacts dd { margin:0 }
+.titleFacts dt { color:#a8a8ae }
+.titleFacts+.forget { margin-top:15px }
+.titleSheet .cast { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:24px 15px; overflow:visible }
+.titleSheet .cast .person { width:100%; align-items:center; font-size:13px; overflow-wrap:anywhere }
+.titleSheet .cast .person small { color:#b7b7bd; font-size:12px }
+.portrait { position:relative; display:grid; place-items:center; width:min(100%,90px); aspect-ratio:1; border-radius:50%; font-size:24px; margin-bottom:5px; background:var(--wash) }
+.titleSheet .portrait img { position:absolute; inset:0; width:100%; height:100%; margin:0; object-position:center 26% }
+.titleSheet .person:is([aria-expanded=true],:hover) .portrait:has(img) { color:transparent }
+.titleSheet .person[aria-expanded=true] { color:var(--accent) }
+.titleSheet .body .grid { --cols:5 }
+
+/* Let the season number lead under the active Episodes tab. */
+.titleSheet .episodeSection { margin:0; position:relative }
+.titleSheet .seasonHead { justify-content:flex-start }
+.titleSheet .seasonHead h2 { display:none }
+.titleSheet .singleSeason { color:white; font-size:18px; letter-spacing:-.02em }
+.titleSheet .seasonSelect select { border:none; padding:0 30px 0 0; background:transparent; font-size:18px; height:38px; letter-spacing:-.02em }
+.titleSheet .seasonSelect svg { right:4px }
+.titleSheet .epCount { margin:4px 0 14px; line-height:1.6 }
+.titleSheet .episodeTile { align-items:center }
+.titleSheet .episodeTile:focus { background:#ffffff0c }
+.titleSheet .epText { gap:5px }
+.titleSheet .episodeTile[data-watched=true] .epMeta { color:var(--accent) }
+.titleSheet .seasonFilters { margin:0 0 5px; flex-wrap:wrap }
+.titleSheet .seasonFilters input { flex:1; min-width:118px }
+.titleSheet .seasonFilters :is(input,select),.titleSheet .jumpEpisode { min-height:42px; border:0; background:#ffffff0b; padding-inline:14px; border-radius:10px }
+.titleSheet .seasonFilters select,.titleSheet .jumpEpisode { font-size:13px; font-weight:650; cursor:pointer }
+.titleSheet .seasonFilters select { appearance:none; padding-right:32px; background-image:linear-gradient(45deg, transparent 45%, #ddd 45% 62%, transparent 62%),linear-gradient(-45deg,transparent 45%,#ddd 45% 62%,transparent 62%); background-size:5px 6px; background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%; background-repeat:no-repeat }
+.titleSheet .jumpEpisode { color:var(--accent); display:flex; gap:6px; position:absolute; right:0; top:-2px; background:transparent; padding-inline:8px }
+.titleSheet .seasonFilters select:hover,.titleSheet .jumpEpisode:hover { background-color:#ffffff17 }
+.noEpisodes button,#playerMenu .noEpisodes button { font-size:13px; font-weight:700; color:var(--accent); width:auto; display:inline-flex; padding:10px; text-decoration:underline }
+
+@media(max-width:760px){
+  .titleSheet .cast { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .titleSheet .body .grid { --cols:4 }
+}
+@media(max-width:620px){
+  #modal.titleSheet {
+    --gutter:max(18px,var(--side,0px)); --title-bar:calc(54px + var(--top,0px));
+    width:100%; max-width:100%; height:100dvh; max-height:100dvh; border-radius:0;
+    margin:0; scrollbar-width:none; scrollbar-gutter:auto;
+  }
+  .titleSheet .detailTop { padding:calc(5px + var(--top,0px)) var(--gutter) 5px }
+  .titleSheet .detailTop .close { height:44px; width:44px; margin-right:-5px }
+  #modal .detailHero { padding:calc(85px + var(--top,0px)) var(--gutter) 18px; min-height:clamp(275px,78vw,365px) }
+  #modal .detailHero::after { background:linear-gradient(0deg,var(--panel),transparent 65%),linear-gradient(35deg,#020204b3 10%,transparent 60%) }
+  #modal .detailHero .stack { gap:12px }
+  #detailName { min-height:70px; max-width:100%; font-size:clamp(25px,7vw,36px) }
+  #detailName .logo { max-width:min(78%,260px); max-height:84px }
+  #detailName .dune { max-width:min(72%,240px) }
+  #detailName .dune span { font-size:10px }
+  #detailMeta .meta { font-size:12px; gap:7px }
+  #modal .detailHero .actions { gap:8px; display:flex; flex-wrap:wrap }
+  #modal .detailHero .actions .btn { height:45px; padding:0; font-size:14px; gap:6px }
+  #modal .detailHero .actions .btn:not(.primary) { width:45px; flex:none }
+  #modal .detailHero .actions .primary { min-width:0; flex:1; white-space:normal; line-height:1.25; padding:3px 6px }
+  .restartTitle span { display:none }
+  #modal.titleSheet .detailBody { gap:12px; padding-bottom:calc(32px + var(--foot,0px)) }
+  #modal .detailBody #overview { font-size:14px; line-height:1.55 }
+  .titleSheet #personalActions .personalControls { justify-content:space-between; column-gap:4px }
+  .titleSheet .personalControls button { font-size:12px; min-height:44px }
+  .titleSheet .personalControls .followShow { padding:0 13px }
+  .titleSheet .titleRatings { flex:1; justify-content:space-between }
+  .titleSheet .followShow+.titleRatings { flex:none }
+  .titleSheet .followShow+.titleRatings button { min-width:44px; padding:0 }
+  .titleSheet .followShow+.titleRatings button span { display:none }
+  .titleSheet .personalControls svg { height:17px; width:17px }
+  #modal.titleSheet #extra { gap:14px }
+  #extra>.titleTabs { gap:clamp(14px,5vw,24px); white-space:nowrap }
+  .titleTabs button { height:46px; font-size:clamp(12px,3.4vw,14px) }
+  .titleSheet .cast { grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px 12px }
+  .titleSheet .body .grid { --cols:3; gap:10px }
+  .titleFacts>div { grid-template-columns:92px 1fr; gap:12px; font-size:13px }
+  .titleSheet .seasonSelect select { height:44px }
+  .titleSheet .epCount { margin-top:0; font-size:12px }
+  .titleSheet .seasonFilters input,.titleSheet .jumpEpisode { padding-inline:10px; min-height:44px }
+  .titleSheet .seasonFilters select { min-height:44px; padding-left:10px }
+  .titleSheet .epRows { margin-inline:-6px }
+  .titleSheet .episodeTile { padding:12px 6px }
+  .titleSheet .epImage { aspect-ratio:16/10 }
+  .titleSheet .epText { gap:4px }
+}
+@media(max-width:360px){
+  #modal.titleSheet { --gutter:max(14px,var(--side,0px)) }
+  #modal .detailHero .actions .btn { font-size:12px }
+  .titleSheet .titleRatings button { padding-inline:7px }
+}
+@media(prefers-reduced-motion:reduce){.titleTabs button::after{transition:none}}
+
+/* Full-viewport title pages. The dialog retains the browsing position underneath. */
+#modal.titleSheet {
+  --panel:var(--bg); --gutter:clamp(22px,4.8vw,116px); --title-bar:calc(64px + var(--top,0px));
+  inset:0; margin:0; width:100%; max-width:100%; height:100dvh; max-height:100dvh;
+  background:var(--bg); border-radius:0; border:none; box-shadow:none; overflow-y:auto; overscroll-behavior:contain;
+  animation:none; transition:none; scrollbar-gutter:auto;
+}
+#modal.titleSheet::backdrop { background:transparent; backdrop-filter:none; animation:none }
+#modal.titleSheet.closing { opacity:1; transform:none; pointer-events:none }
+#modal.titleSheet .detailTop { padding:var(--top,0px) var(--gutter) 0; justify-content:flex-start; gap:16px }
+#modal.titleSheet .backTitle { margin:0; flex:none }
+#modal.titleSheet .detailTop .close { margin-left:auto }
+#modal.titleSheet .rootTitle .close { display:none }
+#modal.titleSheet .detailTop button { border:1px solid #fff2 }
+#modal.titleSheet .detailTop button:focus:not(:focus-visible) { outline:none }
+#modal.titleSheet .detailTop.pinned { background:color-mix(in srgb,var(--bg) 88%,transparent); backdrop-filter:blur(22px) }
+#modal.titleSheet .detailHero {
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:end;
+  gap:clamp(32px,8vw,172px); min-height:clamp(555px,75svh,1040px); padding:calc(var(--title-bar) + 36px) var(--gutter) 34px;
+}
+#modal.titleSheet .detailHero:after { pointer-events:none; background:linear-gradient(0deg,var(--bg) 1%,color-mix(in srgb,var(--bg) 80%,transparent) 20%,#05060935 65%,#0404083d),linear-gradient(90deg,#030305dd,#03030659 47%,transparent 77%) }
+#modal.titleSheet .detailHero>.art { object-position:center 31% }
+#modal.titleSheet .detailHero>.stack { gap:16px; width:100%; max-width:800px; min-width:0 }
+#modal.titleSheet .detailHero>.stack>* { animation:detailReveal .55s .09s var(--ease) backwards }
+#modal.titleSheet .detailHero>.stack>:nth-child(n+3) { animation-delay:.15s }
+#modal.titleSheet .detailHero>.stack>:nth-child(n+6) { animation-delay:.21s }
+#modal.titleSheet .detailHero #detailName { max-width:100%; min-height:clamp(110px,11vw,190px); font-size:clamp(36px,4.3vw,88px); letter-spacing:-.05em; margin:0 0 5px }
+#modal.titleSheet #detailName .logo { max-width:min(100%,34vw,620px); max-height:clamp(95px,11vw,195px) }
+#modal.titleSheet #detailName .dune { max-width:min(100%,36vw,570px) }
+#modal.titleSheet .detailHero .actions { margin:5px 0 4px; flex-wrap:wrap }
+#modal.titleSheet .detailHero .btn { border-radius:99px }
+#modal.titleSheet .detailHero .btn:not(.primary) { background:#17171b99; backdrop-filter:blur(16px); border:1px solid #ffffff35 }
+#modal.titleSheet .detailHero .btn:hover { transform:translateY(-2px) }
+#modal.titleSheet .detailHero .btn:not(.primary):hover { background:#ffffff30 }
+#modal.titleSheet #overview { font-size:clamp(15px,1.14vw,20px); line-height:1.64; color:#e3e3e6; font-weight:500; max-width:72ch; text-shadow:0 2px 10px #0007; margin:0; overflow-wrap:anywhere }
+#modal.titleSheet #overview:not(.expanded) { -webkit-line-clamp:5 }
+#titleGenres { font-weight:780; font-size:clamp(15px,1.12vw,22px); color:white; text-shadow:0 1px 6px #0006; white-space:pre-wrap }
+#titleGenres:empty,#titleCredits:empty { display:none }
+#titleCredits { display:grid; gap:8px; line-height:1.5; margin:3px 0 0; font-size:clamp(13px,1vw,17px) }
+#titleCredits>div { display:flex; gap:12px }
+#titleCredits dd { margin:0; font-weight:650; min-width:0; overflow-wrap:anywhere }
+#titleCredits dt { color:#a7a7ad; flex:none }
+#featuredCast { display:none }
+@media(min-width:961px) {
+  #modal.titleSheet .detailHero:has(#featuredCast:not([hidden])) {
+    grid-template-columns:minmax(0,1fr) clamp(340px,31vw,535px);
+    column-gap:clamp(24px,5vw,124px);
+  }
+  #featuredCast:not([hidden]) { position:relative; z-index:2; display:block; min-width:0; animation:detailReveal .55s .2s var(--ease) backwards }
+  #featuredCast>div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; align-items:start }
+  #featuredCast>div:has(:only-child),#featuredCast>div:has(>:nth-child(2):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .castHead { padding:0; height:44px; display:flex; align-items:center; gap:6px; font-weight:750; font-size:18px; letter-spacing:-.02em; margin-bottom:6px }
+  .castHead svg { color:#c2c2c9; transition:transform .25s var(--ease) }
+  .castHead:hover svg { transform:translateX(4px) }
+  .castShortcut { min-width:0; padding:0; text-align:left; display:grid; gap:12px; justify-items:start; grid-template-columns:minmax(0,1fr) }
+  .castShortcut img { display:block; object-fit:cover; object-position:50% 26%; border-radius:50%; width:min(85%,clamp(68px,6vw,105px)); aspect-ratio:1; height:auto; outline:1px solid #ffffff20; outline-offset:-1px }
+  .castShortcut:is(:hover,:focus-visible) img { transform:translateY(-4px); outline-color:#fffb }
+  .castShortcut span { width:100%; min-width:0; overflow-wrap:anywhere; text-shadow:0 1px 6px #000b }
+  .castShortcut strong { display:block; font-size:clamp(13px,1vw,17px); font-weight:700; line-height:1.35; text-wrap:balance }
+  .castShortcut small { display:block; font-size:clamp(12px,.9vw,15px); margin-top:3px; color:#bcbcc4; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+  #modal.titleSheet .cast { scroll-margin-top:65px }
+}
+#modal.titleSheet #personalActions .personalControls { gap:12px; margin:0 }
+#modal.titleSheet .titleRatings { gap:0; flex:none; background:#15151899; border-radius:999px; box-shadow:inset 0 0 0 1px #ffffff24; backdrop-filter:blur(14px) }
+#modal.titleSheet .personalControls button { height:44px; min-width:44px; padding:0 16px; color:#e9e9eb }
+#modal.titleSheet .personalControls button svg { width:17px; height:17px }
+#modal.titleSheet .personalControls button[aria-pressed=true] { background:#ffffff14 }
+#modal.titleSheet .titleRatings button { position:relative; padding:0 15px; gap:8px }
+#modal.titleSheet .titleRatings button:hover { background:#ffffff16; color:#fff }
+#modal.titleSheet .titleRatings button[aria-pressed=true] { color:#0a0a0c; background:#f9f9fa }
+#modal.titleSheet .titleRatings button[aria-pressed=true] svg { animation:voteIn .32s var(--ease) }
+@keyframes voteIn { from { scale:.72 } 65% { scale:1.16 } }
+/* A shared link has its own entry. The sheet stays still behind the iris. */
+#modal.shareLoading { inset:0; margin:0; width:100%; max-width:100%; height:100dvh; max-height:100dvh; border:0; border-radius:0; background:#070708; animation:none }
+#modal.shareLoading .body { height:100%; display:grid; place-content:center; color:#c6c6c9; font-size:14px; animation:fade .3s .45s backwards }
+#modal.titleSheet.receiving { overflow:hidden }
+#modal.fromShare .detailHero>.art,#modal.fromShare .detailHero>.stack>*,#modal.fromShare #detailName .logo,#modal.fromShare #featuredCast { animation:none }
+.sharedTitle { position:fixed; z-index:99; color:white; text-align:center; isolation:isolate; overflow-wrap:anywhere }
+.sharedTitle.still { top:calc(var(--top,0px) + 12px); left:50%; translate:-50% 0; width:max-content; max-width:calc(100% - 128px); background:#18181a; padding:12px 20px; border-radius:24px; pointer-events:none; font-size:14px }
+.sharedTitle.still bdi { font-weight:800 }
+.sharedTitle:not(.still) { inset:0; background:#070708; display:grid; place-items:center; overflow:hidden; cursor:pointer; animation:giftOut .54s 2.56s ease-in-out forwards }
+.giftIris { position:absolute; inset:0; z-index:-1; background:#19191e; animation:giftFall 1.28s both }
+.giftIris img { width:100%; height:100%; object-fit:cover; object-position:50% 32%; opacity:.58; animation:giftArt 3.1s cubic-bezier(.23,.55,.33,1) both }
+.giftIris::before,.giftIris::after { content:''; position:absolute; inset:0; z-index:1 }
+.giftIris::before { background:radial-gradient(ellipse at center,#09090ac9 0%,#05050766 60%,#060609ab 100%) }
+.giftIris::after { background:white; animation:giftLight .5s .59s both }
+.giftByline { width:min(90%,970px); display:grid; gap:24px; justify-items:center; text-shadow:0 3px 26px #0007; font-size:clamp(17px,1.65vw,29px); font-weight:550; letter-spacing:-.02em; animation:giftName .6s 1s var(--ease) backwards }
+.giftByline svg { width:clamp(38px,4.3vw,70px); height:auto }
+.giftByline bdi { display:block; font-size:clamp(35px,5.3vw,92px); font-weight:800; line-height:1.04; letter-spacing:-.045em; margin-bottom:14px; text-wrap:balance }
+.giftByline .sender { max-width:100%; min-width:0; animation:giftName .64s 1.12s var(--ease) backwards }
+.giftByline .sender:has(bdi.longName) bdi { font-size:clamp(26px,3.6vw,64px) }
+.sharedTitle button { position:absolute; right:var(--gutter); bottom:calc(20px + env(safe-area-inset-bottom)); display:flex; gap:6px; padding:0 12px; align-items:center; height:44px; color:#eee; font-size:14px; font-weight:600; border-radius:30px; animation:fade .3s .78s backwards }
+.sharedTitle button:is(:hover,:focus-visible) { background:#ffffff17 }
+@keyframes giftFall {
+  0% { clip-path:circle(8px at 50% -10px); animation-timing-function:cubic-bezier(.51,.04,.78,.52) }
+  33% { clip-path:circle(8px at 50% 51%); animation-timing-function:ease-out }
+  45% { clip-path:circle(10px at 50% 50%); animation-timing-function:cubic-bezier(.68,.02,.19,1) }
+  100% { clip-path:circle(74vmax at 50% 50%) }
+}
+@keyframes giftLight { from { opacity:1 } to { opacity:0 } }
+@keyframes giftArt { from { transform:scale(1.22) } to { transform:scale(1) } }
+@keyframes giftName { from { opacity:0; transform:translateY(20px) scale(.965) } }
+@keyframes giftOut { to { opacity:0; transform:scale(1.055) } }
+@media(max-height:460px) { .giftByline { gap:10px } .giftByline svg { display:none } .giftByline bdi { font-size:34px } }
+@media(max-width:620px) {
+  #modal.titleSheet #personalActions .personalControls { gap:8px; justify-content:space-between }
+  #modal.titleSheet .titleRatings { flex:1; justify-content:space-around }
+  #modal.titleSheet .personalControls button { padding:0 9px }
+  #modal.titleSheet .titleRatings button { flex:1; padding:0 5px }
+  #modal.titleSheet .followShow+.titleRatings button span { display:none }
+}
+@media(prefers-reduced-motion:reduce) { #modal.titleSheet .personalControls button svg { animation:none!important } }
+#modal.titleSheet .detailBody { max-width:2200px; margin:auto }
+#modal.titleSheet #extra .grid { --cols:7 }
+#modal.titleSheet #extra .cast { grid-template-columns:repeat(6,minmax(0,1fr)) }
+#modal.titleSheet .episodeTile { grid-template-columns:clamp(160px,19%,260px) minmax(0,1fr); gap:24px; padding:18px 12px }
+#modal.titleSheet .epText { max-width:76ch }
+@keyframes detailReveal { from { opacity:0; transform:translateY(16px) } }
+@media(min-width:961px) and (max-height:780px) {
+  #modal.titleSheet .detailHero { padding-top:78px; gap:48px; padding-bottom:24px }
+  #modal.titleSheet .detailHero>.stack { gap:12px }
+  #modal.titleSheet .detailHero #detailName { min-height:100px }
+  #modal.titleSheet #detailName .logo { max-height:115px }
+  #modal.titleSheet #overview:not(.expanded) { -webkit-line-clamp:4 }
+}
+@media(max-width:1150px) { #modal.titleSheet #extra .grid { --cols:5 } }
+@media(max-width:960px) {
+  #modal.titleSheet { --gutter:max(20px,var(--side,0px)); --title-bar:calc(54px + var(--top,0px)) }
+  #modal.titleSheet .detailHero { display:block; padding:calc(32svh + var(--top,0px)) var(--gutter) 16px; min-height:0 }
+  #modal.titleSheet .detailHero>.art { height:min(59svh,580px); object-position:50% 26% }
+  #modal.titleSheet .detailHero:after { background:linear-gradient(0deg,var(--bg) 1%,#04040784 36%,transparent 74%); bottom:auto; height:min(59svh,580px) }
+  #modal.titleSheet .detailHero>.stack { gap:11px }
+  #modal.titleSheet .detailHero #detailName { min-height:72px; font-size:32px; margin:0 }
+  #modal.titleSheet #detailName .logo { max-width:min(82%,340px); max-height:94px }
+  #modal.titleSheet #detailName .dune { max-width:min(82%,340px) }
+  #modal.titleSheet #overview { font-size:14px; line-height:1.55 }
+  #modal.titleSheet #overview:not(.expanded) { -webkit-line-clamp:3 }
+  #modal.titleSheet #titleGenres { font-size:13px }
+  #titleCredits { display:none }
+  #modal.titleSheet #extra .grid { --cols:4 }
+  #modal.titleSheet #extra .cast { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  #modal.titleSheet .episodeTile { grid-template-columns:30% minmax(0,1fr); padding:12px 6px; gap:14px }
+}
+@media(max-width:620px) {
+  #modal.titleSheet { --gutter:max(16px,var(--side,0px)) }
+  #modal.titleSheet .detailHero { padding-top:clamp(102px,24svh,260px) }
+  #modal.titleSheet .detailHero>.art,#modal.titleSheet .detailHero:after { height:clamp(240px,48svh,468px) }
+  #modal.titleSheet .detailHero .btn { font-size:13px }
+  #modal.titleSheet .detailHero .restartTitle span { display:none }
+  #modal.titleSheet .episodeTile { grid-template-columns:34% minmax(0,1fr); gap:12px }
+  #modal.titleSheet #extra .grid { --cols:3 }
+  #modal.titleSheet #extra .cast { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #modal.titleSheet .detailHero .btn:not(.primary) { padding:0 }
+
+}

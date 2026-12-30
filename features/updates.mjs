@@ -1,5 +1,19 @@
 export const UPDATES = [
   {
+    id:'2026-12-30-your-home',date:'2026-12-30',title:'Make Home yours',
+    sections:[
+      {title:'Find something to watch',items:[
+        'Open Browse → Customize Home to hide rows, move them up or down and turn hover previews on or off for your profile.',
+        'Hold a poster, hover over it or press Space for a quick look. Try Movie picks for a date night or a movie under 90 minutes.',
+        'Search for an actor or director to see their work. In My List, switch to list view to move saved titles up.'
+      ]},
+      {title:'Pick up where you left off',items:[
+        'Jump to your next unfinished episode, check the time left in a season or filter for episodes in progress.',
+        'Double-tap either side to skip ten seconds on touch screens. Tap the elapsed time to jump to a precise moment, or lock the controls while you watch.'
+      ]}
+    ]
+  },
+  {
     id:'2026-12-29-mobile-quality',date:'2026-12-29',title:'Less clutter, clearer quality',
     sections:[
       {title:'On your phone',items:[
