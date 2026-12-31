@@ -6,7 +6,9 @@
   --foot:env(safe-area-inset-bottom,0px);
   --side:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
   --appBar:calc(56px + var(--top));
-  --dockH:calc(56px + var(--foot));
+  --dockBar:64px;
+  --dockGap:max(10px,var(--foot));
+  --dockH:calc(var(--dockBar) + var(--dockGap) + 8px);
   -webkit-text-size-adjust:100%;
   scroll-padding-block:var(--appBar) var(--dockH);
 }
@@ -42,27 +44,51 @@
     height:var(--appBar); padding:var(--top) var(--pad) 0;
     background:var(--bg); transition:none; backdrop-filter:none; gap:12px;
   }
+  :is(.installed,.mobile-layout) #header.solid { background:color-mix(in srgb,var(--bg) 94%,transparent); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px) }
   :is(.installed,.mobile-layout) #header .brand { font-size:21px; min-height:44px; flex:none }
   :is(.installed,.mobile-layout) #header .brand svg { width:24px; height:24px }
   :is(.installed,.mobile-layout) #header .brand span { padding-bottom:1px }
   :is(.installed,.mobile-layout) #header .nav { position:static; transform:none; width:auto; margin:0 auto 0 0; overflow:visible }
   :is(.installed,.mobile-layout) #header .nav>:not(.browseTab),:is(.installed,.mobile-layout) #header .searchTool { display:none }
-  :is(.installed,.mobile-layout) #header .browseTab { height:44px; font-size:13px; color:#dcdce1; text-shadow:none; gap:3px }
+  :is(.installed,.mobile-layout) #header .browseTab { height:44px; font-size:13px; color:#dcdce1; text-shadow:none; gap:4px; padding-inline:6px }
+  :is(.installed,.mobile-layout) #header .browseTab[aria-expanded=true] { color:var(--accent) }
+  :is(.installed,.mobile-layout) #header .browseTab[aria-expanded=true] svg { transform:rotate(180deg) }
+  :is(.installed,.mobile-layout) #header button:focus-visible { outline-offset:-2px; border-radius:12px }
   :is(.installed,.mobile-layout) #header .tools { gap:0; margin-right:-6px }
   :is(.installed,.mobile-layout) #header .tools>button { display:flex; width:44px; min-width:44px; height:44px; justify-content:center; padding:0; background:none; border:none }
   :is(.installed,.mobile-layout) #header .tools>button>svg:last-child:not(:first-child),:is(.installed,.mobile-layout) .tools .pickTool span { display:none }
   :is(.installed,.mobile-layout) #header .tools .avatar { width:28px; margin:0 }
-  :is(.installed,.mobile-layout) #menu { top:var(--appBar); max-height:calc(100dvh - var(--appBar) - var(--dockH) - 8px); right:var(--pad); overflow-y:auto }
+  :is(.installed,.mobile-layout) #menu { top:var(--appBar); max-height:calc(100dvh - var(--appBar) - var(--dockH)); right:var(--pad); max-width:calc(100% - 2 * var(--pad)); overflow-y:auto }
   :is(.installed,.mobile-layout) .appChannels { display:flex; gap:8px; margin-bottom:12px }
   :is(.installed,.mobile-layout) .appChannels button { flex:1; justify-content:center; background:#ffffff10; font-weight:650; min-height:44px }
+  /* Each tab keeps its hit target as the shared highlight slides under it. */
   :is(.installed,.mobile-layout) #dock {
-    display:flex; position:fixed; z-index:12; inset:auto 0 0; height:var(--dockH);
-    padding:0 var(--side) var(--foot); background:var(--bg); box-shadow:0 -1px #ffffff12;
+    --inset:5px;
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); isolation:isolate;
+    position:fixed; z-index:12; inset:auto 0 var(--dockGap); margin-inline:auto;
+    width:min(480px,100% - 2 * var(--pad)); height:var(--dockBar); padding:var(--inset);
+    border-radius:40px; color:#fafafa; background:color-mix(in srgb,var(--panel) 95%,transparent);
+    -webkit-backdrop-filter:blur(22px) saturate(140%); backdrop-filter:blur(22px) saturate(140%);
+    box-shadow:inset 0 0 0 1px #ffffff20,inset 0 1px #ffffff0a,0 5px 20px #0008,0 12px 36px #0007;
   }
+  #dock::before {
+    content:''; position:absolute; pointer-events:none; z-index:-1;
+    inset:var(--inset) auto var(--inset) var(--inset); width:calc((100% - 2 * var(--inset)) / 4);
+    border-radius:40px; background:color-mix(in srgb,var(--accent) 15%,transparent);
+    box-shadow:inset 0 1px #ffffff12; transition:transform .33s var(--ease), background-color .24s;
+  }
+  #dock:has(>button:nth-child(2)[aria-current=page])::before { transform:translateX(100%) }
+  #dock:has(>button:nth-child(3)[aria-current=page])::before { transform:translateX(200%) }
+  #dock:has(>button:nth-child(4)[aria-current=page])::before { transform:translateX(300%) }
+  @media (prefers-reduced-motion:reduce) { #dock::before { transition:none } }
   :is(.installed,.mobile-layout) body:has(#gate:not([hidden]),#player:not([hidden])) #dock { display:none }
-  :is(.installed,.mobile-layout) #dock button { flex:1; flex-direction:column; gap:3px; color:#a2a2a9; font-size:11px; font-weight:600; transition:color .16s }
+  :is(.installed,.mobile-layout) #dock button {
+    min-width:0; flex-direction:column; border-radius:40px; gap:3px; outline-offset:-2px;
+    color:#c7c7ce; font-size:11px; line-height:1.2; white-space:nowrap; font-weight:700; transition:color .2s,transform .2s;
+  }
   :is(.installed,.mobile-layout) #dock [aria-current=page] { color:var(--accent) }
-  :is(.installed,.mobile-layout) #dock [aria-current=page] svg { stroke-width:2.2 }
+  :is(.installed,.mobile-layout) #dock [aria-current=page] svg { stroke-width:2.1 }
+  #dock [aria-current=page]:not([data-tab=search]) svg { fill:currentColor }
   :is(.installed,.mobile-layout) #dock button:active svg { transform:scale(.9) }
   :is(.installed,.mobile-layout) #dock button svg { transition:transform .2s var(--ease) }
   :is(.installed,.mobile-layout) body>.toast { bottom:calc(12px + var(--dockH)); max-width:92vw; width:max-content; font-size:13px }
@@ -109,28 +135,40 @@
   :is(.installed,.mobile-layout) .page h2 { font-size:18px }
 }
 @media (max-width:365px) {
-  :is(.installed,.mobile-layout) body { --pad:12px }
+  :is(.installed,.mobile-layout) body { --pad:max(12px,var(--side)) }
   :is(.installed,.mobile-layout) #header { gap:8px }
   :is(.installed,.mobile-layout) #header .tools .bellButton { display:flex }
   :is(.installed,.mobile-layout) .feature .actions .btn:not(.round) { padding:0 10px }
 }
 @media (max-height:480px) and (orientation:landscape) {
-  :is(.installed,.mobile-layout) { --appBar:calc(44px + var(--top)); --dockH:calc(44px + var(--foot)) }
+  :is(.installed,.mobile-layout) { --appBar:calc(44px + var(--top)); --dockBar:54px; --dockGap:max(5px,var(--foot)) }
   :is(.installed,.mobile-layout) #dock button { flex-direction:row; gap:7px; font-size:12px }
   :is(.installed,.mobile-layout) .hero { height:255px; padding-bottom:45px }
   :is(.installed,.mobile-layout) .feature h1 .logo { max-height:60px }
   :is(.installed,.mobile-layout) .feature .meta { margin-bottom:9px }
 }
+@media (max-width:460px) and (max-height:480px) and (orientation:landscape) {
+  :is(.installed,.mobile-layout) #dock button { flex-direction:column; gap:2px; font-size:11px }
+}
 
 @media (max-width:960px) {
   :is(.installed,.mobile-layout) #header .tools>button.searchTool { display:none }
   :is(.installed,.mobile-layout) #menu { background:var(--panel); overscroll-behavior:contain; border:1px solid #ffffff17; box-shadow:0 18px 70px #000b }
-  :is(.installed,.mobile-layout) #menu.discovery { width:min(440px,100vw - 2 * var(--pad)) }
+  :is(.installed,.mobile-layout) #menu.discovery { width:min(440px,100% - 2 * var(--pad)); left:var(--pad); right:auto; animation:none }
+  :is(.installed,.mobile-layout) #menu.discovery button { animation:none; min-height:44px; outline-offset:-2px }
+  :is(.installed,.mobile-layout) #menu.discovery[hidden] { pointer-events:none }
+  @supports (transition-behavior:allow-discrete) {
+    :is(.installed,.mobile-layout) #menu.discovery { transition:opacity .18s, transform .24s var(--ease), display .24s allow-discrete }
+    :is(.installed,.mobile-layout) #menu.discovery[hidden] { opacity:0; transform:translateY(-6px) }
+    @starting-style {
+      :is(.installed,.mobile-layout) #menu.discovery:not([hidden]) { opacity:0; transform:translateY(-8px) }
+    }
+  }
   :is(.installed,.mobile-layout) #menu .discoverGroup { padding:6px 3px; gap:7px }
   :is(.installed,.mobile-layout) #menu .discoverGroup>b { padding:5px 3px }
-  :is(.installed,.mobile-layout) #menu .discoverGenres button { padding:6px 0; font-size:12px; justify-content:center; min-height:40px }
+  :is(.installed,.mobile-layout) #menu .discoverGenres button { padding:6px 0; font-size:12px; justify-content:center; min-height:44px }
   :is(.installed,.mobile-layout) #menu .discoverControls label { padding:0; min-width:0 }
-  :is(.installed,.mobile-layout) #menu .discoverControls select { font-size:14px; min-height:44px }
+  :is(.installed,.mobile-layout) #menu .discoverControls select { font-size:16px; min-height:44px }
   :is(.installed,.mobile-layout) #menu .discoverActions { padding-inline:2px }
   :is(.installed,.mobile-layout) .tile .card .caption { background:linear-gradient(transparent 64%,#000d 94%); text-shadow:0 1px 4px black }
 }

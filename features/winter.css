@@ -24,7 +24,22 @@ body:is(.inactivePage,.reduce,:has(dialog[open],#gate:not([hidden]))) .snowfall:
 body:is(.inactivePage,.reduce,:has(dialog[open],#gate:not([hidden]))) .snowfall::after { animation-play-state:paused }
 @media(prefers-reduced-motion:reduce) { .snowfall::before,.snowfall::after { animation:none } }
 body:is(.seasonOff,:has(#player:not([hidden]))) .snowfall { display:none }
-body:not(.seasonOff) .tile .card::after { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; box-shadow:inset 0 1px 0 #def4ff4a,inset 0 5px 10px -8px #daedff60 }
+/* A light-catching rim with a few crystals on the cold edge. Keep the art
+   and corner labels clear and let every tap land on the poster. */
+body:not(.seasonOff) .tile .card::after {
+  --ice:clamp(40px,43%,98px);
+  content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='72' viewBox='0 0 96 72'%3E%3Cpath fill='%23e8faff' opacity='.64' d='M0 0H96V70L94 49L92 44L94 39L92 24L89 30L89 18L84 20L88 12L75 15L80 10L68 10L73 7L55 9L47 5L34 6L29 3L19 4Z'/%3E%3Cpath fill='%23b5dbff' opacity='.42' d='M5 0H96V61L91 37L88 42L91 28L81 32L88 22L91 9L60 17L68 10L40 13L50 8L29 9Z'/%3E%3Cg fill='none' stroke='%23f6fcff' stroke-width='1.1' stroke-linecap='round' opacity='.84'%3E%3Cpath d='M90 3L66 26M79 14L69 15M77 16L76 25M72 20L65 21M71 22L71 27M95 10L86 40M90 26L85 19M89 31L93 27M88 35L84 30M85 4L48 7M60 6L51 2M70 5L60 11'/%3E%3C/g%3E%3Cg fill='white'%3E%3Ccircle cx='54' cy='16' r='1.1'/%3E%3Ccircle cx='79' cy='33' r='.8'/%3E%3Ccircle cx='90' cy='48' r='1.1'/%3E%3Ccircle cx='25' cy='8' r='.8'/%3E%3Cpath d='M62 13l1 4 3 1-3 1-1 4-1-4-3-1 3-1z'/%3E%3C/g%3E%3C/svg%3E") right top / var(--ice) auto no-repeat,
+    radial-gradient(ellipse 68% 23% at 100% 0%,#e7f9ffb8,#bcdeff40 46%,transparent 82%),
+    radial-gradient(ellipse 44% 18% at 0 100%,#c7eaff55,transparent 80%),
+    linear-gradient(175deg,#d3edff4d,transparent 8%);
+  box-shadow:inset 0 1.5px 1px #eaf9ffab,inset 0 4px 10px -3px #c2e8ff75,inset 0 0 0 1px #c8ecff45;
+  opacity:.85; transition:opacity .3s;
+}
+body:not(.seasonOff) .tile:nth-child(3n+2) .card::after { --ice:36%; opacity:.73 }
+body:not(.seasonOff) .tile:nth-child(3n):not(:has(.newBadge)) .card::after { transform:scaleX(-1) }
+body:not(.seasonOff) .tile:is(:hover,:focus-within) .card::after { opacity:1 }
 #header .brand { position:relative }
 body:not(.seasonOff) :is(#header,#gate) .brand::after {
   content:''; width:25px; height:19px; pointer-events:none; position:absolute; left:-6px; top:calc(50% - 28px);

@@ -9,6 +9,37 @@ const episode=(n,day)=>({id:100+n,season_number:1,episode_number:n,air_date:day,
 const seed={name:'Tester',photo:0,list:[],history:[],reduce:true,trailers:false,intro:false};
 const movies=[671,672,673,674,675,767,12444,12445],beasts=[259316,338952,338953];
 
+async function checkPotterCollection(page) {
+  const row=page.locator('.row:has(#potterRail)');
+  const titles=row.locator('#potterRail .tile');
+  const order=async()=>titles.evaluateAll(tiles=>tiles.map(tile=>tile.dataset.key));
+  const expected=['tv-224377',...movies.map(id=>'movie-'+id)];
+  await row.scrollIntoViewIfNeeded();
+  await titles.nth(8).waitFor({state:'attached'});
+  await row.getByRole('heading',{name:'Harry Potter Collection',exact:true}).waitFor();
+  assert.deepEqual(await order(),expected);
+  const sky=row.locator('.potterSky');
+  await sky.waitFor();
+  assert.ok(await sky.evaluate(el=>el.getAnimations({subtree:true}).every(a=>a.playState!=='running')),
+    'Reduced motion leaves the collection artwork still');
+  const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+  assert.ok(await fits(),'Collection stays inside the page');
+  await titles.first().locator('.card').click();
+  await page.locator('#modal.titleSheet #episodes').waitFor();
+  assert.equal(await page.evaluate(()=>history.state.titleKey),'tv-224377');
+  await page.locator('#modal .backTitle').click();
+  await page.waitForFunction(()=>!document.getElementById('modal').open);
+  const expand=row.locator('.seeAll');
+  await expand.click();
+  assert.equal(await expand.getAttribute('aria-expanded'),'true');
+  assert.deepEqual(await order(),expected);
+  assert.ok(await fits(),'Expanded collection stays inside the page');
+  await expand.click();
+  assert.equal(await expand.getAttribute('aria-expanded'),'false');
+  assert.deepEqual(await order(),expected);
+  await page.evaluate(()=>scrollTo(0,0));
+}
+
 async function suite(engine,phone,installed=phone) {
   const browser=await engine.launch(engine===chromium?{headless:true,channel:'msedge'}:{headless:true});
   const errors=[];
@@ -21,7 +52,7 @@ async function suite(engine,phone,installed=phone) {
       let body={results:[]};
       if(p==='tv/224377') body=title(224377,'tv');
       else if(p==='tv/224377/season/1') body={season_number:1,episodes:[episode(1,'2026-12-25'),episode(2,'2026-12-28'),episode(3,'2027-01-03'),episode(4,null)]};
-      else if(p==='collection/1241') body={id:1241,name:'Harry Potter',overview:'The original collection.',parts:movies.map((id,i)=>({...title(id),release_date:(2001+i)+'-11-16'}))};
+      else if(p==='collection/1241') body={id:1241,name:'Harry Potter',overview:'The original collection.',parts:movies.map((id,i)=>({...title(id),release_date:(2001+i)+'-11-16'})).reverse()};
       else if(p==='collection/435259') body={id:435259,name:'Fantastic Beasts',parts:beasts.map((id,i)=>({...title(id),release_date:(2016+i*2)+'-11-16'}))};
       else if(/^movie\/\d+$/.test(p)) body=title(Number(p.split('/')[1]));
       else if(p.startsWith('discover/') || p.startsWith('trending/')) body={results:(p.includes('/tv')?[title(224377,'tv')]:movies.map(id=>title(id))),total_pages:1};
@@ -36,6 +67,7 @@ async function suite(engine,phone,installed=phone) {
     await page.waitForFunction(()=>!document.getElementById('modal').open);
     assert.equal(await page.evaluate(()=>user.lastUpdatePrompted),'2026-12-31-winter');
     assert.equal(await page.evaluate(()=>user.lastUpdateSeen),undefined);
+    await checkPotterCollection(page);
     if(phone) {
       const tabs=page.getByRole('navigation',{name:'App tabs'});
       assert.ok(await tabs.isVisible());assert.equal(await tabs.locator('button').count(),4);
@@ -49,16 +81,47 @@ async function suite(engine,phone,installed=phone) {
       assert.ok(await page.locator('.appChannels').isVisible());
       await page.locator('.appChannels').getByRole('button',{name:'TV Shows',exact:true}).click();
       await tabs.getByRole('button',{name:'Home',exact:true}).click();
-      for(const width of [320,360,390,430,768]) {
-        await page.setViewportSize({width,height:844});
+      const anime=tabs.getByRole('button',{name:'Anime',exact:true});
+      await anime.focus();await page.keyboard.press('Enter');
+      assert.equal(await anime.getAttribute('aria-current'),'page');
+      assert.ok(await anime.evaluate(el=>el===document.activeElement));
+      assert.equal(await tabs.locator('[aria-current=page]').count(),1);
+      for(const [width,height] of [[320,568],[360,844],[390,844],[430,844],[768,844],[568,320],[844,390]]) {
+        await page.setViewportSize({width,height});
         await page.waitForTimeout(100);
         const layout=await page.evaluate(()=>({width:innerWidth,doc:document.documentElement.scrollWidth,padding:getComputedStyle(document.documentElement).padding,
           buttons:[...document.querySelectorAll('#header .brand,#header .browseTab,#header .tools>button')].filter(e=>e.getBoundingClientRect().width).map(e=>e.getBoundingClientRect().toJSON())}));
         assert.equal(layout.padding,'0px');assert.ok(layout.doc<=layout.width);
         assert.ok(layout.buttons.every(r=>r.left>=0 && r.right<=layout.width));
         assert.ok(layout.buttons.every((r,i)=>i===0 || r.left>=layout.buttons[i-1].right));
+        const dock=await tabs.evaluate(nav=>{
+          const all=[...nav.querySelectorAll('button')];
+          return all.map(button=>{
+            const r=button.getBoundingClientRect();
+            const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            return button.contains(hit) && r.width>=44 && r.height>=44 && r.left>=0 && r.top>=0 &&
+              r.right<=innerWidth && r.bottom<=innerHeight && button.scrollWidth<=button.clientWidth+1;
+          });
+        });
+        assert.deepEqual(dock,[true,true,true,true],width+'x'+height+' dock tap targets');
+        if(width===320 || height===320) {
+          await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+          await page.waitForFunction(()=>document.querySelector('footer').getBoundingClientRect().bottom<=document.getElementById('dock').getBoundingClientRect().top);
+          await page.locator('footer .toTop').click();
+          await page.waitForFunction(()=>scrollY===0);
+          assert.ok(await page.locator('#header .brand').evaluate(el=>el===document.activeElement));
+          const browse=page.locator('#header .browseTab');
+          await browse.focus();await page.keyboard.press('Enter');
+          await page.waitForFunction(()=>document.querySelector('.browseTab').getAttribute('aria-expanded')==='true');
+          const menuBox=await page.locator('#menu').boundingBox();
+          assert.ok(menuBox.x>=0 && menuBox.x+menuBox.width<=width && menuBox.y+menuBox.height<=(await tabs.boundingBox()).y);
+          await page.keyboard.press('Escape');
+          await page.waitForFunction(()=>document.querySelector('.browseTab').getAttribute('aria-expanded')==='false');
+          assert.ok(await browse.evaluate(el=>el===document.activeElement));
+        }
       }
       await page.setViewportSize({width:390,height:844});
+      await tabs.getByRole('button',{name:'Home',exact:true}).click();
     } else assert.ok(await page.locator('#dock').isHidden());
     await page.evaluate(async()=>{track(await api('tv/224377'),'tv');await details('tv-224377')});
     await page.locator('.followShow').click();
@@ -227,7 +290,7 @@ async function suite(engine,phone,installed=phone) {
     assert.equal(await page.evaluate(()=>user.episodeWatched['tv-224377']['1x2']),true);
     assert.equal(await page.evaluate(()=>state.profiles.length),2);
     assert.deepEqual(errors,[]);
-    console.log((phone?'WebKit phone '+(installed?'PWA':'browser'):'Edge desktop')+' passed navigation, release availability, follow, notifications, calendar, unreleased-episode guard, franchise order, backup restore, persistence and layout checks.');
+    console.log((phone?'WebKit phone '+(installed?'PWA':'browser'):'Edge desktop')+' passed navigation, Home collection, release availability, follow, notifications, calendar, unreleased-episode guard, franchise order, backup restore, persistence and layout checks.');
   } finally {await browser.close()}
 }
 (async()=>{await suite(chromium,false);await suite(webkit,true);await suite(webkit,true,false)})().catch(e=>{console.error(e.stack);process.exitCode=1});

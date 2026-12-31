@@ -1,0 +1,77 @@
+/* The sky sits behind the regular Home rail, never over hit targets. */
+#rows .potterCollection {
+  --scene:clamp(212px,18.4vw,356px);
+  position:relative; isolation:isolate; padding-block:1px 10px;
+}
+.potterSky {
+  overflow:hidden; pointer-events:none; position:absolute; z-index:-1; inset:0 0 auto;
+  height:calc(var(--scene) + clamp(180px,19vw,480px)); background:#0b1825;
+  mask-image:linear-gradient(transparent,#000 15%,#000 66%,transparent);
+}
+.potterSky img {
+  position:absolute; top:-7%; right:0; width:73%; height:95%; object-fit:cover; object-position:50% 64%;
+  mask-image:linear-gradient(90deg,#000 62%,transparent 99%); transform:scaleX(-1);
+  animation:castlePan 23s ease-in-out alternate infinite;
+}
+.potterSky::after {
+  content:''; position:absolute; inset:0;
+  background:linear-gradient(90deg,#0408099c,transparent 55%),linear-gradient(transparent 30%,#06112242 45%,#05080f9e 60%,var(--bg));
+}
+.potterSky i { position:absolute; pointer-events:none }
+.castleMist {
+  inset:10% -20% 25%;
+  background:radial-gradient(ellipse 38% 18% at 50% 63%,#abdfff44,transparent),radial-gradient(ellipse 33% 17% at 76% 58%,#92c8ef3d,transparent),radial-gradient(ellipse 28% 12% at 28% 55%,#729fc62b,transparent);
+  animation:castleMist 16s ease-in-out infinite alternate;
+}
+.castleLights {
+  z-index:1; inset:10% -12% 37%; opacity:.88;
+  background:radial-gradient(circle at 9% 61%,#ffdc94 1px,#f8be6444 2px,transparent 5px),
+    radial-gradient(circle at 30% 46%,#ffedb9 1px,transparent 1.8px),radial-gradient(circle at 24% 84%,#ffdc94cd .9px,transparent 2px),
+    radial-gradient(circle at 65% 72%,#ffdb86 1px,#ffb3584d 2px,transparent 5px),radial-gradient(circle at 90% 37%,#ffffff9e .8px,transparent 2px);
+  background-size:346px 168px; animation:castleLights 12s ease-in-out infinite alternate;
+}
+.castleWisp { z-index:1; width:7px; height:7px; border-radius:50%; background:#fffbdd; box-shadow:0 0 5px 2px #ffc46a,0 0 20px 7px #ffb24462; left:40%; top:43%; animation:castleWisp 13s ease-in-out infinite }
+@keyframes castlePan { to { transform:scale(-1.074,1.074) translate(1.5%,1%) } }
+@keyframes castleMist { from { transform:translateX(-9%); opacity:.5 } to { transform:translate(11%,-5%) } }
+@keyframes castleLights { from { transform:translate(-32px,36px); opacity:.35 } to { transform:translate(42px,-25px) } }
+@keyframes castleWisp {
+  0%,82%,100% { opacity:0 }
+  12% { opacity:.94; transform:translate(4vw,-16px) scale(.6) }
+  38% { opacity:.7; transform:translate(15vw,-9px) scale(.35) }
+  62% { opacity:1; transform:translate(23vw,-84px) scale(.88) }
+  85%,100% { transform:translate(31vw,-78px) scale(.22) }
+}
+:is(.potterCollection:is(.away,.stillSky,.omitted),body:is(.inactivePage,:has(dialog[open],#gate:not([hidden]),#player:not([hidden])))) .potterSky>* { animation-play-state:paused }
+body.reduce .potterSky>* { animation:none }
+body.reduce :is(.pauseSky,.castleWisp) { display:none }
+@media(prefers-reduced-motion:reduce) {
+  .potterSky>* { animation:none!important }
+  .potterCollection :is(.pauseSky,.castleWisp) { display:none }
+}
+#rows .potterCollection .rowhead { min-height:var(--scene); align-items:flex-end; margin-bottom:0 }
+#rows .potterCollection .rowhead h2 {
+  width:clamp(215px,22vw,420px); font:600 clamp(30px,3.5vw,64px)/1 Georgia,serif; color:#ffe1ad;
+  margin:0 0 clamp(33px,2.3vw,49px); text-align:center; filter:drop-shadow(0 2px 9px #05080dbf);
+}
+.potterCollection h2 span { display:grid; align-items:center; aspect-ratio:2.68 }
+.potterCollection h2 img { width:100%; height:100%; object-fit:contain }
+.potterCollection h2 small { display:flex; align-items:center; gap:12px; margin-top:9px; text-transform:uppercase; font:650 clamp(11px,1vw,17px)/1.4 system-ui,sans-serif; letter-spacing:.36em; color:#ffebcb }
+.potterCollection h2 small::before,.potterCollection h2 small::after { content:''; background:linear-gradient(90deg,transparent,#c59a66); flex:1; height:1px }
+.potterCollection h2 small::after { transform:scaleX(-1) }
+#rows .potterCollection .seeAll { color:white; text-shadow:0 1px 6px #000 }
+.potterCollection .pauseSky { position:absolute; right:var(--pad); top:calc(var(--scene)*.22); border:1px solid #fff3; background:#03050975; width:44px; height:44px; color:white }
+#potterRail .card { box-shadow:0 0 0 1px #ffffff21,0 4px 16px #0007 }
+#potterRail .seriesTab { background:#ffe3b6; color:#291f17; max-width:100%; white-space:nowrap }
+#potterRail .tile:has(.seriesTab) .quickSave { top:29px }
+@media(min-width:761px) { #potterRail .tile:has(.seriesTab) .quickSave { top:7px } }
+#potterRail .retryCollection { grid-column:span 2; align-self:center; justify-self:start }
+@media(max-width:760px) {
+  #rows .potterCollection { --scene:clamp(170px,43vw,230px); padding-bottom:0 }
+  .potterSky { height:calc(var(--scene) + 128px) }
+  .potterSky img { width:100%; object-position:36% center; top:-4% }
+  .potterSky::after { background:linear-gradient(90deg,#03070c91 8%,transparent 72%),linear-gradient(transparent 20%,#05080f7a 62%,var(--bg)) }
+  #rows .potterCollection .rowhead h2 { width:clamp(158px,46vw,252px); font-size:24px; margin-bottom:16px }
+  .potterCollection h2 small { margin-top:6px; gap:5px; font-size:10px; letter-spacing:.28em }
+  .potterCollection .pauseSky { top:calc(var(--scene)*.16) }
+  .castleLights { background-size:218px 133px }
+}

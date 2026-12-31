@@ -20,9 +20,13 @@ Player quality separates provider reports, compatible playlist capacity and the 
 
 Title pages keep the TMDB score with the release year and personal ratings below the synopsis. Copy title link adds the active display name in a URL fragment. Recipients see a one-time greeting when opening the title after profile selection. Anyone with the link can read or edit the name. Ordinary navigation omits it. Use the × on Continue Watching to remove a title and Undo to restore it.
 
+## Home collections and mobile navigation
+
+Home loads the Harry Potter Collection near the viewport via the existing catalog client (series 224377 first, then collection 1241 in release order). The castle backdrop and wordmark come from TMDB. The artwork can be paused and respects reduced motion, tab visibility and playback. Customize Home stores its position and visibility with the profile. Mobile tabs retain their buttons and focus as routes change. Browse contains the other destinations, and the footer keeps attribution and Home controls clear of the bottom navigation.
+
 ## Profile setup and privacy
 
-New profiles finish or skip a full-screen draft before Home or a shared title opens. Settings → Audio reopens setup. Settings → Profile handles PIN changes and removal. Web Crypto derives a local verifier from four digits with PBKDF2-SHA-256 (600,000 iterations, independent 16-byte random salt). A PIN deters casual access only. Browser storage remains readable and editable, and a short PIN cannot protect against offline guessing. No server authentication, recovery service or synchronization is involved. A backup contains viewing data and validated preferences but never the PIN, salt or verifier. Other tabs reload on lock changes. Settings → Appearance controls the default-on Christmas theme for each profile.
+The welcome screen introduces setup before the first question. Subtitle style controls use the same renderer as playback. Only Finish writes the draft. Skip opens Home or the intended shared title with prior preferences intact. Settings → Audio reopens setup. Settings → Profile handles PIN changes and removal. Web Crypto derives a local verifier from four digits with PBKDF2-SHA-256 (600,000 iterations, independent 16-byte random salt). A PIN deters casual access only. Browser storage remains readable and editable, and a short PIN cannot protect against offline guessing. No server authentication, recovery service or synchronization is involved. A backup contains viewing data and validated preferences but never the PIN, salt or verifier. Other tabs reload on lock changes. Settings → Appearance controls the default-on Christmas theme for each profile.
 
 ## Player integration
 

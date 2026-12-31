@@ -11,7 +11,8 @@ test('Home row IDs represent the same feed with or without a recommendation seed
   vm.runInNewContext(block('function animeFilter(', 'function browse('),ctx);
   for(const seed of [null,{type:'tv',id:1}]) {
     const sections=ctx.catalogRows('home',seed,'2026-12-30');
-    const keys=homeSections.filter(k=>k!=='moods');
+    const {feedKeys:keys}=await import('../features/browse.mjs');
+    assert.deepEqual(keys,homeSections.filter(k=>k!=='moods' && k!=='potter'));
     assert.equal(sections.length,keys.length);
     const names=Object.fromEntries(sections.map(([name],i)=>[keys[i],name]));
     assert.equal(names.chart,'Top 10 Movies');
@@ -81,4 +82,20 @@ test('scrolling by page lands on whole cards and only disables row arrows',()=>{
   c.scrollRail('rail0',1);assert.equal(movement.left,1060);assert.equal(movement.behavior,'instant');
   el.scrollLeft=1060;c.railState(el);assert.equal(controls[1].disabled,true);
   c.scrollRail('rail0',-1);assert.equal(movement.left,-1060);
+});
+
+test('Harry Potter leads with the series, orders the films and tolerates partial catalogs',async()=>{
+  const {potterTitles}=await import('../features/collection.mjs');
+  const track=(x,type)=>({key:type+'-'+x.id,released:x.release_date});
+  const film=(id,day)=>({id,title:'Film '+id,release_date:day});
+  const series={id:224377,name:'Harry Potter'};
+  const films={parts:[film(672,'2002-11-15'),film(671,'2001-11-16'),film(671),{...film(2),adult:true},null]};
+  assert.deepEqual(potterTitles(series,films,track).map(x=>x.key),['tv-224377','movie-671','movie-672']);
+  assert.equal(potterTitles(series,undefined,track).length,1);
+  assert.equal(potterTitles(null,films,track).length,2);
+  assert.deepEqual(potterTitles({id:1},null,track),[]);
+  const {homeLayout}=await import('../features/model.mjs');
+  assert.deepEqual(homeLayout().order.slice(0,3),['chart','new','potter']);
+  assert.deepEqual(homeLayout({order:['series','new','comedy']}).order.slice(0,4),['series','new','potter','comedy']);
+  assert.deepEqual(homeLayout({hidden:['potter']}).hidden,['potter']);
 });

@@ -26,8 +26,7 @@
   background:linear-gradient(0deg,var(--panel) 0%,transparent 52%),
     linear-gradient(45deg,#020204ed 5%,#02020485 32%,transparent 67%);
 }
-.titleSheet .detailHero .art { object-position:center 32%; animation:frameIn .95s var(--ease) both }
-@keyframes frameIn { from { transform:scale(1.05) } to { transform:scale(1) } }
+.titleSheet .detailHero .art { object-position:center 32%; animation:none; transform-origin:0 0 }
 .titleSheet .detailHero .stack { min-width:0; gap:15px; grid-template-columns:minmax(0,1fr) }
 #detailName { min-height:100px; display:flex; align-items:end; max-width:78%; line-height:1.08; overflow-wrap:anywhere; text-shadow:0 1px 18px #0008 }
 #detailName .logo { width:auto; max-width:min(95%,360px); max-height:110px; height:auto; object-fit:contain; object-position:left bottom; filter:drop-shadow(0 3px 12px #0009); animation:liftIn .36s var(--ease) both }
@@ -66,6 +65,11 @@
 .titleSheet .franchiseLink>svg { transition:transform .28s var(--ease) }
 .titleSheet .franchiseLink:hover>svg { transform:translateX(3px) }
 
+.shortResume { display:none }
+@media(max-width:399px) {
+  .titleSheet .fullResume { display:none }
+  .titleSheet .shortResume { display:inline }
+}
 /* Tab selection switches content in place, keeping the heading in reach on long shows. */
 #modal.titleSheet #extra { grid-template-columns:minmax(0,1fr); gap:20px }
 #extra>.titleTabs {
@@ -155,8 +159,8 @@
   .titleSheet .followShow+.titleRatings button span { display:none }
   .titleSheet .personalControls svg { height:17px; width:17px }
   #modal.titleSheet #extra { gap:14px }
-  #extra>.titleTabs { gap:clamp(14px,5vw,24px); white-space:nowrap }
-  .titleTabs button { height:46px; font-size:clamp(12px,3.4vw,14px) }
+  #extra>.titleTabs { gap:clamp(8px,3.5vw,22px); white-space:nowrap; overflow-x:auto; scrollbar-width:none }
+  .titleTabs button { min-width:44px; flex:none; height:46px; font-size:clamp(12px,3.4vw,14px) }
   .titleSheet .cast { grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px 12px }
   .titleSheet .body .grid { --cols:3; gap:10px }
   .titleFacts>div { grid-template-columns:92px 1fr; gap:12px; font-size:13px }
@@ -181,7 +185,7 @@
   --panel:var(--bg); --gutter:clamp(22px,4.8vw,116px); --title-bar:calc(64px + var(--top,0px));
   inset:0; margin:0; width:100%; max-width:100%; height:100dvh; max-height:100dvh;
   background:var(--bg); border-radius:0; border:none; box-shadow:none; overflow-y:auto; overscroll-behavior:contain;
-  animation:none; transition:none; scrollbar-gutter:auto;
+  animation:none; transition:none; scrollbar-gutter:stable;
 }
 #modal.titleSheet::backdrop { background:transparent; backdrop-filter:none; animation:none }
 #modal.titleSheet.closing { opacity:1; transform:none; pointer-events:none }
@@ -191,7 +195,7 @@
 #modal.titleSheet .rootTitle .close { display:none }
 #modal.titleSheet .detailTop button { border:1px solid #fff2 }
 #modal.titleSheet .detailTop button:focus:not(:focus-visible) { outline:none }
-#modal.titleSheet .detailTop.pinned { background:color-mix(in srgb,var(--bg) 88%,transparent); backdrop-filter:blur(22px) }
+#modal.titleSheet .detailTop.pinned { background:var(--bg); backdrop-filter:none }
 #modal.titleSheet .detailHero {
   display:grid; grid-template-columns:minmax(0,1fr); align-items:end;
   gap:clamp(32px,8vw,172px); min-height:clamp(555px,75svh,1040px); padding:calc(var(--title-bar) + 36px) var(--gutter) 34px;
@@ -330,4 +334,11 @@
   #modal.titleSheet #extra .cast { grid-template-columns:repeat(3,minmax(0,1fr)) }
   #modal.titleSheet .detailHero .btn:not(.primary) { padding:0 }
 
+}
+@media(max-height:480px) and (orientation:landscape) {
+  #modal.titleSheet .detailHero { padding-top:calc(62px + var(--top,0px)); padding-bottom:12px; min-height:0 }
+  #modal.titleSheet .detailHero>.stack { gap:8px }
+  #modal.titleSheet .detailHero #detailName { min-height:0; font-size:clamp(21px,4vw,30px) }
+  #modal.titleSheet #detailName .logo { max-height:64px }
+  #modal.titleSheet .detailBody { padding-bottom:calc(28px + var(--foot,0px)) }
 }

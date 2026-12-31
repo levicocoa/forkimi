@@ -52,6 +52,10 @@ async function check(phone) {
     await setup.waitFor();
     assert.ok(await setup.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight>=innerHeight-1 && el.clientWidth>=document.body.clientWidth-1));
     assert.ok(await page.evaluate(()=>!gate.hidden && !modal.open && !main.children.length));
+    assert.equal(await setup.locator('#setupTitle').textContent(),'Welcome, Jo.');
+    await setup.locator('#setupTitle').press('Enter');
+    await pick('Back');
+    await pick('Begin');
     await pick('Balanced');
     await next();
     await pick('Turn on Auto Night');
@@ -64,7 +68,35 @@ async function check(phone) {
     await next();
     await pick('Data saver');
     await next();
-    await setup.locator('select[name=subtitleLanguage]').selectOption('off');
+    const style={captionSize:1.8,captionFont:'mono',captionWeight:900,captionColor:'yellow',captionEdge:'line',captionBack:.88,captionPosition:78};
+    const preview=setup.locator('#setupPreview');
+    const option=key=>setup.locator('select[name='+key+']');
+    const readStyle=()=>page.evaluate(keys=>Object.fromEntries(keys.map(key=>[key,user[key]])),Object.keys(style));
+    for (const [key,value] of Object.entries(style)) await option(key).selectOption(String(value));
+    assert.ok(await preview.evaluate(el=>{
+      const s=getComputedStyle(el.querySelector('span'));
+      return el.classList.contains('captionsTop') && s.color==='rgb(255, 229, 86)' && s.fontWeight==='900' &&
+        s.backgroundColor==='rgba(0, 0, 0, 0.88)' && s.fontFamily.includes('monospace') && s.textShadow!=='none';
+    }));
+    if (phone) {
+      await page.setViewportSize({width:320,height:568});
+      await option('captionPosition').focus();
+      assert.ok(await setup.evaluate(el=>{
+        const p=el.querySelector('#setupPreview').getBoundingClientRect();
+        const s=el.querySelector('#setupPreview span').getBoundingClientRect();
+        return el.scrollWidth<=el.clientWidth+1 && s.left>=p.left && s.right<=p.right && s.top>=p.top && s.bottom<=p.bottom;
+      }));
+      await page.setViewportSize({width:390,height:844});
+    }
+    await option('subtitleLanguage').selectOption('off');
+    assert.ok(await preview.isHidden());
+    await next();
+    await pick('Back');
+    assert.equal(await option('subtitleLanguage').inputValue(),'off');
+    await option('subtitleLanguage').selectOption('es');
+    assert.ok(await preview.isVisible());
+    for (const [key,value] of Object.entries(style)) assert.equal(await option(key).inputValue(),String(value));
+    await option('subtitleLanguage').selectOption('off');
     await next();
     await pick('Set a PIN');
     await fillPin(setup,'new','0764');
@@ -73,7 +105,7 @@ async function check(phone) {
     await setup.getByText(/don’t match/).waitFor();
     assert.ok(await page.evaluate(()=>{
       const p=JSON.parse(localStorage.getItem('vanta-1')).profiles[0];
-      return p.setupPending && !p.pinLock && !p.smartMode && !user.smartMode && !user.pinLock && !modal.open;
+      return p.setupPending && !p.captionSize && !user.captionSize && !p.pinLock && !p.smartMode && !user.smartMode && !user.pinLock && !modal.open;
     }));
     await fillPin(setup,'confirm','0764');
     await next();
@@ -84,16 +116,23 @@ async function check(phone) {
     await closeSettings();
     await page.evaluate(()=>settings('audio'));
     await page.getByText('Playback setup',{exact:true}).click();
+    assert.equal(await setup.locator('#setupTitle').textContent(),'Welcome back, Jo.');
+    await pick('Begin');
     await pick('Original');
+    for (let i=0;i<4;i++) await next();
+    await option('subtitleLanguage').selectOption('hu');
+    await option('captionSize').selectOption('1');
     await pick('Skip setup');
     await setup.waitFor({state:'hidden'});
     assert.deepEqual(await readPreferences(),expected);
+    assert.deepEqual(await readStyle(),style);
     await closeSettings();
 
     await page.evaluate(()=>profiles());
     await gate.locator('.add').click();
     await page.fill('#profileName','Guest');
     await page.click('#profileForm button');
+    await pick('Begin');
     await pick('Night');
     await pick('Skip setup');
     await page.waitForFunction(()=>gate.hidden && !user.setupPending);
@@ -126,6 +165,7 @@ async function check(phone) {
     await submitPin('0764');
     await page.locator('#modal .sender').waitFor();
     assert.deepEqual(await readPreferences(),expected);
+    assert.deepEqual(await readStyle(),style);
     await closeSettings();
     await page.evaluate(()=>settings('profile'));
     await page.getByText('Change PIN',{exact:true}).click();

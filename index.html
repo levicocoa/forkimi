@@ -712,17 +712,32 @@ header.solid {
   background: white;
   color: black;
 }
-footer {
-  padding: 30px var(--pad) 48px;
+body > footer {
+  margin: clamp(24px,4vw,60px) var(--pad) 0;
+  padding: 17px 0 clamp(26px,3vw,48px);
+  border-top: 1px solid #ffffff17;
+  color: #aaaab1;
   font-size: 12px;
-  color: #929292;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
+  line-height: 1.6;
 }
-footer button {
-  text-decoration: underline;
+.footActions,.footLinks,.footMark,.footCredits { display:flex; align-items:center }
+.footActions { gap:clamp(20px,3vw,44px); color:#efeff2 }
+.footMark { gap:4px; font-size:21px; font-weight:800; letter-spacing:-.065em }
+.footMark svg { width:23px; height:23px }
+.footLinks { gap:clamp(18px,2.4vw,36px) }
+footer button { min-height:44px; font-size:13px; color:#d4d4db; font-weight:650 }
+footer .toTop { margin-left:auto }
+.toTop svg { width:32px; height:32px; padding:7px; border-radius:50%; background:#ffffff0d; box-shadow:inset 0 0 0 1px #ffffff16 }
+.footCredits { gap:4px 22px; flex-wrap:wrap; margin-top:12px }
+.footCredits a { color:#dedee3; text-decoration:underline; text-decoration-color:#ffffff4d; text-underline-offset:3px }
+footer :is(button,a):is(:hover,:focus-visible) { color:var(--accent); text-decoration-color:currentColor }
+footer #status:not(:empty) { display:block; margin-top:12px }
+footer #status button { text-decoration:underline }
+@media (max-width:620px) {
+  body > footer { padding:10px 0 20px }
+  .footActions { flex-wrap:wrap; gap:0 }
+  .footLinks { order:1; width:100%; gap:24px }
+  .footCredits { display:grid; grid-template-columns:1fr; align-items:start; margin-top:8px; gap:5px; text-wrap:pretty }
 }
 /* Reserve exactly the system gutter, including during gate/dialog/player handoffs.
    Overlay scrollbars consume no space. */
@@ -2022,7 +2037,18 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
 <link rel="stylesheet" href="./features/resume.css">
 </head>
 <body>
-<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><div class="snowfall" aria-hidden="true"></div><header id="header"></header><nav id="dock" aria-label="App tabs"></nav><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span>Streaming availability data provided by <a href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a>.</span><span>Episode timestamps by <a href="https://introdb.app/" target="_blank" rel="noopener noreferrer">IntroDB</a>.</span><button onclick="kipBrowse.organize()">Customize Home</button><button onclick="kipUpdates.open()">What’s new</button><span id="status"></span></footer>
+<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><div class="snowfall" aria-hidden="true"></div><header id="header"></header><nav id="dock" aria-label="App tabs"></nav><div id="menu" class="menu" hidden></div><main id="main"></main><footer>
+  <div class="footActions">
+    <b class="footMark">Kip</b>
+    <div class="footLinks">
+      <button onclick="kipBrowse.organize()">Customize Home</button>
+      <button onclick="kipUpdates.open()">What’s new</button>
+    </div>
+    <button class="toTop" onclick="backToTop()">Back to top<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11l7-7 7 7M12 4v16"/></svg></button>
+  </div>
+  <div class="footCredits"><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span>Streaming availability by <a href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a>.</span><span>Episode timestamps by <a href="https://introdb.app/" target="_blank" rel="noopener noreferrer">IntroDB</a>.</span></div>
+  <span id="status" role="status"></span>
+</footer>
 <dialog id="profilePin" aria-labelledby="pinTitle"></dialog><dialog id="watchSetup" aria-labelledby="setupTitle"></dialog><dialog id="modal"></dialog><div id="toast" class="toast" role="status" hidden></div>
 <section id="player" hidden tabindex="-1" aria-label="Video player">
  <img id="still" class="art" alt=""><video id="video" playsinline crossorigin="anonymous"></video><div id="subOverlay" aria-live="polite"></div>
@@ -2661,9 +2687,16 @@ function navButtons() {
     .join('');
 }
 function appTabs(active) {
-  const currentTab = ['movie','tv','genre'].includes(active) ? 'home' : active;
+  const currentTab = dockTab(active);
   return [['home','Home','homeTab'],['search','Search','search'],['anime','Anime','animeTab'],['list','My List','bookmark']]
-    .map(([id,label,glyph])=>`<button aria-current="${id===currentTab?'page':'false'}" onclick="selectTab('${id}')">${icon(glyph,22)}${label}</button>`).join('');
+    .map(([id,label,glyph])=>`<button data-tab="${id}" aria-current="${id===currentTab?'page':'false'}" onclick="selectTab('${id}')">${icon(glyph,22)}${label}</button>`).join('');
+}
+function dockTab(id) {
+  return ['movie','tv','genre'].includes(id) ? 'home' : id;
+}
+function backToTop() {
+  $('header').querySelector('.brand')?.focus({preventScroll:true});
+  window.scrollTo({top:0,behavior:reduced()?'instant':'smooth'});
 }
 // App navigation is session-local. Never carry a query or scroll position across profiles.
 const appViews = new WeakMap();
@@ -2689,19 +2722,29 @@ function selectTab(id,focusQuery=false) {
   if (id==='search') $('query')?.focus({preventScroll:true});
 }
 function header() {
-  $('dock').innerHTML=appTabs(route);
+  // Keep the same controls across tabs for keyboard focus and a continuous highlight.
+  if (!$('dock').firstElementChild) $('dock').innerHTML=appTabs(route);
+  else for (const button of $('dock').children) {
+    button.setAttribute('aria-current',button.dataset.tab===dockTab(route)?'page':'false');
+  }
   document.body.classList.toggle('anime',route==='anime');
   const old = $('indicator')?.getBoundingClientRect().left;
   $('header').innerHTML =
-    `<button class="brand" aria-label="Kip home" onclick="${route==='search'?'selectTab':'go'}('home')">${kipLogo}<span>Kip</span>${route==='anime'?'<em>Anime</em>':''}</button><nav class="nav">${navButtons()}<button class="browseTab" onclick="dropdown('discovery')">Browse${icon('down', 15)}</button>${tools()}</nav><div class="tools"><button class="pickTool" aria-label="Pick for me" title="Pick a movie" onclick="movieNight()">${icon('shuffle',19)}<span>Pick for me</span></button><button class="searchTool" aria-label="Search" title="Search (/)" onclick="selectTab('search')">${icon('search',21)}<span>Search</span><kbd>/</kbd></button>${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
+    `<button class="brand" aria-label="Kip home" onclick="${route==='search'?'selectTab':'go'}('home')">${kipLogo}<span>Kip</span>${route==='anime'?'<em>Anime</em>':''}</button><nav class="nav">${navButtons()}<button class="browseTab" aria-controls="menu" aria-expanded="false" onclick="dropdown('discovery')">Browse${icon('down', 15)}</button>${tools()}</nav><div class="tools"><button class="pickTool" aria-label="Pick for me" title="Pick a movie" onclick="movieNight()">${icon('shuffle',19)}<span>Pick for me</span></button><button class="searchTool" aria-label="Search" title="Search (/)" onclick="selectTab('search')">${icon('search',21)}<span>Search</span><kbd>/</kbd></button>${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
   indicate(old);
   globalThis.kipFeatures?.refreshBell();
 }
+// The shared menu may also close from outside clicks, navigation or another panel.
+new MutationObserver(()=>{
+  const browse=$('header').querySelector('.browseTab');
+  browse?.setAttribute('aria-expanded',String(!menu.hidden && menu.dataset.kind==='discovery'));
+}).observe(menu,{attributes:true,attributeFilter:['hidden','data-kind']});
 function dropdown(kind) {
   if (!menu.hidden && menu.dataset.kind === kind) {
     menu.hidden = true;
     return;
   }
+  menu.scrollTop=0;
   menu.dataset.kind = kind;
   menu.className = 'menu ' + (kind === 'genres' ? 'genres' : '');
   menu.hidden = false;
@@ -2719,6 +2762,9 @@ function dropdown(kind) {
       `<label>Rating<select id="rating"><option value="0">Any rating</option>${[5, 6, 7, 8, 9].map((x) => `<option value="${x}" ${x === minScore ? 'selected' : ''}>${x}+</option>`).join('')}</select></label>` +
       `<label>Decade<select id="decade"><option value="0">Any year</option>${[2020, 2010, 2000, 1990, 1980, 1970, 1960].map((x) => `<option value="${x}" ${x === era ? 'selected' : ''}>${x}s</option>`).join('')}</select></label>` +
       '</div></div><div class="discoverActions"><button class="btn primary" onclick="refine(+$(\'discoverSort\').value,+$(\'rating\').value,+$(\'decade\').value)">Apply</button><button onclick="refine(0,0,0)">Reset</button></div>';
+    if ($('header').querySelector('.browseTab:focus-visible')) {
+      menu.querySelector(compactViewport.matches?'.appChannels button':'.discoverShortcuts button').focus({preventScroll:true});
+    }
     return;
   }
   if (kind === 'genres')
@@ -3826,17 +3872,19 @@ function show(html, compact = false, title = null) {
 function dismiss() {
   if(modal.classList.contains('closing')) return;
   const fullTitle=modal.classList.contains('titleSheet');
-  const exitTime=fullTitle?globalThis.kipTitleView?.animate(true):undefined;
+  const exit=fullTitle && globalThis.kipTitleView?.animate(true);
   modal.classList.add('closing');
   const id = detailId;
-  setTimeout(() => {
+  const finish=() => {
     if (id !== detailId) return;
     if (readTitleLink(location.href)) clearTitleLink();
     detailId++;
     modal.close();
     modal.replaceChildren();
     if (fullTitle) globalThis.kipTitleView?.restore();
-  }, exitTime ?? (reduced() ? 0 : 170));
+  };
+  if (exit) exit.then(finish);
+  else setTimeout(finish,fullTitle || reduced() ? 0 : 170);
 }
 modal.addEventListener('scroll',()=>modal.querySelector('.detailTop')?.classList.toggle('pinned',modal.scrollTop>80),{passive:true});
 modal.oncancel = (e) => {
@@ -4000,8 +4048,9 @@ async function details(k, selectedEpisode) {
   // A TV stream is requested only after its catalog air date has been checked.
   if (x.type !== 'tv') fetchStreams(x, '').catch(() => {});
   const resume = prior && !prior.queued;
+  const resumeLabel = resume ? watchLabel(prior) : '';
   const actions = resume
-    ? `<button class="btn primary" onclick="start('${k}')">${icon('play',18)}Resume ${watchLabel(prior)}</button>
+    ? `<button class="btn primary" aria-label="Resume ${esc(resumeLabel)}" onclick="start('${k}')">${icon('play',18)}<span class="fullResume">Resume ${esc(resumeLabel)}</span><span class="shortResume">${prior.episode ? esc(resumeLabel.split(' · ')[0]) : 'Resume'}</span></button>
         <button class="btn restartTitle" aria-label="Start over" title="Start over" onclick="start('${k}',undefined,true)">${icon('replay',18)}<span>Start over</span></button>`
     : playButton(k);
   show(
@@ -4430,6 +4479,7 @@ const profileTools = new Promise(resolve=>{resolveProfileTools=resolve});
 const requestPin = (profile,action)=>profileTools.then(tools=>tools.pin(profile,action));
 document.querySelector('body > footer').inert=true;
 $('gate').querySelector('.brand').innerHTML = kipLogo;
+document.querySelector('.footMark').insertAdjacentHTML('afterbegin',kipLogo);
 const tabIcon = document.createElement('link');
 tabIcon.rel = 'icon';
 tabIcon.href = 'data:image/svg+xml,' + encodeURIComponent(
@@ -4602,15 +4652,15 @@ const captionFields = [
   ['captionBack','Background',.42,[[0,'None'],[.2,'20%'],[.42,'42%'],[.65,'65%'],[.88,'88%'],[1,'Solid']]],
   ['captionPosition','Position',6,[[3,'Lower'],[6,'Standard'],[12,'Raised'],[22,'High'],[78,'Top']]],
 ];
-function captionValue(key,fallback) {
-  return user[key] ?? (key==='captionBack' && user.darkCaptions ? .88 : fallback);
+function captionValue(key,fallback,profile=user) {
+  return profile[key] ?? (key==='captionBack' && profile.darkCaptions ? .88 : fallback);
 }
 function captionControls() {
   return captionFields.map(([key,label,initial,choices])=>prefSelect(key,label,captionValue(key,initial),choices,'',typeof initial==='number')).join('');
 }
-function paintCaptions(target) {
+function paintCaptions(target,profile=user) {
   for (const [key,,initial,choices] of captionFields) {
-    const choice = choices.find(([v])=>v===captionValue(key,initial)) || choices.find(([v])=>v===initial);
+    const choice = choices.find(([v])=>v===captionValue(key,initial,profile)) || choices.find(([v])=>v===initial);
     const value = choice[2] ?? choice[0];
     if (key==='captionPosition') target.classList.toggle('captionsTop',value===78);
     target.style.setProperty('--'+key,key==='captionBack'?'rgba(0,0,0,'+value+')':key==='captionPosition'?value+'%':value);
@@ -6548,8 +6598,10 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
-    if (!menu.hidden) menu.hidden = true;
-    else if (route === 'search') selectTab('home');
+    if (!menu.hidden) {
+      menu.hidden = true;
+      if (menu.dataset.kind==='discovery') $('header').querySelector('.browseTab').focus({preventScroll:true});
+    } else if (route === 'search') selectTab('home');
   }
   if (e.key === '/' && !editing) {
     e.preventDefault();
@@ -6743,7 +6795,8 @@ startup();
   import { markerService } from './features/markers.mjs';
   window.kipMarkers=markerService(api,paintTimeline);
   import { installProfileTools } from './features/profile.mjs';
-  resolveProfileTools(installProfileTools({$,esc,icon,kipLogo,save,motion,trackLanguage,languageChoices,soundModes}));
+  resolveProfileTools(installProfileTools({$,esc,icon,kipLogo,avatar,save,motion,trackLanguage,languageChoices,soundModes,
+    captionFields,captionValue,paintCaptions}));
   import { installPersonal } from './features/personal.mjs';
   import { installAvailability } from './features/availability.mjs';
   import { installBrowse } from './features/browse.mjs';
@@ -6764,7 +6817,7 @@ startup();
   if (user && gate.hidden && route==='home') kipFeatures.home(version);
   window.kipBrowse = installBrowse({
     $,main,modal,menu,gate,player,show,dismiss,save,notify,icon,esc,motion,reduced,img,metadata,library,
-    listButton,playButton,details,fetchItems,cards,row,railState,skeleton,shelfEligible,
+    listButton,playButton,details,fetchItems,cards,row,railState,skeleton,shelfEligible,api,track,
     profile:()=>user, today:()=>localDay(), names:()=>catalogRows('home',null,localDay()),
     acceptable:x=>kipFeatures.acceptable(x)!==false,
   });

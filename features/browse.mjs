@@ -1,5 +1,7 @@
 // The home feed stays in the page. Moving a row preserves its scroll and loaded artwork.
 import {homeLayout,homeSections} from './model.mjs';
+import {potterCollection} from './collection.mjs';
+export const feedKeys=homeSections.filter(k=>k!=='moods' && k!=='potter');
 
 export const moods = [
   ['Feel-good', {with_genres:'35|10751',without_genres:'27,53,99'}],
@@ -23,8 +25,8 @@ export function shiftSection(order,key,offset) {
 }
 export function installBrowse(b) {
   const {$,main,modal,icon,esc,motion,profile}=b;
-  const feedKeys=homeSections.filter(k=>k!=='moods');
-  const labelFor=rows=>Object.fromEntries([...rows.map(([name],i)=>[feedKeys[i],name]),['moods','Movie picks']]);
+  let collection;
+  const labelFor=rows=>Object.fromEntries([...rows.map(([name],i)=>[feedKeys[i],name]),['moods','Movie picks'],['potter','Harry Potter Collection']]);
   let sections,observer,labels,request=0,mood=0,shufflePage=1;
 
   function mount(route,rows) {
@@ -47,6 +49,8 @@ export function installBrowse(b) {
       } else if(e.target.closest('.remix,.moodRetry')) loadMood(mood,e.target.closest('.remix')?shufflePage%4+1:shufflePage);
     });
     sections.set('moods',slot);
+    collection=potterCollection(b,labels.potter);
+    sections.set('potter',collection.row);
     arrange(homeLayout(profile().homeLayout));
     observer=new IntersectionObserver(entries=>{
       if(entries.some(entry=>entry.isIntersecting && entry.target===slot) && slot.isConnected) loadMood(0);
@@ -55,6 +59,8 @@ export function installBrowse(b) {
   }
   function leave() {
     request++;
+    collection?.disconnect();
+    collection=null;
     observer?.disconnect();
     sections=labels=observer=null;
     dismissPeek();

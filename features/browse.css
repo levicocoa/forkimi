@@ -1,5 +1,6 @@
 /* Kip | Browse */
 @import './winter.css';
+@import './collection.css';
 
 /* Keep the brightest part of the picture clear of the synopsis. */
 #hero { overflow:hidden; background-color:var(--bg); touch-action:pan-y pinch-zoom }
@@ -84,6 +85,15 @@
 .tile:focus-within .card .cardQuality { opacity:0 }
 .tile .card { -webkit-touch-callout:none; user-select:none }
 .tile .card img { -webkit-user-drag:none }
+/* Keep the poster in its lifted state while the sheet expands over it. */
+@media(hover:hover) and (pointer:fine) {
+  .tile .card.titleOrigin { transform:translateY(-4px) }
+  .tile .card.titleOrigin img { transform:scale(1.055) }
+  .tile .card.titleOrigin .caption { opacity:1; transform:none }
+}
+/* Pin the crop until the exact same frame is visible again on return. */
+body:has(#modal.titleSheet[open],#player:not([hidden])) #hero>.art { animation-play-state:paused }
+.tile button.card:active { transform:scale(.99)!important }
 @media(max-width:960px) {
   #hero { margin:0 var(--pad); height:clamp(360px,54svh,545px); padding:0 12px 48px; justify-content:center }
   #hero .featureKind { display:none }
@@ -107,15 +117,12 @@
   #rows .rowhead h2 { font-size:clamp(17px,4.55vw,21px); letter-spacing:-.035em }
   #rows .rowhead .seeAll { color:#b4b4bb; font-weight:650 }
   #rows .row { margin-bottom:12px }
-  #dock { background:color-mix(in srgb,var(--bg) 91%,transparent); backdrop-filter:blur(24px) saturate(125%) }
-  #dock button[aria-current=page] svg { animation:kipTab .4s var(--ease) }
   #header .nav { display:flex }
   #header .tools .pickTool { display:none }
   #rows .tile .card .cardQuality { left:5px; bottom:6px }
   #rows .tile .camBadge { font-size:9px!important; padding:4px 5px!important }
   .tile .card .newBadge { font-size:9px; padding:5px 6px; max-width:calc(100% - 40px) }
 }
-@keyframes kipTab { 0%{transform:scale(.83)} 55%{transform:scale(1.1)} }
 @media (max-width:620px) {
   #hero { height:clamp(314px,49svh,475px) }
 }
@@ -124,7 +131,8 @@
   #hero .feature .meta { font-size:11px; gap:5px }
 }
 @media (max-height:480px) and (max-width:960px) {
-  #hero { height:255px; padding-bottom:40px }
+  #hero { height:clamp(208px,calc(100svh - var(--appBar,44px) - var(--dockBar,54px) - var(--dockGap,6px) - 12px),285px); padding-bottom:46px }
+  #hero .feature h1 { font-size:clamp(19px,4vw,28px); line-height:1.06; margin-bottom:9px }
   #hero .feature h1 .logo { max-height:64px }
   #hero .feature .meta { margin-bottom:9px }
 }

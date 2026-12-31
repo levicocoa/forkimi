@@ -53,10 +53,13 @@ export function sortFranchise(items, order, storyOrder = []) {
   return list.sort((a,b)=>(order==='newest'?-1:1)*String(a.released || '9999').localeCompare(b.released || '9999'));
 }
 // New sections are appended to custom layouts. Never let a backup hide the entire Home view.
-export const homeSections = ['chart','new','moods','series','picks','adventure','rated','crime','scifi','comedy'];
+export const homeSections = ['chart','new','potter','moods','series','picks','adventure','rated','crime','scifi','comedy'];
 export function homeLayout(pref) {
   const known = list => Array.isArray(list) ? [...new Set(list.filter(k=>homeSections.includes(k)))] : [];
-  const order = [...new Set([...known(pref?.order), ...homeSections])];
+  const saved = known(pref?.order);
+  // Keep the viewer's existing order while introducing the collection near the top.
+  if (saved.includes('new') && !saved.includes('potter')) saved.splice(saved.indexOf('new')+1,0,'potter');
+  const order = [...new Set([...saved, ...homeSections])];
   const hidden = known(pref?.hidden);
   return {order,hidden:hidden.length<order.length ? hidden : [],previews:pref?.previews!==false};
 }

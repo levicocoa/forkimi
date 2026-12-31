@@ -38,6 +38,7 @@ export function finishSetup(profile, draft, save, lock) {
     qualityHeight:qualityHeight==='best' ? undefined : Number(qualityHeight),
     captionsOff:subtitleLanguage==='off',
     ...(subtitleLanguage!=='off' ? {subtitleLanguage} : {}),
+    ...draft.captions,
     ...(lock && !profile.pinLock ? {pinLock:lock} : {})
   },save);
 }
@@ -103,7 +104,29 @@ function openDialog(dialog) {
   },{once:true}));
 }
 
-export function installProfileTools({$,esc,icon,kipLogo,save,motion,trackLanguage,languageChoices,soundModes}) {
+// A local preview stays available before the first catalog request.
+const previewScene = `<svg viewBox="0 0 568 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#12203e"/><stop offset=".45" stop-color="#505e93"/>
+      <stop offset=".76" stop-color="#d38c89"/><stop offset="1" stop-color="#ecb281"/>
+    </linearGradient>
+    <radialGradient id="halo"><stop stop-color="#fff7db" stop-opacity=".42"/><stop offset="1" stop-color="#f6dfff" stop-opacity="0"/></radialGradient>
+    <path id="fir" d="M0 0l-5 17 2-1-5 14 3-2-6 13 10-2v12h2V39l10 2-6-13 3 2-5-14 2 1Z"/>
+  </defs>
+  <path fill="url(#dusk)" d="M0 0h568v160H0z"/>
+  <circle cx="377" cy="51" r="62" fill="url(#halo)"/><circle cx="377" cy="51" r="17" fill="#fff6e3"/>
+  <path stroke="#fff" stroke-width="1.7" stroke-linecap="round" opacity=".7" d="M33 45h0m41-21h0m49 16h0m17 9h0m34-21h0m52 8h0m47 17h0m49-34h0m93 33h0m73-40h0m57 39h0M205 59h0m41-45h0m174 4h0m36 14h0m-168-4h0"/>
+  <path fill="#52557c" d="M0 60l74 26 44-14 53 22 49-21 44 24 56-10 38 14 68-32 76 34 66-39v96H0Z"/>
+  <path fill="#293752" d="M0 102l48-33 48 20 62-31 21 14 4-2 32 23 36 12 34 5 40-7 43 13 55-29 27 9 62-48 56 34v78H0Z"/>
+  <path fill="#101a30" d="M0 73q66 33 166 37l76 23 94-16 65-12q94-31 167-42v97H0Z"/>
+  <g fill="#091020"><path d="M0 107q98-9 171 20t202 0q147-30 195-40v73H0Z"/>
+    <use href="#fir" x="111" y="74"/><use href="#fir" x="127" y="93"/><use href="#fir" x="75" y="62"/>
+    <use href="#fir" x="481" y="65"/><use href="#fir" x="465" y="77"/><use href="#fir" x="439" y="83"/>
+  </g></svg>`;
+
+export function installProfileTools({$,esc,icon,kipLogo,avatar,save,motion,trackLanguage,languageChoices,soundModes,
+  captionFields,captionValue,paintCaptions}) {
   async function pin(profile, action='unlock') {
     const dialog=$('profilePin');
     if (dialog.open) return false;
@@ -134,7 +157,7 @@ export function installProfileTools({$,esc,icon,kipLogo,save,motion,trackLanguag
       smartMode:profile.smartMode || (profile.setupPending?'dialogue':'original'),
       autoNight:!!profile.autoNight, cinemaAudio:!!profile.cinemaAudio,
       qualityHeight:profile.qualityHeight??'best', subtitleLanguage:profile.captionsOff?'off':lang,
-      usePin:false
+      usePin:false, captions:{}
     };
     const quality=[
       ['best','Highest available','Prioritize detail, even if it uses more data.'],
@@ -156,7 +179,7 @@ export function installProfileTools({$,esc,icon,kipLogo,save,motion,trackLanguag
       ['qualityHeight','Picture quality','What looks best?',
         'This applies when a stream offers multiple resolutions.',quality],
       ['subtitleLanguage','Subtitles','Read along?',
-        'Pick the subtitle track Kip should use when available.'+(profile.pinLock?' You can change your PIN in Settings → Profile.':''),null],
+        'Pick a language and preview your style. Native tracks may use device settings.',null],
     ];
     if (!profile.pinLock) steps.push(['usePin','Profile PIN','Protect your profile?',privacy,[
       [false,'No PIN','Open this profile with a tap.'],[true,'Set a PIN','Ask for four digits before opening or editing.']
@@ -165,41 +188,42 @@ export function installProfileTools({$,esc,icon,kipLogo,save,motion,trackLanguag
       <div class="setupStage"><div class="setupTrack" aria-hidden="true"><i></i></div><div class="setupStep"></div></div>`;
     dialog.querySelector('.plain').onclick=()=>dialog.close();
     const step=dialog.querySelector('.setupStep');
-    let index=0;
+    const track=dialog.querySelector('.setupTrack');
+    const arrow='<span>'+icon('back',18)+'</span>';
+    let index=-1;
+    function welcome() {
+      const initial=profile.setupPending;
+      return `<form class="setupWelcome">
+        <div class="setupPortrait" aria-hidden="true">${avatar(profile)}</div>
+        <h2 tabindex="-1" autofocus id="setupTitle" aria-describedby="setupDetail">${initial?'Welcome':'Welcome back'}, <bdi>${esc(profile.name)}</bdi>.</h2>
+        <p id="setupDetail">Set up sound, picture quality and subtitles once, so every movie starts the way you like it. Kip saves your choices on this device when you finish.</p>
+        <div class="pinActions"><button class="btn primary">Begin ${arrow}</button></div>
+        <small>You can skip this and come back in Settings.</small>
+      </form>`;
+    }
+    function subtitleEditor() {
+      const current={...profile,...draft.captions};
+      const choice=(key,label,value,options)=>`<label class="setupLanguage">${label}<select name="${key}">${options.map(([v,name])=>
+        `<option value="${esc(v)}" ${v===value?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
+      return `<div id="setupPreview" role="img" aria-label="Subtitle preview">${previewScene}<span>There you are.</span></div>
+        <div class="setupStyles">${choice('subtitleLanguage','Language',draft.subtitleLanguage,[['off','Off'],...languageChoices(lang)])}
+        ${captionFields.map(([key,label,fallback,options])=>choice(key,label,captionValue(key,fallback,current),options)).join('')}</div>`;
+    }
+    function updatePreview() {
+      const off=draft.subtitleLanguage==='off';
+      step.querySelector('#setupPreview').hidden=off;
+      step.querySelectorAll('.setupStyles label:not(:first-child)').forEach(el=>el.hidden=off);
+      paintCaptions($('setupPreview'),{...profile,...draft.captions});
+    }
     function render(direction) {
-      const [key,label,title,detail,options]=steps[index], last=index===steps.length-1;
-      const choices=options ? options.map(([value,name,description])=>
-        `<label><input type="radio" name="${key}" value="${esc(value)}" ${value===draft[key]?'checked':''}>
-          <span><strong>${esc(name)}</strong><small>${esc(description)}</small></span><i>${icon('check',14)}</i></label>`).join('') :
-        `<label class="setupLanguage">Subtitle language<select name="subtitleLanguage">${[['off','Off'],...languageChoices(lang)].map(([v,name])=>
-          `<option value="${esc(v)}" ${v===draft[key]?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
-      dialog.querySelector('.setupTrack i').style.transform='scaleX('+((index+1)/steps.length)+')';
-      step.innerHTML=`<form autocomplete="off" novalidate>
-        <div class="setupCount" id="setupCount">0${index+1} / 0${steps.length} &nbsp; · &nbsp; ${label}</div>
-        <h2 tabindex="-1" autofocus id="setupTitle" aria-describedby="setupCount setupDetail">${title}</h2>
-        <p id="setupDetail">${detail}</p>
-        <fieldset aria-labelledby="setupTitle" class="${key==='smartMode'?'mixGrid':''}">${choices}</fieldset>
-        <div class="setupPin"></div>${notice}
-        <div class="pinActions">${index?'<button class="plain" type="button">'+icon('back',17)+'Back</button>':''}
-          <button class="btn primary">${last?'Finish '+icon('check',18):'Next <span>'+icon('back',18)+'</span>'}</button></div></form>`;
-      const form=step.querySelector('form');
-      function drawPin() {
-        form.querySelector('.setupPin').innerHTML=draft.usePin?pinPair:'';
-      }
-      if (key==='usePin') drawPin();
-      form.onchange=e=>{
-        if (e.target.name!==key) return;
-        draft[key]=options ? options.find(([value])=>String(value)===e.target.value)[0] : e.target.value;
-        if (key==='usePin') drawPin();
-      };
-      if (index) form.querySelector('.plain').onclick=()=>{index--;render(-1)};
-      if (last) bindPinForm(form,lock=>{
-        if (!finishSetup(profile,draft,save,lock)) return false;
-        dialog.close('saved');
-        return true;
-      });
-      else form.onsubmit=e=>{e.preventDefault();index++;render(1)};
-      const heading=$('setupTitle');
+      track.hidden=index<0;
+      dialog.classList.toggle('stylingSubs',steps[index]?.[0]==='subtitleLanguage');
+      if (index<0) {
+        step.innerHTML=welcome();
+        step.querySelector('form').onsubmit=e=>{e.preventDefault();index++;render(1)};
+        motion(step.querySelector('.setupPortrait'),[{opacity:0,transform:'scale(.82) translateY(15px)'},{}],610);
+      } else renderQuestion();
+      const form=step.querySelector('form'), heading=$('setupTitle');
       heading.onkeydown=e=>{
         if (e.key==='Enter' && !e.repeat) {e.preventDefault();form.requestSubmit()}
       };
@@ -208,6 +232,51 @@ export function installProfileTools({$,esc,icon,kipLogo,save,motion,trackLanguag
         heading.focus({preventScroll:true});
       }
       motion(form,[{opacity:0,transform:'translateX('+(32*direction)+'px)'},{}],340);
+    }
+    function renderQuestion() {
+      const [key,label,title,detail,options]=steps[index], last=index===steps.length-1;
+      const choices=options ? options.map(([value,name,description])=>
+        `<label><input type="radio" name="${key}" value="${esc(value)}" ${value===draft[key]?'checked':''}>
+          <span><strong>${esc(name)}</strong><small>${esc(description)}</small></span><i>${icon('check',14)}</i></label>`).join('') :
+        subtitleEditor();
+      track.querySelector('i').style.transform='scaleX('+((index+1)/steps.length)+')';
+      step.innerHTML=`<form autocomplete="off" novalidate>
+        <div class="setupCount" id="setupCount">0${index+1} / 0${steps.length} &nbsp; · &nbsp; ${label}</div>
+        <h2 tabindex="-1" autofocus id="setupTitle" aria-describedby="setupCount setupDetail">${title}</h2>
+        <p id="setupDetail">${detail}</p>
+        <fieldset aria-labelledby="setupTitle" class="${key==='smartMode'?'mixGrid':''}">${choices}</fieldset>
+        <div class="setupPin"></div>${notice}
+        <div class="pinActions"><button class="plain" type="button">${icon('back',17)}Back</button>
+          <button class="btn primary">${last?'Finish '+icon('check',18):'Next '+arrow}</button></div></form>`;
+      const form=step.querySelector('form');
+      function drawPin() {
+        form.querySelector('.setupPin').innerHTML=draft.usePin?pinPair:'';
+      }
+      if (key==='usePin') drawPin();
+      if (key==='subtitleLanguage') updatePreview();
+      form.onchange=e=>{
+        if (key==='subtitleLanguage') {
+          const field=captionFields.find(([name])=>name===e.target.name);
+          if (field) {
+            const [name,,,choices]=field;
+            const [value]=choices.find(([v])=>String(v)===e.target.value);
+            draft.captions[name]=value;
+            if (name==='captionBack') draft.captions.darkCaptions=value>=.88;
+          } else if (e.target.name==='subtitleLanguage') draft.subtitleLanguage=e.target.value;
+          updatePreview();
+          return;
+        }
+        if (e.target.name!==key) return;
+        draft[key]=options.find(([value])=>String(value)===e.target.value)[0];
+        if (key==='usePin') drawPin();
+      };
+      form.querySelector('.plain').onclick=()=>{index--;render(-1)};
+      if (last) bindPinForm(form,lock=>{
+        if (!finishSetup(profile,draft,save,lock)) return false;
+        dialog.close('saved');
+        return true;
+      });
+      else form.onsubmit=e=>{e.preventDefault();index++;render(1)};
     }
     render(0);
     const saved=await openDialog(dialog);

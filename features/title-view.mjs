@@ -31,7 +31,8 @@ export function shareURL(base,name) {
 }
 export function installTitleView(b) {
   const {main,modal,$,esc,icon,reduced}=b;
-  let clicked,opener,source,flight,selected,finishShare;
+  let clicked,opener,source,selected,finishShare;
+  const flights=[];
   // Grab the actual tile before the dialog steals focus, including on touch Safari.
   main.addEventListener('click',event=>{
     const target=event.target.closest('.card,.resultEntry,.resumeCard,#hero');
@@ -57,21 +58,82 @@ export function installTitleView(b) {
   }
   function cancel() {
     finishShare?.(false);
-    flight?.cancel();
-    flight=null;
+    for(const animation of flights.splice(0)) animation.cancel();
+    source?.classList.remove('titleOrigin');
+  }
+  // Match the visible part of the same backdrop, even when one image is a
+  // center crop and the other is panned, or a different resolution is loaded.
+  function artStart(art,rect) {
+    if(!art || !rect || modal.scrollTop>1) return '';
+    const frame=art.parentElement.getBoundingClientRect();
+    const width=art.offsetWidth, height=art.offsetHeight;
+    if(!width || !height) return '';
+    const photo=source.id==='hero' && source.querySelector('.art:last-of-type');
+    let scale=Math.max(rect.width/width,rect.height/height,.5);
+    let x=rect.left+(rect.width-width*scale)/2;
+    let y=rect.top+(rect.height-height*scale)/2;
+    if(photo?.naturalWidth && photo.src.split('/').pop()===art.src.split('/').pop()) {
+      const aspect=photo.naturalWidth/photo.naturalHeight;
+      const crop=(el,w,h)=>{
+        const [px,py]=getComputedStyle(el).objectPosition.split(' ').map(v=>parseFloat(v)/100);
+        const size=Math.max(w,h*aspect);
+        return {size,x:(w-size)*px,y:(h-size/aspect)*py};
+      };
+      const box=photo.getBoundingClientRect();
+      const from=crop(photo,box.width,box.height),to=crop(art,width,height);
+      scale=from.size/to.size;
+      x=box.left+from.x-to.x*scale;
+      y=box.top+from.y-to.y*scale;
+    }
+    return 'translate('+(x-frame.left)+'px,'+(y-frame.top)+'px) scale('+scale+')';
   }
   function animate(closing=false,nested=false) {
+    if(reduced() || !modal.classList.contains('titleSheet') || !modal.animate) {
+      cancel();
+      return;
+    }
+    // Reversing partway through the entrance must start on the displayed frame.
+    const art=modal.querySelector('.detailHero>.art');
+    const copy=Array.from(modal.querySelectorAll('.detailTop,.detailHero>.stack,#featuredCast,.detailBody,.trailerPreview'));
+    const read=(el,property)=>getComputedStyle(el)[property];
+    const full='inset(0px 0px 0px 0px round 0px)';
+    const mask=closing && read(modal,'clipPath');
+    const opacity=closing?Number(read(modal,'opacity')):1;
+    const picture=closing && art?read(art,'transform'):'none';
+    const visible=copy.map(el=>closing?read(el,'opacity'):1);
     cancel();
-    if(reduced() || !modal.classList.contains('titleSheet') || !modal.animate) return 0;
     const rect=!nested && source?.isConnected ? source.getBoundingClientRect() : null;
-    const clip=titleClip(rect,modal.clientWidth,modal.clientHeight);
-    const start=clip?{clipPath:clip,opacity:.32}:{clipPath:'inset(0px round 0px)',opacity:.2,transform:'translateY(12px)'};
-    const end={clipPath:'inset(0px 0px 0px 0px round 0px)',opacity:1,transform:'none'};
-    const duration=closing?330:clip?515:310;
-    flight=modal.animate(closing?[end,start]:[start,end],{
-      duration,easing:closing?'cubic-bezier(.42,0,.2,1)':'cubic-bezier(.18,.8,.22,1)',fill:closing?'forwards':'none',
+    const clip=titleClip(rect,modal.offsetWidth,modal.offsetHeight);
+    const origin=clip && artStart(art,rect);
+    const duration=clip?(closing?445:535):300;
+    const draw=(el,frames,options={})=>{
+      const animation=el.animate(frames,{duration,fill:closing?'forwards':'backwards',...options});
+      flights.push(animation);
+      return animation;
+    };
+    // The edges and artwork travel together. Give the typography its own
+    // shorter fade while the sheet is still full size, outside the crop.
+    let travelEnd;
+    if(clip) {
+      if(!closing && source.matches('.card:is(:hover,:focus-visible)')) source.classList.add('titleOrigin');
+      const travel=closing?{duration:duration-90,delay:90,easing:'cubic-bezier(.44,0,.2,1)'}
+        :{easing:'cubic-bezier(.18,.76,.2,1)'};
+      const path=(small,large)=>closing?[large,small]:[small,large];
+      travelEnd=draw(modal,{clipPath:path(clip,mask && mask!=='none'?mask:full)}, {...travel,fill:'both'});
+      if(origin) draw(art,{transform:path(origin,picture)}, {...travel,fill:'both'});
+    }
+    copy.forEach((el,i)=>draw(el,{opacity:closing?[visible[i],0]:[0,1]},
+      closing?{duration:145,easing:'ease-out'}:{duration:280,delay:clip?165:45,easing:'ease-out'}));
+    // Let the artwork occupy the frame before copy appears. On the way
+    // back, dissolve near the destination so two sets of titles never mix.
+    const fade=draw(modal,closing ? {opacity:[opacity,0]} : {opacity:[0,1]}, {
+      id:closing?'titleReturn':'titleOpen',
+      duration:clip ? (closing ? 185 : 175) : duration,
+      delay:clip && closing ? duration-185 : 0,
+      fill:'both',easing:'ease-in-out',
     });
-    return duration;
+    // Leave no filled effects on a persistent element after the transition.
+    return (travelEnd || fade).finished.then(()=>{if(flights.includes(fade) && !closing) cancel()},()=>{});
   }
   function restore() {
     cancel();

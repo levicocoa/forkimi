@@ -3,11 +3,13 @@ export const UPDATES = [
     id:'2026-12-31-winter',date:'2026-12-31',title:'A quieter movie night',
     sections:[
       {title:'Set up your profile',items:[
-        'Choose sound, picture quality and subtitles one step at a time. Find Playback setup again in Settings → Audio.',
+        'Personalize playback from the welcome screen. Preview subtitle size, font, color and position before saving. Reopen Playback setup in Settings → Audio.',
         'Try Dialogue boost, Balanced or Night. Auto Night switches at 10 PM and returns to your usual mix at 7 AM. Cinema audio adds reverb separately.',
         'Set a four-digit PIN in Settings → Profile to keep your viewing private on a shared device. Backups leave the PIN behind.'
       ]},
       {title:'Browse without spoilers',items:[
+        'Explore the Harry Potter Collection on Home, starting with the new series and all eight films in release order. Pause the castle artwork or move the row in Customize Home.',
+        'On phones, the bottom tabs highlight the current view. At the foot of the page, jump back to the top or customize Home.',
         'Cast lists show actor names first. Open Cast and reveal a role only when you want to know more.',
         'Search keeps your place when you switch tabs. Top 10 ranks sit beside the posters, and Trending Series uses the same portrait artwork as your other rows.',
         'Look for Skip intro and Next episode on supported episodes. IntroDB timings come from the community and can vary by cut. Autoplay waits until the end.',
