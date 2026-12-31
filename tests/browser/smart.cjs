@@ -198,7 +198,9 @@ async function check(phone) {
     await page.locator('#playerMenu').getByText('Smart volume').click();
     await page.locator('#playerMenu').getByText('Dialogue boost',{exact:true}).click();
     assert.equal(await page.evaluate(()=>user.smartMode),'dialogue');
-    if (!phone) {
+    // The production build intentionally does not expose TypeScript sources.
+    // Run this graph measurement against Vite as well as the built UI checks.
+    if (!phone && process.env.KIP_PRODUCTION!=='1') {
       const levels=await page.evaluate(measure);
       console.log(levels);
       for(const [mode,[quiet,loud,recovery,peak]] of Object.entries(levels)) {

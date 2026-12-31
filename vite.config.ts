@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
+import { productionBuild } from "./features/production-build.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,7 +29,8 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    plugins: [react(), tailwindcss(), viteSingleFile()],
+    build: { sourcemap: false },
+    plugins: [react(), tailwindcss(), viteSingleFile(), productionBuild()],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "src"),

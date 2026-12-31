@@ -1,5 +1,37 @@
 # EdgeOne website with the Railway API
 
+## Production source visibility
+
+The production build keeps editable source in the checkout and runs
+`features/production-build.mjs` after the single-file bundling step. Inline
+application scripts become content-hashed JavaScript assets. Script order,
+classic-script globals, module type and external-script integrity attributes
+remain intact. JavaScript is minified and string literals use hexadecimal or
+Unicode escapes. No eval loader, runtime decoder, anti-debugger, extra package
+or frontend framework is introduced. Source maps are explicitly disabled.
+Development stays readable. Publish the entire `dist` directory, including
+`dist/assets`, on every host. Local preview must also serve the full directory.
+
+This is reversible obfuscation and a copying deterrent. Browsers can download
+and inspect every delivered script, HTML document, stylesheet and network
+request. Public frontend configuration remains public after encoding. Secrets
+and authorization must stay on the backend. A public Git repository also exposes
+its committed source independently of deployment settings. Vercel Protected
+Source Maps only gates source-map requests. It cannot disable View Page Source.
+
+Use `npm.cmd run build`, then `npm.cmd run preview -- --host 127.0.0.1 --port 5189
+--strictPort`. Set `KIP_BASE_URL` to `http://127.0.0.1:5189` for browser regression
+checks against the obfuscated output. `tests/production-build.test.cjs` covers
+literal semantics, strict directives, tagged templates, global handlers, script
+ordering, deterministic hashes and source-map rejection. Never print generated
+HTML or scripts in assertion failures because frontend configuration is embedded.
+Run `node tests/production-output.cjs` after building to validate extracted assets,
+hashes, JavaScript syntax and the absence of maps or TypeScript source in `dist`.
+For `tests/browser/smart.cjs`, set `KIP_PRODUCTION=1` against preview. This runs
+the full setup, PIN, preference and player UI checks without importing unpublished
+audio TypeScript. Run the same test against Vite with `KIP_PRODUCTION` unset to
+include the OfflineAudioContext graph measurements.
+
 The browser uses the website origin for `/api`. The root `middleware.js` sends
 only API requests to the existing Railway service. EdgeOne continues serving the
 website and images normally; Railway continues running the Bun backend. This
