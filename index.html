@@ -4089,7 +4089,7 @@ async function details(k, selectedEpisode) {
   }
   top.querySelector('.backTitle').focus({preventScroll:true});
   const shared=globalThis.kipTitleView?.greet();
-  if (!shared) globalThis.kipTitleView?.animate(false,nested);
+  const entrance=!shared ? globalThis.kipTitleView?.animate(false,nested) : null;
   fitStory();
   // Reuse decoded wordmarks and never let a slow logo replace the next title.
   if (x.key!==dune.key && !titleLogos.has(k) && !navigator.connection?.saveData) {
@@ -4117,6 +4117,12 @@ async function details(k, selectedEpisode) {
     if (franchise) franchise.innerHTML=globalThis.kipFeatures?.franchiseLink(x,d) || '';
     $('overview').textContent = d.overview || x.desc || '';
     fitStory();
+    // Keep the expanding artwork free of the below-fold card and cast work.
+    // Playback metadata above is ready immediately, including episode guards.
+    if (entrance) {
+      await entrance;
+      if (id !== detailId || !modal.open || modal.classList.contains('closing')) return;
+    }
     const cast = d.credits?.cast?.slice(0, 12) || [];
     const seen = new Set([k]);
     const related = [];

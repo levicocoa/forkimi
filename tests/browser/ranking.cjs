@@ -39,6 +39,8 @@ async function chart(phone) {
     });
     for(const [width,columns] of (phone?[[390,3],[320,3]]:[[990,5],[1366,6],[1525,6],[1920,7]])) {
       await page.setViewportSize({width,height:844});
+      // Container query font units settle after the viewport layout frame.
+      await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))});
       if (!phone) assert.equal(await page.locator('#hero .actions .primary').first().evaluate(el=>el.offsetHeight),48);
       await rail.evaluate(root=>root.scrollLeft=0);
       const items=await metrics();

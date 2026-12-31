@@ -10,6 +10,7 @@ export const UPDATES = [
       {title:'Browse without spoilers',items:[
         'Explore the Harry Potter Collection on Home, starting with the new series and all eight films in release order. Pause the castle artwork or move the row in Customize Home.',
         'On phones, the bottom tabs highlight the current view. At the foot of the page, jump back to the top or customize Home.',
+        'Title pages keep their artwork steady as details load and return you to the same place when you go back.',
         'Cast lists show actor names first. Open Cast and reveal a role only when you want to know more.',
         'Search keeps your place when you switch tabs. Top 10 ranks sit beside the posters, and Trending Series uses the same portrait artwork as your other rows.',
         'Look for Skip intro and Next episode on supported episodes. IntroDB timings come from the community and can vary by cut. Autoplay waits until the end.',

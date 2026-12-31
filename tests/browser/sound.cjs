@@ -59,7 +59,14 @@ async function live() {
   engine.setMode('dialogue');
   await video.play();
   const read=async()=>{
-    await new Promise(r=>setTimeout(r,350));
+    // Windows can spend several hundred wall-clock milliseconds opening the
+    // output device while only a few audio frames have elapsed. Sample after
+    // the graph has processed the intended interval, with a bounded timeout.
+    const target=analyser.context.currentTime+.35, deadline=performance.now()+4000;
+    while(analyser.context.currentTime<target) {
+      if(performance.now()>deadline) throw Error('Playback audio clock stalled');
+      await new Promise(r=>setTimeout(r,25));
+    }
     const values=new Float32Array(analyser.fftSize);
     analyser.getFloatTimeDomainData(values);
     return 10*Math.log10(values.reduce((sum,x)=>sum+x*x,0)/values.length);

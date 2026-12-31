@@ -197,11 +197,17 @@
 #modal.titleSheet .detailTop button:focus:not(:focus-visible) { outline:none }
 #modal.titleSheet .detailTop.pinned { background:var(--bg); backdrop-filter:none }
 #modal.titleSheet .detailHero {
-  display:grid; grid-template-columns:minmax(0,1fr); align-items:end;
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:start;
   gap:clamp(32px,8vw,172px); min-height:clamp(555px,75svh,1040px); padding:calc(var(--title-bar) + 36px) var(--gutter) 34px;
 }
 #modal.titleSheet .detailHero:after { pointer-events:none; background:linear-gradient(0deg,var(--bg) 1%,color-mix(in srgb,var(--bg) 80%,transparent) 20%,#05060935 65%,#0404083d),linear-gradient(90deg,#030305dd,#03030659 47%,transparent 77%) }
 #modal.titleSheet .detailHero>.art { object-position:center 31% }
+/* Metadata can grow below the artwork without changing its crop mid-flight. */
+@media(min-width:961px) {
+  #modal.titleSheet .detailHero>.art,#modal.titleSheet .detailHero:after {
+    height:clamp(555px,75svh,1040px); bottom:auto;
+  }
+}
 #modal.titleSheet .detailHero>.stack { gap:16px; width:100%; max-width:800px; min-width:0 }
 #modal.titleSheet .detailHero>.stack>* { animation:detailReveal .55s .09s var(--ease) backwards }
 #modal.titleSheet .detailHero>.stack>:nth-child(n+3) { animation-delay:.15s }
@@ -229,6 +235,7 @@
     column-gap:clamp(24px,5vw,124px);
   }
   #featuredCast:not([hidden]) { position:relative; z-index:2; display:block; min-width:0; animation:detailReveal .55s .2s var(--ease) backwards }
+  #featuredCast { align-self:end }
   #featuredCast>div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; align-items:start }
   #featuredCast>div:has(:only-child),#featuredCast>div:has(>:nth-child(2):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .castHead { padding:0; height:44px; display:flex; align-items:center; gap:6px; font-weight:750; font-size:18px; letter-spacing:-.02em; margin-bottom:6px }

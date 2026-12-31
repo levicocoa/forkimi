@@ -17,9 +17,16 @@ async function check(phone) {
       backdrop_path:'/art.jpg',genre_ids:[12],release_date:'2025-01-01',original_language:'en',vote_average:8}));
     await page.route('https://image.tmdb.org/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="90" height="135"/>'}));
     await page.route('**/api/**',r=>r.fulfill({json:{streams:[]}}));
-    await page.route('https://api.themoviedb.org/**',r=>{
+    let lateDetails=false;
+    await page.route('https://api.themoviedb.org/**',async r=>{
       const path=new URL(r.request().url()).pathname;
       const movie=results.find(x=>path.endsWith('/movie/'+x.id));
+      if(movie && lateDetails) {
+        await new Promise(resolve=>setTimeout(resolve,300));
+        return r.fulfill({json:{...movie,runtime:147,overview:'A longer description. '.repeat(22),
+          genres:[{id:12,name:'Adventure'},{id:18,name:'Drama'}],
+          credits:{crew:[{name:'Director Example',job:'Director'}],cast:[1,2,3].map(id=>({id,name:'Actor '+id,profile_path:'/actor.jpg'}))}}});
+      }
       return r.fulfill({json:movie || {results}});
     });
     const position=()=>page.evaluate(()=>['#header .tools','#hero .actions'].map(key=>document.querySelector(key).getBoundingClientRect().left));
@@ -61,6 +68,41 @@ async function check(phone) {
     assert.deepEqual(await position(),home);
     assert.equal(await page.evaluate(()=>scrollY),y);
     assert.ok(await more.evaluate(el=>document.activeElement===el));
+    // A late catalog response must not resize or recrop the artwork as a
+    // regular poster expands. Observe layout throughout the actual animation.
+    lateDetails=true;
+    const card=page.locator('#rows .tile .card').nth(1);
+    await card.scrollIntoViewIfNeeded();
+    await card.focus();
+    const cardPosition=await page.evaluate(()=>scrollY);
+    await page.evaluate(()=>{
+      window.titleFrames=[];
+      function sample(){
+        const art=modal.querySelector('.detailHero>.art');
+        const stack=modal.querySelector('.detailHero>.stack');
+        if(art && modal.open) {
+          titleFrames.push([scrollY,art.offsetWidth,art.offsetHeight,stack.offsetTop,!!document.getElementById('titleCredits').textContent]);
+        }
+      }
+      // Capture both DOM updates even when headless WebKit throttles rAF.
+      const observer=new MutationObserver(sample);
+      observer.observe(modal,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden']});
+      const timer=setInterval(sample,25);
+      window.stopTitleSampling=()=>{clearInterval(timer);observer.disconnect()};
+      setTimeout(stopTitleSampling,4000);
+    });
+    await page.keyboard.press('Enter');
+    await page.locator('#titleCredits').getByText('Director Example',{exact:true}).waitFor({state:'attached'});
+    await page.waitForTimeout(1150);
+    const frames=await page.evaluate(()=>{stopTitleSampling();return titleFrames});
+    assert.ok(frames.some(frame=>!frame[4]) && frames.some(frame=>frame[4]),'sample both before and after metadata arrival');
+    for(const frame of frames) assert.deepEqual(frame.slice(0,4),frames[0].slice(0,4),'fixed artwork dimensions and stack origin during metadata arrival');
+    assert.equal(frames[0][0],cardPosition);
+    await close();
+    assert.equal(await page.evaluate(()=>scrollY),cardPosition);
+    assert.ok(await card.evaluate(el=>document.activeElement===el));
+    lateDetails=false;
+    await page.evaluate(()=>scrollTo(0,95));
     await page.locator('#hero [data-list]').click();
     const nav=page.locator(phone?'#dock':'#header .nav');
     const list=nav.getByText('My List',{exact:true});

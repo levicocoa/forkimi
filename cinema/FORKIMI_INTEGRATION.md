@@ -7,6 +7,8 @@ Kip imports only `attachCinemaAudio` from `cinema-audio.ts`. The on-screen playe
 - Web Audio gets one source only once the context runs. Gestures retry suspended contexts. On devices that support native HLS but lack HLS.js playback support, Kip leaves all sources on the native path because a Web Audio source cannot be detached when swapping servers. A failed smart branch restores the direct connection. The stock volume and mute controls stay with the player.
 - `npm.cmd test` checks profile validation, timing, overrides, resume, fallback and graph transitions. With Vite running and Playwright configured, `node tests/browser/sound.cjs` measures startup, recovery, sustained and repeated bursts, over-range impulses and rapid mode changes in Edge. It also plays a generated local PCM fixture through the browser decoder, seeks and checks for audio at the final output. The measurements are synthetic. Real hardware, native iOS HLS and subjective listening still need separate checks.
 
+The decoded PCM check waits for 350 ms of AudioContext processing before each measurement, with a four-second wall-clock timeout. Opening the Windows output device can take hundreds of milliseconds while the audio clock advances only a few frames. The check keeps the same level and single-output assertions and fails if the clock stalls.
+
 # Cinema Mode integration for `levicocoa/forkimi`
 
 Repository inspected: <https://github.com/levicocoa/forkimi>  
