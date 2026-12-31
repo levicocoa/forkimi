@@ -1,4 +1,5 @@
 /* Kip | Browse */
+@import './winter.css';
 
 /* Keep the brightest part of the picture clear of the synopsis. */
 #hero { overflow:hidden; background-color:var(--bg); touch-action:pan-y pinch-zoom }
@@ -63,12 +64,23 @@
   #hero h1 .logo { max-height:clamp(96px,15.5svh,128px) }
 }
 
-.chartTile { isolation:isolate }
-.chartNumber { position:absolute; top:8px; left:8px; display:grid; place-items:center; min-width:26px; height:27px; padding:0 6px; background:#09090bd9; color:#fff; border-radius:6px; font-size:16px; font-weight:800; line-height:1; z-index:2; pointer-events:none }
-#rows .chartTile .card .newBadge { top:44px }
-@media(max-width:620px){ .chartNumber { font-size:13px; min-width:21px; height:22px } #rows .chartTile .card .newBadge { top:35px } }
+/* Keep the rail's column count. Reserve a real gutter for each rank, including 10. */
+.chartTile { display:grid; grid-template-columns:17% minmax(0,1fr); isolation:isolate; container-type:inline-size }
+.chartNumber {
+  align-self:end; justify-self:center; margin-bottom:5cqi; padding-right:2cqi;
+  font-size:min(20cqi,54px); font-weight:850; letter-spacing:-.055em; line-height:1;
+  color:#e1e5ec; background:linear-gradient(155deg,#fff 15%,#979da9 85%);
+  background-clip:text; -webkit-text-fill-color:transparent; pointer-events:none;
+}
+.chartTile:nth-child(10) .chartNumber { font-size:min(13cqi,34px); letter-spacing:-.09em }
 .tile .card .cardQuality { left:8px; bottom:9px }
-.tile .card .newBadge { top:8px; left:8px; color:#101010; background:var(--accent); font-weight:800; letter-spacing:0; border-radius:4px; padding:5px 7px }
+.tile .card .newBadge { top:0; left:0; color:#101010; background:var(--accent); font-weight:800; letter-spacing:0; border-radius:0 0 9px; padding:6px 9px; max-width:calc(100% - 47px) }
+@container (max-width:96px) {
+  .chartTile .card .newBadge { max-width:100%; font-size:8px; padding:5px }
+  #rows .chartTile:has(.newBadge) .quickSave { top:29px }
+  #rows .chartTile .card .cardQuality { left:2px }
+  #rows .chartTile .card .camBadge { font-size:8px!important; padding:3px!important }
+}
 .tile:focus-within .card .cardQuality { opacity:0 }
 .tile .card { -webkit-touch-callout:none; user-select:none }
 .tile .card img { -webkit-user-drag:none }
@@ -101,7 +113,7 @@
   #header .tools .pickTool { display:none }
   #rows .tile .card .cardQuality { left:5px; bottom:6px }
   #rows .tile .camBadge { font-size:9px!important; padding:4px 5px!important }
-  #rows .tile .card .newBadge { top:6px; left:5px; font-size:9px; padding:4px 6px }
+  .tile .card .newBadge { font-size:9px; padding:5px 6px; max-width:calc(100% - 40px) }
 }
 @keyframes kipTab { 0%{transform:scale(.83)} 55%{transform:scale(1.1)} }
 @media (max-width:620px) {

@@ -31,7 +31,7 @@ test('home and My List share an accessible remove button separate from play and 
   assert.match(card,/class="resumeInfo"[^>]*onclick="details\('tv-1'\)"/);
   assert.match(card,/class="resumeRemove" aria-label="Remove A &amp; B from Continue Watching"[^>]*onclick="forgetProgress\('tv-1',this\)"/);
   assert.match(html,/if \(progress\) return xs\.map\(resumeCard\)/);
-  assert.match(html,/cards\(matches,history\)/);
+  assert.match(html,/cards\(slice,history\)/);
 });
 test('Undo restores original order and exact progress for consecutive removals including an empty rail',()=>{
   const c=fixture();

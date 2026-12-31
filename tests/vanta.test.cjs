@@ -165,7 +165,7 @@ test('subtitle timing adjusts both ways, clamps at ten seconds, and styles persi
 
 test('toggling the timeline switches between duration and remaining, clamped at zero', () => {
   const total={setAttribute(){}};
-  const c=run('function clock(', 'video.ontimeupdate =', {user:{},video:{duration:150,currentTime:70,buffered:[]},
+  const c=run('function clock(', 'video.ontimeupdate =', {user:{},video:{duration:150,currentTime:70,buffered:[],addEventListener(){}},
     $:id=>id==='total'?total:{},seek:{style:{setProperty(){}}},sleepUntil:0,nextEpisode:null,nextBox:{},episode:'',skipBox:{}});
   c.paintTimeline(); assert.equal(total.textContent,'2:30');
   c.user.remaining=true; c.paintTimeline(); assert.equal(total.textContent,'−1:20');

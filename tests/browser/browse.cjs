@@ -44,7 +44,9 @@ async function browse(engine,phone) {
     await page.locator('#hero[data-title="tv-1"]').waitFor();
     assert.ok(await frames.nth(1).evaluate(el=>document.activeElement===el));
     assert.equal(await page.locator('.chartNumber').count(),10);
-    assert.equal(await page.locator('.wideRow .card img[loading=lazy]').count(),12);
+    const trending=page.locator('.row').filter({hasText:'Trending Series'});
+    assert.equal(await trending.locator('.card img[loading=lazy]').count(),12);
+    assert.ok(await trending.locator('.card').first().evaluate(el=>Math.abs(el.offsetWidth/el.offsetHeight-2/3)<.01));
     const first=page.locator('.chartTile .card').first();
     if(phone) {
       await first.dispatchEvent('pointerdown',{pointerType:'touch',isPrimary:true,clientX:87,clientY:560});

@@ -724,7 +724,14 @@ footer {
 footer button {
   text-decoration: underline;
 }
-body:has(dialog[open]) {
+/* Reserve exactly the system gutter, including during gate/dialog/player handoffs.
+   Overlay scrollbars consume no space. */
+html { scrollbar-gutter: stable; }
+@supports not (scrollbar-gutter:stable) {
+  html { overflow-y:scroll }
+  html:has(dialog[open], #gate:not([hidden]), #player:not([hidden])) { overflow-y:hidden }
+}
+body:has(dialog[open], #player:not([hidden])) {
   overflow: hidden;
 }
 dialog {
@@ -842,6 +849,7 @@ dialog.closing {
   padding: 12px 22px;
   font-weight: 700;
   animation: rise 0.3s;
+  pointer-events:none;
   box-shadow: 0 5px 20px #0005;
 }
 .danger {
@@ -2014,8 +2022,8 @@ header:not(.solid) { background:linear-gradient(#000b,transparent) }
 <link rel="stylesheet" href="./features/resume.css">
 </head>
 <body>
-<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><header id="header"></header><nav id="dock" aria-label="App tabs"></nav><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span>Streaming availability data provided by <a href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a>.</span><button onclick="kipBrowse.organize()">Customize Home</button><button onclick="kipUpdates.open()">What’s new</button><span id="status"></span></footer>
-<dialog id="modal"></dialog><div id="toast" class="toast" role="status" hidden></div>
+<section id="gate"><div class="brand" role="img" aria-label="Kip"></div><div id="panel"></div></section><div class="snowfall" aria-hidden="true"></div><header id="header"></header><nav id="dock" aria-label="App tabs"></nav><div id="menu" class="menu" hidden></div><main id="main"></main><footer><b>Kip</b><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span><span>Streaming availability data provided by <a href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a>.</span><span>Episode timestamps by <a href="https://introdb.app/" target="_blank" rel="noopener noreferrer">IntroDB</a>.</span><button onclick="kipBrowse.organize()">Customize Home</button><button onclick="kipUpdates.open()">What’s new</button><span id="status"></span></footer>
+<dialog id="profilePin" aria-labelledby="pinTitle"></dialog><dialog id="watchSetup" aria-labelledby="setupTitle"></dialog><dialog id="modal"></dialog><div id="toast" class="toast" role="status" hidden></div>
 <section id="player" hidden tabindex="-1" aria-label="Video player">
  <img id="still" class="art" alt=""><video id="video" playsinline crossorigin="anonymous"></video><div id="subOverlay" aria-live="polite"></div>
  <div id="sourceBox" hidden class="center stack" role="status"><h2 id="playingTitle"></h2><p></p>
@@ -2172,7 +2180,31 @@ try {
 } catch {}
 if (!Array.isArray(state?.profiles)) state = { active: 0, profiles: [] };
 let user = state.profiles[state.active] || state.profiles[0];
+// An old tab must not undo a PIN change (including on its final player save).
+let staleLocks=false;
+const profileLocks = data=>JSON.stringify(data?.profiles?.map(p=>p.pinLock).filter(Boolean) || []);
+function checkProfileLocks(raw) {
+  if (!raw?.includes('"pinLock"') && !state.profiles.some(p=>p.pinLock)) return;
+  try {
+    if (profileLocks(JSON.parse(raw))===profileLocks(state)) return;
+  } catch { return; }
+  staleLocks=true;
+  location.reload();
+}
+window.addEventListener('storage',e=>{
+  if (e.key==='vanta-1' || e.key===null) checkProfileLocks(e.newValue);
+});
+// Back/Forward cache restores the old DOM without running the startup gate.
+window.addEventListener('pagehide',e=>{
+  if (e.persisted && user?.pinLock) document.documentElement.hidden=true;
+});
+window.addEventListener('pageshow',e=>{
+  if (!e.persisted) return;
+  if (document.documentElement.hidden) return location.reload();
+  try { checkProfileLocks(localStorage.getItem('vanta-1')); } catch {}
+});
 function save() {
+  if (staleLocks) return false;
   try {
     localStorage.setItem('vanta-1', JSON.stringify(state));
     return true;
@@ -2385,7 +2417,8 @@ function restore() {
   for (const x of [...user.list, ...user.history, ...(user.favorites || []), ...(user.watched || []), ...(user.following || [])]) if (!library.has(x.key)) library.set(x.key, x);
   drawAppearance();
 }
-if (user) restore();
+// Theme the chooser without loading the previous profile's history into search.
+if (user) drawAppearance();
 const img = (path, size = 'w500') => (path ? 'https://image.tmdb.org/t/p/' + size + path : '');
 function image(x, art = false) {
   const phone = matchMedia('(max-width: 620px)').matches;
@@ -2437,13 +2470,15 @@ function metadata(x) {
   return `<div class="meta">${[rate(x), x.year, x.duration || (x.type === 'tv' ? 'TV Series' : 'Movie')].filter(Boolean).join(dot)}${x.key === dune.key ? '<span class="tag">PG-13</span>' : ''}${globalThis.kipRelease?.slot(x) || ''}</div>`;
 }
 const saved = (k) => user.list.some((x) => x.key === k);
-function listButton(k, quick = false) {
-  return `<button class="btn round${quick ? ' quickSave' : ''}" aria-pressed="${saved(k)}" data-list="${k}" title="${saved(k) ? 'Remove from' : 'Add to'} My List" aria-label="${saved(k) ? 'Remove from' : 'Add to'} My List" onclick="toggleList('${k}')">${icon(saved(k) ? 'check' : 'plus', 23)}</button>`;
+function listButton(k, quick = false, active = saved(k)) {
+  return `<button class="btn round${quick ? ' quickSave' : ''}" aria-pressed="${active}" data-list="${k}" title="${active ? 'Remove from' : 'Add to'} My List" aria-label="${active ? 'Remove from' : 'Add to'} My List" onclick="toggleList('${k}')">${icon(active ? 'check' : 'plus', 23)}</button>`;
 }
 function toggleList(k) {
-  if (saved(k)) user.list = user.list.filter((x) => x.key !== k);
-  else user.list.unshift(library.get(k));
-  save();
+  const before = user.list, item = library.get(k);
+  if (saved(k)) user.list = before.filter(x=>x.key!==k);
+  else if (item) user.list = [item,...before];
+  else return;
+  if (save()===false) { user.list=before; return; }
   document.querySelectorAll(`[data-list="${k}"]`).forEach(el => {
     const label = (saved(k) ? 'Remove from' : 'Add to') + ' My List';
     el.title = label;
@@ -2621,7 +2656,7 @@ function navButtons() {
     .filter(([id]) => id !== 'genre')
     .map(
       ([id, label]) =>
-        `<button class="${id === route ? 'active' : ''}" aria-current="${id === route ? 'page' : 'false'}" onclick="go('${id}')">${label}</button>`,
+        `<button class="${id === route ? 'active' : ''}" aria-current="${id === route ? 'page' : 'false'}" onclick="${route==='search'?'selectTab':'go'}('${id}')">${label}</button>`,
     )
     .join('');
 }
@@ -2632,13 +2667,22 @@ function appTabs(active) {
 }
 // App navigation is session-local. Never carry a query or scroll position across profiles.
 const appViews = new WeakMap();
-function selectTab(id) {
+function selectTab(id,focusQuery=false) {
   if (id!==route) {
     let views=appViews.get(user);
     if (!views) appViews.set(user,views=new Map());
-    views.set(route,{scroll:window.scrollY,query:user.saveSearches===false ? '' : $('query')?.value, shelf, resultType,sortBy,minScore,era,
-      rails:Array.from(main.querySelectorAll('.rail'),el=>[el.id,el.scrollLeft])});
-    return go(id,views.get(id));
+    const current={scroll:window.scrollY,query:user.saveSearches===false ? '' : $('query')?.value, shelf, resultType,sortBy,minScore,era,
+      rails:Array.from(main.querySelectorAll('.rail'),el=>[el.id,el.scrollLeft])};
+    if (route==='search' && user.saveSearches!==false && $('query')?.isConnected) {
+      if ($('results').getAttribute('aria-busy')==='false') current.search=searchView;
+      current.filters={genre:$('resultGenre').value,watched:$('hideSeen').getAttribute('aria-pressed'),hidden:$('filterPanel').hidden};
+    }
+    if (route==='search' && user.saveSearches===false) current.scroll=0;
+    views.set(route,current);
+    const next=views.get(id);
+    go(id,focusQuery && next ? {...next,scroll:0} : next);
+    if (focusQuery) $('query')?.focus({preventScroll:true});
+    return;
   }
   menu.hidden=true;
   window.scrollTo({top:0,behavior:reduced()?'instant':'smooth'});
@@ -2649,7 +2693,7 @@ function header() {
   document.body.classList.toggle('anime',route==='anime');
   const old = $('indicator')?.getBoundingClientRect().left;
   $('header').innerHTML =
-    `<button class="brand" aria-label="Kip home" onclick="go('home')">${kipLogo}<span>Kip</span>${route==='anime'?'<em>Anime</em>':''}</button><nav class="nav">${navButtons()}<button class="browseTab" onclick="dropdown('discovery')">Browse${icon('down', 15)}</button>${tools()}</nav><div class="tools"><button class="pickTool" aria-label="Pick for me" title="Pick a movie" onclick="movieNight()">${icon('shuffle',19)}<span>Pick for me</span></button><button class="searchTool" aria-label="Search" title="Search (/)" onclick="go('search')">${icon('search',21)}<span>Search</span><kbd>/</kbd></button>${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
+    `<button class="brand" aria-label="Kip home" onclick="${route==='search'?'selectTab':'go'}('home')">${kipLogo}<span>Kip</span>${route==='anime'?'<em>Anime</em>':''}</button><nav class="nav">${navButtons()}<button class="browseTab" onclick="dropdown('discovery')">Browse${icon('down', 15)}</button>${tools()}</nav><div class="tools"><button class="pickTool" aria-label="Pick for me" title="Pick a movie" onclick="movieNight()">${icon('shuffle',19)}<span>Pick for me</span></button><button class="searchTool" aria-label="Search" title="Search (/)" onclick="selectTab('search')">${icon('search',21)}<span>Search</span><kbd>/</kbd></button>${ib('bell', 'New releases', "dropdown('news')", 'icon bellButton', 22)}<button aria-label="Profile menu" onclick="dropdown('user')">${avatar(user)}${icon('down', 16)}</button></div>`;
   indicate(old);
   globalThis.kipFeatures?.refreshBell();
 }
@@ -2822,6 +2866,9 @@ function bindCarousel(root) {
   root.querySelector('.feature').onmouseleave = queueHero;
 }
 document.addEventListener('visibilitychange',queueHero);
+function pauseSnow() { document.body.classList.toggle('inactivePage',document.hidden); }
+document.addEventListener('visibilitychange',pauseSnow);
+pauseSnow();
 modal.addEventListener('close',queueHero);
 // A tiny, write-only canvas keeps the color wash in sync with the actual decoded
 // image, including poster fallbacks. No additional requests or CORS pixel reads.
@@ -3030,10 +3077,11 @@ function seriesFrame(x) {
 }
 function cards(xs, progress = false, ranked = false, landscape = false) {
   if (progress) return xs.map(resumeCard).join('');
+  const savedKeys = new Set(user.list.map(x=>x.key));
   return xs
     .map(
       (x, index) =>
-      `<article class="tile${ranked ? ' chartTile' : ''}" data-key="${x.key}">${ranked ? `<span class="chartNumber" aria-hidden="true">${index+1}</span>` : ''}<button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${ranked ? (index + 1) + '. ' : ''}${esc(x.title)}" onclick="details('${x.key}')">${x.poster ? (landscape ? seriesFrame(x) : image(x)) : ''}${globalThis.kipFeatures?.badge(x) || ''}${globalThis.kipRelease?.slot(x,true) || ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span></button>${listButton(x.key,true)}</article>`,
+      `<article class="tile${ranked ? ' chartTile' : ''}" data-key="${x.key}">${ranked ? `<span class="chartNumber" aria-hidden="true">${index+1}</span>` : ''}<button class="card ${!x.poster ? 'noimg' : ''}" aria-label="${ranked ? (index + 1) + '. ' : ''}${esc(x.title)}" onclick="details('${x.key}')">${x.poster ? (landscape ? seriesFrame(x) : image(x)) : ''}${globalThis.kipFeatures?.badge(x) || ''}${globalThis.kipRelease?.slot(x,true) || ''}<span class="caption"><strong>${esc(x.title)}</strong><small>${esc(x.year)} · ${x.type === 'tv' ? 'Series' : 'Movie'}</small>${rate(x)}</span></button>${listButton(x.key,true,savedKeys.has(x.key))}</article>`,
     )
     .join('');
 }
@@ -3050,7 +3098,7 @@ function expandRow(id, button) {
   }
 }
 function row(name, id, items) {
-  const wide = ['Trending Series','New Series','Top Rated Anime'].includes(name);
+  const wide = ['New Series','Top Rated Anime'].includes(name);
   return `<section class="row${id==='rail0'?' chartRow':wide?' wideRow':''}"><div class="spread rowhead"><h2>${esc(name)}</h2><div class="flex">${ib('left', 'Scroll left', `scrollRail('${id}',-1)`, 'icon', 17)}${ib('right', 'Scroll right', `scrollRail('${id}',1)`, 'icon', 17)}${id==='ongoing' ? '' : `<button class="seeAll" aria-controls="${id}" aria-expanded="false" onclick="expandRow('${id}',this)">See all</button>`}</div></div><div class="rail" id="${id}" onscroll="railState(this)">${items ? cards(items, true) : skeleton()}</div></section>`;
 }
 function railState(el) {
@@ -3293,15 +3341,15 @@ function moveSavedFirst(k) {
   motion(first,[{opacity:.6,translate:'0 12px'},{}],320);
   notify('Moved to the top of Saved');
 }
-function resultRows(items, reorder) {
+function resultRows(items, reorder, offset=0) {
   return items.map((x,i)=>{
     const genreLabel = x.genres?.map(id=>genres[id] || ({10759:'Action & Adventure',10765:'Sci-Fi & Fantasy',10768:'War & Politics'})[id]).find(Boolean);
     const description = [x.year, x.type==='tv'?'TV Series':'Movie',genreLabel].filter(Boolean).join(' · ');
-    return `<article class="catalogRecord"><button class="resultEntry" onclick="details('${x.key}')" aria-label="${esc(x.title)}">
+    return `<article class="catalogRecord" data-key="${x.key}"><button class="resultEntry" onclick="details('${x.key}')" aria-label="${esc(x.title)}">
       <span class="recordPoster">${x.poster ? image(x) : icon('collection',20)}</span>
       <span class="recordCopy"><strong>${esc(x.title)}</strong><span>${esc(description)} ${rate(x)} ${globalThis.kipRelease?.slot(x) || ''}</span></span>
       <span class="recordDescription">${esc(x.desc)}</span></button>
-      ${reorder && i ? `<button class="moveFirst" aria-label="Move ${esc(x.title)} to the top of Saved" title="Move to top" onclick="moveSavedFirst('${x.key}')">${icon('back',17)}</button>` : ''}
+      ${reorder && (i+offset) ? `<button class="moveFirst" aria-label="Move ${esc(x.title)} to the top of Saved" title="Move to top" onclick="moveSavedFirst('${x.key}')">${icon('back',17)}</button>` : ''}
       ${listButton(x.key)}</article>`;
   }).join('');
 }
@@ -3321,7 +3369,7 @@ function navigateResults(e) {
   target.focus({preventScroll:true});
   target.scrollIntoView({block:'nearest',behavior:'instant'});
 }
-function applyResults() {
+function applyResults(appending=false) {
   document.querySelectorAll('.typeSwitch button').forEach((button, i) =>
     button.setAttribute('aria-pressed', String(['all','movie','tv'][i] === resultType)));
   const list = route === 'list';
@@ -3350,7 +3398,28 @@ function applyResults() {
   $('layoutButton').hidden=history;
   results.classList.toggle('resumeGrid', history);
   results.classList.toggle('recordGrid',rows);
-  results.innerHTML = (rows ? resultRows(matches, list && shelf==='list' && !sortBy) : cards(matches,history)) || `<div class="empty">${empty}</div>`;
+  // Do not replace, refetch or animate every poster again on each new page.
+  if (!list && appending && !sortBy && results.firstElementChild?.dataset.key) {
+    const added=matches.slice(results.childElementCount);
+    if (added.length) results.insertAdjacentHTML('beforeend',rows?resultRows(added):cards(added));
+    return;
+  }
+  if (list) {
+    // Yield to input and paint between batches. Filtering or navigating invalidates the old render.
+    const ticket=Symbol();
+    results.shelfRender=ticket;
+    const reorder=shelf==='list' && !sortBy;
+    const batch=offset=>{
+      if (results.shelfRender!==ticket || !results.isConnected) return;
+      const slice=matches.slice(offset,offset+48);
+      const markup=rows ? resultRows(slice,reorder,offset) : cards(slice,history);
+      if (!offset) results.innerHTML=markup || `<div class="empty">${empty}</div>`;
+      else results.insertAdjacentHTML('beforeend',markup);
+      if (offset+48<matches.length) requestAnimationFrame(()=>batch(offset+48));
+    };
+    return batch(0);
+  }
+  results.innerHTML = (rows ? resultRows(matches,false) : cards(matches)) || `<div class="empty">${empty}</div>`;
 }
 let shelf = 'list';
 const shelves = {list:'Saved', following:'Following', history:'Continue', watched:'Watched', scenes:'Scenes'};
@@ -3434,12 +3503,12 @@ function showList() {
   applyResults();
   if (shelf==='scenes') hydrateScenes(version);
 }
-function renderSearch(items, offline = false) {
+function renderSearch(items, offline = false, appending = false) {
   resultItems = items;
   resultOffline = offline;
   $('results').setAttribute('aria-busy','false');
   $('searchMessage').innerHTML = offline ? `Showing local matches. <button onclick="search($('query')?.value.trim())">Retry online</button>` : '';
-  applyResults();
+  applyResults(appending);
 }
 function rememberQuery(q) {
   if (!q || user.saveSearches===false) return;
@@ -3470,12 +3539,19 @@ function removeQuery(index) {
 function runQuery(q) {
   clearTimeout(searchTimer);
   const value = q.trim();
-  $('query').value = value;
+  const input=$('query');
+  input.value = value;
+  $('clearSearch').hidden=!value;
+  if (!value || !compactViewport.matches) input.focus({preventScroll:true});
   rememberQuery(value);
   $('recentSlot').innerHTML = recentQueries();
+  if (searchView?.q===value) {
+    if (searchView.actor) showSearchMatches();
+    return;
+  }
   search(value);
 }
-let queryVersion = 0;
+let queryVersion = 0, searchView = null;
 function personTitles(data) {
   const credits=[...(data.cast || []),...(data.crew || []).filter(x=>['Director','Writer','Screenplay','Creator'].includes(x.job))];
   const seen=new Set();
@@ -3501,14 +3577,13 @@ function matchingPeople(matches,q) {
     return true;
   }).slice(0,5);
 }
-function showPeople(matches, q) {
+function showPeople(people, q) {
   const slot=$('searchPeople');
-  const people=matchingPeople(matches,q);
   if (!people.length) return;
-  slot.innerHTML=people.map(x=>`<button aria-pressed="false" aria-label="Credits for ${esc(x.name)}">${x.profile_path ? `<img src="${esc(img(x.profile_path,'w92'))}" alt="" onerror="this.remove()">` : ''}<span>${esc(x.name)}<small>${esc(x.known_for_department)}</small></span>${icon('right',15)}</button>`).join('');
+  slot.innerHTML=people.map(x=>`<button aria-pressed="${searchView.actor===x}" aria-label="Credits for ${esc(x.name)}">${x.profile_path ? `<img src="${esc(img(x.profile_path,'w92'))}" alt="" onerror="this.remove()">` : ''}<span>${esc(x.name)}<small>${esc(x.known_for_department)}</small></span>${icon('right',15)}</button>`).join('');
   Array.from(slot.children).forEach((button,i)=>{
     button.onclick=()=>{
-      if (button.getAttribute('aria-pressed')==='true') return search(q);
+      if (button.getAttribute('aria-pressed')==='true') return showSearchMatches();
       rememberQuery(q);
       $('recentSlot').innerHTML=recentQueries();
       for (const other of slot.children) other.setAttribute('aria-pressed',String(other===button));
@@ -3519,6 +3594,7 @@ function showPeople(matches, q) {
 }
 async function showCredits(person) {
   const n=++queryVersion;
+  if (searchView) searchView.actor=person;
   $('resultTitle').textContent=person.name;
   $('searchMessage').replaceChildren();
   $('moreResults').hidden=true;
@@ -3529,14 +3605,83 @@ async function showCredits(person) {
   try {
     const data=await api('person/'+person.id+'/combined_credits');
     if (n!==queryVersion) return;
-    renderSearch(personTitles(data).map(x=>track(x)));
+    const credits=personTitles(data).map(x=>track(x));
+    if (searchView) searchView.credits=credits;
+    renderSearch(credits);
     if (!resultItems.length) $('results').innerHTML='<div class="empty">No film or TV credits available.</div>';
   } catch {
     if (n!==queryVersion) return;
+    if (searchView) searchView.credits=null;
     renderSearch([]);
     $('results').innerHTML='<div class="empty">Couldn’t load credits. <button class="btn">Retry</button></div>';
     $('results').querySelector('button').onclick=()=>showCredits(person);
   }
+}
+function offerPage(q,page,label='Load more') {
+  const more=$('moreResults');
+  more.hidden=!page;
+  more.removeAttribute('aria-disabled');
+  more.textContent=label;
+  more.onclick=page?()=>{
+    if (!more.hasAttribute('aria-disabled')) search(q,page);
+  }:null;
+}
+function showSearchMatches() {
+  queryVersion++;
+  searchView.actor=null;
+  for (const other of $('searchPeople').children) other.setAttribute('aria-pressed','false');
+  $('resultTitle').textContent=searchView.q?'Search results':'Trending searches';
+  renderSearch(searchView.items);
+  offerPage(searchView.q,searchView.next);
+}
+function restoreSearch(view) {
+  if (view?.filters) {
+    $('resultGenre').value=view.filters.genre;
+    $('hideSeen').setAttribute('aria-pressed',view.filters.watched);
+    if (!view.filters.hidden) toggleFilters();
+  }
+  searchView=view?.search;
+  if (!searchView) return search($('query').value.trim());
+  const {q,people,actor,credits}=searchView;
+  $('clearSearch').hidden=!$('query').value;
+  $('searchStart').hidden=!!q;
+  showPeople(people,q);
+  if (!actor) return showSearchMatches();
+  if (!credits) return showCredits(actor);
+  $('resultTitle').textContent=actor.name;
+  renderSearch(credits);
+  if (!credits.length) $('results').innerHTML='<div class="empty">No film or TV credits available.</div>';
+}
+function prepareSearch(q) {
+  searchView=null;
+  globalThis.kipBrowse?.dismissPeek();
+  $('searchMessage').replaceChildren();
+  $('moreResults').hidden=true;
+  if (route==='search') {
+    $('searchPeople').replaceChildren();
+    $('clearSearch').hidden=!$('query').value;
+    $('searchStart').hidden=!!q;
+  }
+  $('resultTitle').textContent=route==='genre'?'Movies & TV Shows':q?'Search results':'Trending searches';
+  const grid=$('results');
+  $('resultCount').textContent='Searching…';
+  if (grid.getAttribute('aria-busy')==='true') return;
+  grid.setAttribute('aria-busy','true');
+  grid.classList.remove('recordGrid');
+  grid.innerHTML=skeleton();
+}
+function queueSearch(e) {
+  const input=e.target;
+  if (input!==$('query')) return;
+  clearTimeout(searchTimer);
+  const q=input.value.trim(), ticket=++queryVersion;
+  // Immediately retire old results and retry buttons, including during IME input.
+  prepareSearch(q);
+  if (e.isComposing) return;
+  if (!q) return search('');
+  searchTimer=setTimeout(()=>{
+    if (ticket===queryVersion && input===$('query')) search(q);
+  },220);
 }
 function mergeResults(previous, incoming) {
   const seen = new Set(previous.map(x=>x.key));
@@ -3545,26 +3690,10 @@ function mergeResults(previous, incoming) {
 async function search(q = '', page = 1) {
   const n = ++queryVersion, genreMode = route === 'genre';
   const more = $('moreResults');
-  const next = (label,target) => {
-    more.textContent = label;
-    more.onclick = () => search(q,target);
-    more.disabled = more.hidden = false;
-  };
-  $('searchMessage').replaceChildren();
   if (page === 1) {
-    more.hidden = true;
-    $('results').setAttribute('aria-busy','true');
-    $('resultCount').textContent = 'Searching…';
-    if (!genreMode) {
-      $('searchPeople').replaceChildren();
-      $('clearSearch').hidden=!$('query').value;
-      $('searchStart').hidden=!!q;
-    }
-    $('results').classList.remove('recordGrid');
-    $('results').innerHTML = skeleton();
-    $('resultTitle').textContent = genreMode ? 'Movies & TV Shows' : q ? 'Search results' : 'Trending searches';
+    prepareSearch(q);
   } else {
-    more.disabled = true;
+    more.setAttribute('aria-disabled','true');
     more.textContent = 'Loading…';
   }
   try {
@@ -3573,18 +3702,33 @@ async function search(q = '', page = 1) {
       api('discover/movie',{with_genres:genre,page}),api('discover/tv',{with_genres:tvGenre,page})
     ] : [api(q ? 'search/multi' : 'trending/all/week',q ? {query:q,page} : {page})]);
     if (n !== queryVersion) return;
-    if (q && !genreMode && page===1) showPeople(responses[0].results,q);
     const a = catalogItems(responses[0],genreMode ? 'movie' : null);
     const b = genreMode ? catalogItems(responses[1],'tv') : [];
     const batch = a.flatMap((x,i)=>[x,b[i]]).filter(Boolean).concat(b.slice(a.length));
-    renderSearch(mergeResults(page===1 ? [] : resultItems,batch));
-    if (responses.some(data=>page < Math.min(data.total_pages,500))) next('Load more',page+1);
-    else more.hidden = true;
+    const items=mergeResults(page===1 ? [] : resultItems,batch);
+    const next=responses.some(data=>page < Math.min(data.total_pages,500)) ? page+1 : null;
+    if (!genreMode) {
+      const people=page>1 ? searchView.people : q ? matchingPeople(responses[0].results,q)
+        .map(({id,name,profile_path,known_for_department})=>({id,name,profile_path,known_for_department})) : [];
+      searchView={q,people,items,next};
+      if (page===1) showPeople(people,q);
+    }
+    const focused=document.activeElement, grid=$('results');
+    const key=page>1 && grid.contains(focused) && focused.closest('[data-key]')?.dataset.key;
+    const previous=page>1 && focused===more ? new Set(resultItems.map(x=>x.key)) : null;
+    renderSearch(items,false,page>1);
+    offerPage(q,next);
+    if (previous || (key && !focused.isConnected)) {
+      const rows=[...grid.children];
+      const row=rows.find(el=>el.dataset.key && (key?el.dataset.key===key:!previous.has(el.dataset.key)));
+      const action=row?.querySelector(focused.matches('[data-list]')?'[data-list]':'.card,.resultEntry');
+      (action || (next?more:$('filterButton'))).focus({preventScroll:true});
+    }
   } catch {
     if (n !== queryVersion) return;
-    if (page>1) return next('Retry loading more', page);
+    if (page>1) return offerPage(q,page,'Retry loading more');
     const local = [...library.values()].filter(x =>
-      genreMode ? inGenre(x,genre) : x.title.toLowerCase().includes(q.toLowerCase()));
+      genreMode ? inGenre(x,genre) : x.title?.toLowerCase().includes(q.toLowerCase()));
     renderSearch(local, true);
   }
 }
@@ -3610,6 +3754,7 @@ function go(id,view) {
   queuePresence();
   version++;
   queryVersion++;
+  searchView=null;
   header();
   window.scrollTo(0, 0);
   $('status').textContent = '';
@@ -3621,15 +3766,15 @@ function go(id,view) {
       .map(([k,g])=>`<button class="${id === 'genre' && k == genre ? 'active' : ''}" onclick="genre=${k};go('genre')">${g}</button>`).join('');
     main.innerHTML = `<section class="page enter catalogPage" onkeydown="navigateResults(event)">
       ${id==='genre' ? `<h1>${genres[genre]}</h1><div class="chips">${genreButtons}</div>` : `
-      <div class="catalogInput" role="search">${icon('search',22)}<input class="search" id="query" type="text" role="searchbox" placeholder="Search titles, actors or directors" aria-label="Search titles" autocomplete="off" enterkeyhint="search">
-      <button id="clearSearch" hidden onclick="runQuery('');$('query').focus()" aria-label="Clear search" title="Clear search (Esc)">${icon('close',19)}</button></div>
-      <div id="searchStart"><div id="recentSlot">${recentQueries()}</div><div class="chips">${genreButtons}</div></div>
-      <div id="searchPeople" role="group" aria-label="Explore credits"></div>`}
+      <div class="catalogInput" role="search">${icon('search',22)}<input class="search" id="query" type="text" role="searchbox" placeholder="Search titles, actors or directors" aria-label="Search titles, actors or directors" autocomplete="off" enterkeyhint="search">
+      <button id="clearSearch" hidden onclick="runQuery('')" aria-label="Clear search" title="Clear search (Esc)">${icon('close',19)}</button></div>`}
       <div class="catalogBar"><div class="resultHeading"><h2 id="resultTitle"></h2><small id="resultCount" role="status"></small></div>${resultTools()}</div>${filterPanel()}
+      ${id==='search'?`<div id="searchStart"><div id="recentSlot">${recentQueries()}</div><div class="chips">${genreButtons}</div></div>
+      <div id="searchPeople" role="group" aria-label="Explore credits"></div>`:''}
       <p id="searchMessage" role="status"></p><div id="results" class="grid"></div><button class="btn" id="moreResults" hidden>Load more</button></section>`;
     if ($('query')) {
       if (view?.query) $('query').value=view.query;
-      else $('query').focus();
+      if (!view?.scroll && (!view?.query || !compactViewport.matches)) $('query').focus({preventScroll:true});
       $('query').onkeydown = e => {
         if (e.key==='Escape' && e.target.value && !e.isComposing) {
           e.preventDefault();
@@ -3640,22 +3785,10 @@ function go(id,view) {
         runQuery(e.target.value);
         if (compactViewport.matches) e.target.blur();
       };
-      $('query').oninput = (e) => {
-        queryVersion++;
-        $('clearSearch').hidden=!e.target.value;
-        $('searchPeople').replaceChildren();
-        $('moreResults').hidden = true;
-        clearTimeout(searchTimer);
-        if (!e.isComposing) searchTimer = setTimeout(() => search(e.target.value.trim()), 220);
-      };
-      $('query').oncompositionend = e=>$('query').oninput(e);
-      $('results').addEventListener('click',e=>{
-        if (!e.target.closest('.card,.resultEntry')) return;
-        rememberQuery($('query').value.trim());
-        $('recentSlot').innerHTML=recentQueries();
-      });
-    }
-    search($('query')?.value.trim() || '');
+      $('query').oninput = queueSearch;
+      $('query').addEventListener('compositionend',queueSearch);
+      restoreSearch(view);
+    } else search();
   } else if (sortBy || era || minScore) discover(version);
   else browse(version);
   if (view) {
@@ -3666,8 +3799,12 @@ function go(id,view) {
       for (const [key,left] of view.rails) if ($(key)) $(key).scrollLeft=left;
     });
   }
-  if (!$('hero')) motion(main, [{ opacity: 0.35 }, {}], 250);
-  else if(!view) motion(main, [{opacity:.5, translate:'0 6px'}, {}], 360);
+  // Animate only fresh content. Animating the persistent main while a dialog or
+  // the profile gate makes it inert can leave Chromium ignoring clicks after Back.
+  // Catalog pages already animate through .enter.
+  if ($('hero') && !view) {
+    for (const section of main.children) motion(section,[{opacity:.5,translate:'0 6px'},{}],360);
+  }
 }
 // Modal views
 function show(html, compact = false, title = null) {
@@ -3845,7 +3982,10 @@ async function details(k, selectedEpisode) {
   if (!x) return;
   const nested=modal.open && modal.classList.contains('titleSheet');
   globalThis.kipTitleView?.capture(k);
-  if (route === 'search' && !modal.open) rememberQuery($('query')?.value.trim());
+  if (route === 'search' && !modal.open) {
+    rememberQuery($('query')?.value.trim());
+    $('recentSlot').innerHTML=recentQueries();
+  }
   const previous=readTitleLink(location.href);
   if (previous!==k) {
     const fromTitle=!!(previous && modal.open && $('detailName'));
@@ -3945,6 +4085,7 @@ async function details(k, selectedEpisode) {
     if (cast.length) sections.push(['Cast',castGrid(cast)]);
     sections.push(['Details',titleFacts(x,d)+(prior ? `<button class="forget" onclick="forgetProgress('${k}')">Remove from Continue Watching</button>` : '')]);
     $('extra').innerHTML = detailSections(sections);
+    bindCastRoles(cast);
     if (!selectedEpisode && history.state?.tab) {
       const tab=Array.from(modal.querySelectorAll('.titleTabs button')).find(t=>t.textContent===history.state.tab);
       if (tab) switchDetail(tab);
@@ -3989,7 +4130,7 @@ function exploreCast(index) {
   const tab=grid && $(grid.closest('[role="tabpanel"]')?.getAttribute('aria-labelledby'));
   if (!tab) return;
   switchDetail(tab);
-  const person=grid.children[index];
+  const person=grid.querySelectorAll('.person')[index];
   if (person) {
     person.focus({preventScroll:true});
     if (person.getAttribute('aria-expanded')!=='true') person.click();
@@ -4000,9 +4141,28 @@ function exploreCast(index) {
   }
 }
 function castGrid(cast) {
-  return `<div class="cast">${cast.map(a=>`<button class="person" aria-expanded="false" aria-controls="filmography" aria-label="More with ${esc(a.name)}" onclick="castTitles(${Number(a.id)},this)">
-    <span class="portrait">${esc(a.name?.[0])}${a.profile_path ? `<img loading="lazy" src="${img(a.profile_path,'w185')}" alt="" onerror="this.remove()">` : ''}</span>
-    ${esc(a.name)}<small>${esc(a.character)}</small></button>`).join('')}</div><section id="filmography" hidden></section>`;
+  return `<div class="cast">${cast.map((a,i)=>`<div class="castMember">
+    <button class="person" aria-expanded="false" aria-controls="filmography" aria-label="More with ${esc(a.name)}" onclick="castTitles(${Number(a.id)},this)">
+      <span class="portrait">${esc(a.name?.[0])}${a.profile_path ? `<img loading="lazy" src="${esc(img(a.profile_path,'w185'))}" alt="" onerror="this.remove()">` : ''}</span>
+      ${esc(a.name)}</button>
+    ${typeof a.character==='string' && a.character.trim() ? `<button class="castRole" aria-label="Show role for ${esc(a.name)}" aria-expanded="false" aria-controls="role${i}">Show role</button><small id="role${i}" aria-live="polite"></small>` : ''}
+    </div>`).join('')}</div><section id="filmography" hidden></section>`;
+}
+function bindCastRoles(cast) {
+  // Keep roles out of the markup and accessibility tree until this person is revealed.
+  modal.querySelectorAll('.castMember').forEach((member,i)=>{
+    const button=member.querySelector('.castRole');
+    if (!button) return;
+    const {name,character}=cast[i];
+    button.onclick=()=>{
+      const open=button.getAttribute('aria-expanded')!=='true';
+      button.setAttribute('aria-expanded',String(open));
+      button.textContent=open?'Hide role':'Show role';
+      button.setAttribute('aria-label',button.textContent+' for '+name);
+      member.querySelector('small').textContent=open?character:'';
+      if (open) member.scrollIntoView({block:'nearest',behavior:reduced()?'instant':'smooth'});
+    };
+  });
 }
 function detailSections(sections) {
   if (sections.length===1) return sections[0][1];
@@ -4265,6 +4425,10 @@ async function episodeDrawer() {
   episodes(x.key,$('playerEpisodes').dataset.season,true);
 }
 // Profile gate and launch choreography
+let resolveProfileTools;
+const profileTools = new Promise(resolve=>{resolveProfileTools=resolve});
+const requestPin = (profile,action)=>profileTools.then(tools=>tools.pin(profile,action));
+document.querySelector('body > footer').inert=true;
 $('gate').querySelector('.brand').innerHTML = kipLogo;
 const tabIcon = document.createElement('link');
 tabIcon.rel = 'icon';
@@ -4281,6 +4445,13 @@ function motion(el, frames, duration = 420, delay = 0, fill = 'backwards') {
     return el.animate(frames, { duration, delay, fill, easing: 'cubic-bezier(.2,.72,.24,1)' });
 }
 function present(html) {
+  if (gate.hidden && user?.pinLock) {
+    // Offline search uses this map. Keep only public starter titles when relocking.
+    library.clear();
+    fallback.forEach(x=>library.set(x.key,x));
+    pendingResumeUndo?.close();
+    globalThis.kipBrowse?.dismissPeek();
+  }
   modal.close();
   menu.hidden = true;
   gate.hidden = false;
@@ -4288,7 +4459,7 @@ function present(html) {
   gate.scrollTop = 0;
   document.body.classList.remove('anime');
   document.title = 'Kip — Profiles';
-  main.inert = $('header').inert = true;
+  main.inert = $('header').inert = $('dock').inert = document.querySelector('body > footer').inert = true;
   panel.innerHTML = html;
   motion(panel, [{ opacity: 0, transform: 'translateY(14px)' }, {}], 550);
   panel
@@ -4297,11 +4468,12 @@ function present(html) {
 }
 function profiles(edit = false) {
   present(
-    `<h1>${edit ? 'Manage profiles' : 'Who’s watching?'}</h1><div class="faces">${state.profiles.map((u, i) => `<button onclick="${edit ? 'editProfile' : 'launch'}(${i},this)">${avatar(u)}${edit ? '<span class="pen">✎</span>' : ''}${esc(u.name)}</button>`).join('')}<button class="add" onclick="editProfile(-1)"><span class="avatar">${icon('plus')}</span>Add profile</button></div><button class="btn" onclick="profiles(${!edit})">${edit ? 'Done' : 'Manage profiles'}</button>`,
+    `<h1>${edit ? 'Manage profiles' : 'Who’s watching?'}</h1><div class="faces">${state.profiles.map((u, i) => `<button onclick="${edit ? 'editProfile' : 'launch'}(${i},this)">${avatar(u)}${u.pinLock?'<span class="lockBadge" role="img" aria-label="PIN protected">'+icon('lock',16)+'</span>':''}${edit ? '<span class="pen">✎</span>' : ''}${esc(u.name)}</button>`).join('')}<button class="add" onclick="editProfile(-1)"><span class="avatar">${icon('plus')}</span>Add profile</button></div><button class="btn" onclick="profiles(${!edit})">${edit ? 'Done' : 'Manage profiles'}</button>`,
   );
 }
-function editProfile(i) {
+async function editProfile(i) {
   const u = state.profiles[i] || makeProfile('', 0);
+  if (u.pinLock && !await requestPin(u)) return;
   let photo = +u.photo || 0;
   present(`<h1>${i < 0 ? 'Create your profile' : 'Edit profile'}</h1><p>Choose an avatar and enter your name.</p>
  <div class="faces">${faces.map((name, n) => `<button aria-label="${name}" aria-pressed="${n === photo}" class="${n === photo ? 'selected' : ''}">${avatar({ photo: n })}</button>`).join('')}</div>
@@ -4334,6 +4506,7 @@ function editProfile(i) {
     u.name = input.value.trim();
     u.photo = photo;
     if (i < 0) {
+      u.setupPending=true;
       state.profiles.push(u);
       launch(state.profiles.length - 1, panel.querySelector('.selected'));
     } else {
@@ -4342,7 +4515,9 @@ function editProfile(i) {
     }
   };
 }
-function deleteUser(i) {
+async function deleteUser(i) {
+  const u = state.profiles[i];
+  if (u.pinLock && !await requestPin(u)) return;
   present(
     `<h1>Delete ${esc(state.profiles[i].name)}?</h1><p>Their watchlist and viewing history will be permanently deleted.</p><div class="faces"><button onclick="profiles(true)">Cancel</button><button class="btn danger" id="confirmDelete">Delete profile</button></div>`,
   );
@@ -4356,6 +4531,8 @@ function deleteUser(i) {
 }
 async function launch(i, el) {
   if (gate.inert) return;
+  const profile=state.profiles[i];
+  if (profile.pinLock && !await requestPin(profile)) return;
   gate.inert = true;
   sortBy = minScore = era = 0;
   state.active = i;
@@ -4364,12 +4541,14 @@ async function launch(i, el) {
   restore();
   preferredSubLang = trackLanguage(user.subtitleLanguage || 'en');
   save();
+  const firstRun=user.setupPending;
+  if (firstRun) await watchSetup();
   const from = el.querySelector('.avatar').getBoundingClientRect();
   go('home');
   if (!installedApp) loadFeature();
   const dest = document.querySelector('.tools .avatar'),
     to = dest.getBoundingClientRect();
-  if (!reduced() && !(readTitleLink(location.href) && location.hash.startsWith('#from='))) {
+  if (!firstRun && !reduced() && !(readTitleLink(location.href) && location.hash.startsWith('#from='))) {
     // A single shared-avatar move hands the profile off to the navigation bar.
     const fly = document.createElement('div');
     fly.className = 'fly';
@@ -4395,8 +4574,9 @@ async function launch(i, el) {
   gate.getAnimations().forEach((a) => a.cancel());
   panel.getAnimations().forEach((a) => a.cancel());
   panel.replaceChildren();
-  main.inert = $('header').inert = false;
+  main.inert = $('header').inert = $('dock').inert = document.querySelector('body > footer').inert = false;
   if (readTitleLink(location.href)) openTitleLink();
+  else if (firstRun) queueHero();
   else globalThis.kipUpdates?.prompt();
 }
 
@@ -4465,6 +4645,7 @@ function savePreference() {
   }
 }
 function drawAppearance() {
+  document.body.classList.toggle('seasonOff',user.christmas===false);
   document.body.dataset.theme = user.theme || 'original';
   document.body.dataset.posters = user.posterSize || 'standard';
   document.body.classList.toggle('reduce',!!user.reduce);
@@ -4506,7 +4687,7 @@ function changePreference(control) {
   if (key==='subtitleLanguage') preferredSubLang = value;
   if (key==='saveSearches' && !value && typeof appViews!=='undefined') appViews.delete(user);
   if (key==='reduce') motionState();
-  if (key==='reduce' || key==='slideshow' || key==='posterSize' || key==='saveSearches') syncBrowsing();
+  if (key==='christmas' || key==='reduce' || key==='slideshow' || key==='posterSize' || key==='saveSearches') syncBrowsing();
   if (key.startsWith('caption')) {
     if (key==='captionBack') user.darkCaptions = Number(value)>=.88;
     const demo = $('captionDemo');
@@ -4535,6 +4716,7 @@ function motionState() {
 }
 function appearancePrefs() {
   return `<div class="themeGrid" role="group" aria-label="Theme">${Object.entries(themes).map(([id,name])=>themeCard(id,name)).join('')}</div>` +
+    prefSwitch('christmas','Christmas theme',user.christmas!==false,'Snow, frosted edges and a little holiday hat.') +
     prefSelect('posterSize','Poster size',user.posterSize || 'standard',[['small','Small'],['standard','Standard'],['large','Large']]) +
     '<p id="motionNote" hidden>Motion is reduced. The intro, automatic rotation and trailers are paused.</p>' +
     prefSwitch('intro','Play startup intro',user.intro!==false) +
@@ -4560,9 +4742,49 @@ function subtitlePrefs() {
     prefSelect('subtitleLanguage','Preferred language',lang,languageChoices(lang)) + captionControls() +
     '<p class="prefNote">Position applies to Kip subtitles. Native tracks may use device styling. Adjust timing from the player.</p>';
 }
+const soundModes=[
+  ['original','Original','Keep the original mix.'],
+  ['dialogue','Dialogue boost','Bring speech forward and soften low rumble.'],
+  ['balanced','Balanced','Even out quiet scenes and loud transitions.'],
+  ['night','Night','Lift quiet lines and soften explosions.']
+];
+function activeSound(profile,hour=new Date().getHours()) {
+  if (profile.autoNight && isNightHour(hour)) return 'night';
+  return soundModes.find(([id])=>id===profile.smartMode)?.[0] || 'original';
+}
+function isNightHour(hour=new Date().getHours()) {
+  return hour>=22 || hour<7;
+}
+function nextSoundChange(now) {
+  const boundary=new Date(now), h=now.getHours();
+  // Local calendar time also handles the spring and autumn clock changes.
+  boundary.setHours(h<7?7:h<22?22:31,0,0,0);
+  return boundary-now;
+}
+function nightSwitch() {
+  return prefSwitch('autoNight','Auto Night',user.autoNight,'Use Night from 10 PM to 7 AM, local time.');
+}
+async function watchSetup() {
+  const profile=user;
+  if (await profileTools.then(tools=>tools.setup(profile))) {
+    preferredSubLang = trackLanguage(profile.subtitleLanguage || 'en');
+    if (modal.open && $('prefBody')) {
+      openPreference('audio');
+      $('prefBody').querySelector('.prefAction')?.focus({preventScroll:true});
+    }
+  }
+}
+async function managePin(action) {
+  if (await requestPin(user,action) && modal.open && $('prefBody')) {
+    openPreference('profile');
+    $('prefBody').querySelector('.prefAction')?.focus({preventScroll:true});
+  }
+}
 function audioPrefs() {
   const lang = trackLanguage(user.audioLanguage || 'en');
-  return prefSwitch('cinemaAudio','Cinema audio',user.cinemaAudio,'Add theater reverb to the soundtrack. Dialogue stays at its original level.') +
+  return '<button class="prefAction" onclick="watchSetup()">Playback setup</button>' +
+    prefSelect('smartMode','Smart volume',user.smartMode||'original',soundModes,'Dialogue boosts speech. Balanced smooths volume changes. Night reduces peaks.') + nightSwitch() +
+    prefSwitch('cinemaAudio','Cinema audio',user.cinemaAudio,'Add theater reverb to the soundtrack.') +
     prefSelect('cinemaMix','Reverb strength',soundMix(),[[.6,'Subtle'],[1,'Theater'],[1.2,'Immersive']],'',true) +
     prefSelect('audioLanguage','Audio language',lang,languageChoices(lang),'Used when the stream offers it.') +
     `<label class="prefRow">Default volume<span class="prefVolume"><input type="range" aria-label="Default volume" name="volume" min="0" max="1" step=".01" value="${user.volume}" data-number oninput="$('prefVolume').textContent=Math.round(this.value*100)+'%'" onchange="changePreference(this)"><output id="prefVolume">${Math.round(user.volume*100)}%</output></span></label>`;
@@ -4581,8 +4803,8 @@ function applyProfileAction(profile,action) {
   }
   if (action==='bookmarks') profile.bookmarks=[];
   if (action==='preferences') {
-    for (const key of ['intro','slideshow','trailers','posterSize','saveSearches','remaining','autoNext','hideSpoilers','fitMode','qualityHeight','audioLanguage',
-      'captionsOff','subtitleLanguage','captionSize','darkCaptions','captionFont','captionColor','captionEdge','captionPosition','captionBack','captionWeight','cinemaAudio','cinemaMode','cinemaScene','cinemaScreenSize','cinemaMix','cinemaView','cinemaSpill','cinemaAmbilight','cinemaScreenFill']) delete profile[key];
+    for (const key of ['christmas','intro','slideshow','trailers','posterSize','saveSearches','remaining','autoNext','hideSpoilers','fitMode','qualityHeight','audioLanguage',
+      'captionsOff','subtitleLanguage','captionSize','darkCaptions','captionFont','captionColor','captionEdge','captionPosition','captionBack','captionWeight','autoNight','smartMode','cinemaAudio','cinemaMode','cinemaScene','cinemaScreenSize','cinemaMix','cinemaView','cinemaSpill','cinemaAmbilight','cinemaScreenFill']) delete profile[key];
     const {theme,rate,volume,reduce} = makeProfile(profile.name,profile.photo);
     Object.assign(profile,{theme,rate,volume,reduce});
   }
@@ -4593,6 +4815,9 @@ function profilePrefs() {
     searches:user.recentSearches?.length, bookmarks:user.bookmarks?.length, preferences:true,
   };
   return `<button class="prefUser" onclick="profiles(true)">${avatar(user)}<span>${esc(user.name)}<small>Manage profiles</small></span>${icon('right',18)}</button>` +
+    `<div class="prefRow pinPrefs">${prefLabel('Profile PIN',user.pinLock?'Protected on this device. Your PIN is excluded from backups.':'Ask for a PIN when opening this profile on this device.')}<div>
+      <button class="prefAction" onclick="managePin('set')">${user.pinLock?'Change':'Create'} PIN</button>
+      ${user.pinLock?`<button class="prefAction" onclick="managePin('remove')">Remove PIN</button>`:''}</div></div>` +
     prefSwitch('saveSearches','Remember searches',user.saveSearches!==false,'Show the last six searches on this device.') +
     Object.entries(profileActions).map(([key,[name]])=>`<div class="prefRow">${name}<button class="prefAction" aria-label="${key==='preferences'?name:'Clear '+name.toLowerCase()}" onclick="confirmPreference('${key}')" ${enabled[key]?'':'disabled'}>${key==='preferences'?'Reset':'Clear'}</button></div>`).join('') +
     (globalThis.kipFeatures?.backupUI() || '') + '<p class="prefNote">Settings and viewing data are saved locally for this profile in this browser.</p>';
@@ -4680,6 +4905,7 @@ function resetMedia() {
   session++;
   loadAttempt++;
   refreshedStreams = false;
+  globalThis.kipMarkers?.clear();
   nextEpisode = null;
   suppressNext = false;
   options.hidden = nextBox.hidden = $('buffer').hidden = true;
@@ -5080,6 +5306,7 @@ function playbackPosition(item, ep, prior, fromBeginning) {
   const time = !fromBeginning && (prior?.episode || '') === code ? prior?.time || 0 : 0;
   return { code, time };
 }
+let playerOpener;
 function start(k, ep, fromBeginning = false) {
   globalThis.kipBrowse?.dismissPeek();
   pauseHero();
@@ -5087,7 +5314,10 @@ function start(k, ep, fromBeginning = false) {
   styleCaptions();
   sleepPaused = false;
   if (sleepUntil === -1) clearSleep();
-  if (player.hidden) returnTo = modal.open;
+  if (player.hidden) {
+    returnTo = modal.open;
+    if (!returnTo) playerOpener = document.activeElement;
+  }
   else record();
   resetMedia();
   detailId++;
@@ -5099,7 +5329,7 @@ function start(k, ep, fromBeginning = false) {
   const [season, num] = episode.split('x');
   player.hidden = false;
   queuePresence();
-  document.body.style.overflow = 'hidden';
+
   try {
     const m = user.fitMode || 'contain';
     player.classList.toggle('video-fill', m === 'cover' || m === 'fill');
@@ -5107,7 +5337,7 @@ function start(k, ep, fromBeginning = false) {
     video.style.objectFit = m === 'cover' || m === 'fill' ? 'cover' : m === 'stretch' ? 'fill' : 'contain';
   } catch {}
 
-  player.focus();
+  player.focus({preventScroll:true});
   main.inert = $('header').inert = true;
 
   // Backdrop + spinner immediately (hide old no-source screen)
@@ -5147,7 +5377,7 @@ function start(k, ep, fromBeginning = false) {
       ${ib('settings','Settings',"playerOptions('settings')")}
       ${ib('full','Fullscreen','full()')}
     </div>`;
-  video.volume = user.volume;
+  video.volume = Number.isFinite(user.volume) ? Math.min(1,Math.max(0,user.volume)) : .8;
   video.muted = false;
   video.onvolumechange();
   seek.value = 0;
@@ -5156,6 +5386,7 @@ function start(k, ep, fromBeginning = false) {
   updateFull();
   wake();
   loadStreamsForCurrent(session);
+  if (episode) globalThis.kipMarkers?.load(current.id,Number(season),Number(num));
   syncCinemaAudio();
 }
 
@@ -5204,6 +5435,7 @@ async function loadStreamsForCurrent(id, refresh = false) {
   }
 }
 function sourceProblem(title,message,unreleased=false) {
+  nextBox.hidden=true;
   $('buffer').hidden = true;
   $('still').hidden = $('sourceBox').hidden = false;
   $('playingTitle').textContent = title;
@@ -5359,7 +5591,23 @@ function soundMix() {
 function syncCinemaAudio() {
   const enabled = !player.hidden && !!user.cinemaAudio;
   $('cinemaAudioBtn')?.setAttribute('aria-pressed',String(enabled));
+  window.kipVolume?.(player.hidden?'original':activeSound(user));
   window.kipAudio?.(enabled,soundMix());
+}
+function selectSound(id) {
+  if (id==='auto') user.autoNight=!user.autoNight;
+  else {
+    if (!soundModes.some(([mode])=>mode===id)) return;
+    if (user.autoNight && isNightHour()) {
+      if (id==='night') return; // Don't overwrite the saved daytime mode.
+      user.autoNight=false;
+      notify('Auto Night turned off for this profile');
+    }
+    user.smartMode=id;
+  }
+  syncCinemaAudio();
+  save();
+  playerOptions('volumeMode',true);
 }
 function toggleCinemaAudio() {
   user.cinemaAudio = !user.cinemaAudio;
@@ -5381,6 +5629,7 @@ function setVideoFit(mode) {
 
 function loadVideo(url, isHls = false, source = null) {
   const attempt = ++loadAttempt;
+  $('upNext').hidden=true;
   if(source) { delete source.playingHeight; delete source.manifestHeight; source.qualityLabel=''; source.qualityEvidence='provider'; }
   video.onerror = null;
   $('sourceBox').hidden = true;
@@ -5843,11 +6092,25 @@ function paintTimeline() {
   elapsed.ariaLabel = 'Jump to time · ' + elapsed.textContent;
   $('total').textContent = user.remaining ? '−' + clock(Math.max(0,d-t)) : clock(d);
   $('total').setAttribute('aria-label',(user.remaining ? 'Remaining time ' : 'Duration ') + $('total').textContent + '. Switch time display');
-  const show = sleepUntil !== -1 && nextEpisode && d && d - t <= Math.min(25, d * 0.18) && !suppressNext && options.hidden;
-  if (show && nextBox.hidden)
-    nextBox.innerHTML = `<small>${shouldAutoplay(nextEpisode, localDay()) ? 'PLAYS NEXT' : 'UP NEXT'} · S${nextEpisode.code.replace('x',' E')}</small><b>${user.hideSpoilers?'Next episode':esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="advance()">${icon('play', 17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
-  nextBox.hidden = !show;
-
+  const segment = episode && currentSegment();
+  const intro = segment==='intro';
+  const credits = segment==='outro' && sleepUntil!==-1 && nextEpisode?.released && !suppressNext;
+  if ((intro || credits) && (nextBox.hidden || nextBox.dataset.segment!==segment)) {
+    nextBox.dataset.segment=segment;
+    nextBox.innerHTML=intro ? '<button class="btn primary" onclick="skipOpening()">Skip intro '+icon('next',17)+'</button>' :
+      `<small>UP NEXT · S${nextEpisode.code.replace('x',' E')}</small><b>${user.hideSpoilers?'Next episode':esc(nextEpisode.name)}</b><div class="spread"><button class="btn primary" onclick="if(currentSegment()==='outro' && sleepUntil!==-1 && !suppressNext) advance()">${icon('play',17)}Next episode</button><button onclick="suppressNext=nextBox.hidden=true">Dismiss</button></div>`;
+  }
+  nextBox.hidden = !(intro || credits);
+}
+function currentSegment() {
+  if (player.hidden || !episode || localFilename || !options.hidden || sleepPaused || video.error || video.seeking || !$('sourceBox').hidden) return '';
+  return globalThis.kipMarkers?.active(video.currentTime,video.duration);
+}
+function skipOpening() {
+  if (currentSegment()!=='intro') return;
+  video.currentTime=kipMarkers.introEnd();
+  nextBox.hidden=true;
+  player.focus();
 }
 // An estimate at the current playback speed. Never guess an end for a live stream.
 function finishMinute(duration, position, rate, now) {
@@ -5866,6 +6129,9 @@ function updateFinish() {
   if (!options.hidden && options.dataset.kind === 'jump' && $('jumpEstimate'))
     $('jumpEstimate').textContent = label.hidden ? '' : label.textContent + ' at ' + video.playbackRate + '×';
 }
+// Drop prompts immediately when leaving a cut, even when the player is paused.
+for (const event of ['seeking','emptied','error','loadstart']) video.addEventListener(event,()=>{nextBox.hidden=true});
+for (const event of ['seeked','durationchange']) video.addEventListener(event,()=>{if(!player.hidden) paintTimeline()});
 video.ontimeupdate = () => {
   if (player.hidden) return;
   paintTimeline();
@@ -6048,7 +6314,7 @@ function playerOptions(kind, refresh = false) {
     const link = action.startsWith('playerOptions(');
     const parts = link ? label.split(' · ') : [label];
     const glyph = kind === 'settings' && ({
-      'Cinema audio':'waveform', Speed:'speed', Quality:'levels', 'Picture size':'display',
+      'Smart volume':'levels', 'Cinema audio':'waveform', Speed:'speed', Quality:'levels', 'Picture size':'display',
       Servers:'server', 'Sleep timer':'moon', 'Scene bookmarks':'bookmark','Jump to time':'clock',
       'Autoplay next episode':'next', 'Audio & subtitles':'cc', 'Open video file':'collection',
     })[parts[0]];
@@ -6058,7 +6324,10 @@ function playerOptions(kind, refresh = false) {
     }
     return `<button class="${on ? 'chosen' : ''}" onclick="${action}">${lead}${esc(parts[0])}${parts[1] ? `<span class="optionValue">${esc(parts[1])}</span>` : ''}${link ? icon('right',16) : on ? icon('check',16) : ''}</button>`;
   };
-  if (kind === 'tracks') {
+  if (kind==='volumeMode') {
+    options.innerHTML='<b>Smart volume</b>'+soundModes.map(([id,name])=>item(name,"selectSound('"+id+"')",activeSound(user)===id)).join('')+
+      '<hr>'+item('Auto Night · 10 PM – 7 AM',"selectSound('auto')",!!user.autoNight);
+  } else if (kind === 'tracks') {
     const os = window.__subTracks || [];
     const subs = Array.from(video.textTracks);
     const useHlsAudio = !!(hls && hls.audioTracks?.length);
@@ -6163,6 +6432,7 @@ function playerOptions(kind, refresh = false) {
   } else {
     options.innerHTML =
       `<div class="playbackHeading"><b>Playback</b><button aria-label="Close settings" onclick="options.hidden=true;player.focus();wake()">${icon('close',17)}</button></div>` +
+      item('Smart volume · '+soundModes.find(([id])=>id===activeSound(user))[1],"playerOptions('volumeMode')") +
       item('Cinema audio', 'toggleCinemaAudio()', !!user.cinemaAudio) +
       item('Speed · ' + user.rate + '×', "playerOptions('speed')") +
       item('Quality · ' + (user.qualityHeight===0?'Auto':user.qualityHeight?user.qualityHeight+'p':'Highest'), "playerOptions('quality')") +
@@ -6204,11 +6474,16 @@ function exitPlayer() {
   if (document.fullscreenElement) document.exitFullscreen();
   queuePresence();
   resetMedia();
-  document.body.style.overflow = '';
+
   main.inert = $('header').inert = false;
   refreshWatching();
   if (returnTo) details(current.key);
-  else queueHero();
+  else {
+    const previous = playerOpener?.isConnected ? playerOpener : document.querySelector('#hero .primary');
+    previous?.focus({preventScroll:true});
+    queueHero();
+  }
+  playerOpener = null;
 }
 function refreshWatching() {
   if (route === 'list') applyResults();
@@ -6266,7 +6541,7 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (modal.open) return;
+  if (modal.open || $('watchSetup')?.open || $('profilePin')?.open) return;
   if (e.key === ',' && !editing) {
     e.preventDefault();
     settings();
@@ -6274,11 +6549,11 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     if (!menu.hidden) menu.hidden = true;
-    else if (route === 'search') go('home');
+    else if (route === 'search') selectTab('home');
   }
   if (e.key === '/' && !editing) {
     e.preventDefault();
-    go('search');
+    selectTab('search',true);
   }
 });
 // Resolve the editorial feature independently of the rotating weekly charts.
@@ -6324,17 +6599,18 @@ new MutationObserver((records) => {
         reveal.unobserve(n);
         n.querySelectorAll('.row,.tile').forEach((el) => reveal.unobserve(el));
       }
+    let order=0;
     for (const n of m.addedNodes)
       if (n.nodeType === 1) {
         const selector = '.row,.grid>.tile';
         if (n.matches(selector)) reveal.observe(n);
         n.querySelectorAll(selector).forEach((el) => reveal.observe(el));
-        if (!installedApp && n.matches('.tile'))
+        if (!installedApp && !reduced() && order<12 && n.matches('.tile'))
           motion(
             n,
             [{ opacity: 0, translate: '0 10px' }, {}],
             440,
-            Math.min(7, [...m.addedNodes].indexOf(n)) * 34,
+            Math.min(7, order++) * 34,
           );
       }
   }
@@ -6464,6 +6740,10 @@ startup();
 <script type="module">
   import { attachCinemaAudio } from './cinema/cinema-audio.ts';
 
+  import { markerService } from './features/markers.mjs';
+  window.kipMarkers=markerService(api,paintTimeline);
+  import { installProfileTools } from './features/profile.mjs';
+  resolveProfileTools(installProfileTools({$,esc,icon,kipLogo,save,motion,trackLanguage,languageChoices,soundModes}));
   import { installPersonal } from './features/personal.mjs';
   import { installAvailability } from './features/availability.mjs';
   import { installBrowse } from './features/browse.mjs';
@@ -6494,12 +6774,37 @@ startup();
     canPrompt:()=>gate.hidden && player.hidden && !modal.open && !readTitleLink(location.href)});
   if (user && gate.hidden) kipUpdates.prompt();
 
-  let audio;
+  let audio, nativeNotice=false;
+  // A media element cannot detach from Web Audio. On native-only HLS devices
+  // preserve system playback across all server swaps, including file → HLS.
+  function needsNativeSound() {
+    if (!video.canPlayType('application/vnd.apple.mpegurl') || window.Hls?.isSupported()) return false;
+    if (!nativeNotice) notify('Using device audio. Sound effects are unavailable with native HLS.');
+    nativeNotice=true;
+    return true;
+  }
   window.kipAudio = (enabled, mix) => {
     if (!enabled) return audio?.setPreset(null);
+    if (needsNativeSound()) return;
     audio ??= attachCinemaAudio(document.getElementById('video'), notify);
     audio.setMix(mix);
     audio.setPreset('imax');
   };
+  let nightTimer;
+  window.kipVolume=mode=>{
+    clearTimeout(nightTimer);
+    if (mode!=='original' && !needsNativeSound()) audio ??= attachCinemaAudio(document.getElementById('video'), notify);
+    audio?.setMode(mode);
+    if (!player.hidden && user.autoNight) {
+      nightTimer=setTimeout(syncCinemaAudio,nextSoundChange(new Date())+100);
+    }
+  };
+  function resumeSound() {
+    if (document.hidden || player.hidden) return;
+    syncCinemaAudio();
+    audio?.unlock();
+  }
+  document.addEventListener('visibilitychange',resumeSound);
+  window.addEventListener('pageshow',resumeSound);
   if (!player.hidden) syncCinemaAudio();
 </script></body></html>

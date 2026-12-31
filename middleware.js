@@ -6,6 +6,7 @@ export function middleware(context) {
   // Vercel Git builds may still detect this EdgeOne file. Let vercel.json route there.
   if (!context.request) return;
   const incoming = new URL(context.request.url);
+  if (incoming.pathname === '/episode-markers') return context.rewrite('https://api.introdb.app/segments' + incoming.search);
   if (incoming.pathname !== "/api" && !incoming.pathname.startsWith("/api/")) {
     return context.next();
   }
@@ -17,4 +18,4 @@ export function middleware(context) {
   return context.rewrite(upstream.href);
 }
 
-export const config = { matcher: ["/api", "/api/:path*"] };
+export const config = { matcher: ["/episode-markers", "/api", "/api/:path*"] };

@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/episode-markers", "destination": "https://api.introdb.app/segments" },
     {
       "source": "/api/:path*",
       "destination": "https://movies.go.altare.global/api/:path*"

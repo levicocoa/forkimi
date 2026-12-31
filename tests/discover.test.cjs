@@ -64,6 +64,48 @@ test('a stale credits response cannot replace a later search or selection',async
   assert.equal(rendered[0][0].id,10);
 });
 
+test('cast aliases stay out of markup and are revealed only for the chosen performer',()=>{
+  const cast=[{id:1,name:'First',character:'Secret / Other <alias>'},{id:2,name:'Second',character:'Twist'}];
+  const members=cast.map(()=>{
+    const button={getAttribute(k){return this[k]},setAttribute(k,v){this[k]=v}};
+    return {button,label:{textContent:''},scrollIntoView(){},querySelector(k){return k==='small'?this.label:button}};
+  });
+  const c=vm.createContext({esc:String,reduced:()=>true,modal:{querySelectorAll:()=>members}});
+  vm.runInContext(block('function castGrid(', 'function detailSections('),c);
+  const grid=c.castGrid(cast);
+  assert.doesNotMatch(grid,/Secret|alias|Twist/);
+  assert.match(grid,/More with First/);
+  c.bindCastRoles(cast);
+  assert.equal(members[0].label.textContent,'');
+  members[0].button.onclick();
+  assert.equal(members[0].label.textContent,cast[0].character);
+  assert.equal(members[1].label.textContent,'');
+  members[0].button.onclick();
+  assert.equal(members[0].label.textContent,'');
+});
+
+test('typing retires old results immediately and ignores queued work from a prior query or detached field',()=>{
+  const calls=[],pending=[];
+  const {c,nodes}=setup({route:'search',searchTimer:0,clearTimeout(){},setTimeout:fn=>pending.push(fn),search:q=>calls.push(q)});
+  nodes.searchPeople={replaceChildren(){}};
+  nodes.searchStart={};nodes.clearSearch={};
+  nodes.results.setAttribute=(k,v)=>{nodes.results[k]=v};
+  nodes.results.getAttribute=k=>nodes.results[k];
+  nodes.results.innerHTML='old title';
+  for(const value of ['One','Two']) {
+    nodes.query.value=value;
+    c.queueSearch({target:nodes.query});
+  }
+  assert.equal(nodes.results.innerHTML,'');
+  assert.equal(nodes.results['aria-busy'],'true');
+  pending.forEach(fn=>fn());
+  assert.deepEqual(calls,['Two']);
+  c.queueSearch({target:nodes.query});
+  nodes.query={value:'Another page'};
+  pending.at(-1)();
+  assert.deepEqual(calls,['Two']);
+});
+
 test('filters combine TV genre mapping, watched history and rating without mutating results',()=>{
   const {c,nodes}=setup({minScore:7,user:{watched:[{key:'a'}]}});
   const items=[['movie','a',28,7],['tv','b',10759,8],['movie','c',28,6],['movie','d',18,9]]

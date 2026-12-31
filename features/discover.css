@@ -1,5 +1,7 @@
 /* Search, genre browsing and My List share a compact results toolbar. */
 .catalogPage { --muted:#b4b4bc; --edge:#ffffff20; --surface:#ffffff0a; }
+.catalogPage.enter:has(#query) { animation:fade .25s var(--ease) backwards }
+#moreResults[aria-disabled=true] { cursor:progress; opacity:.65 }
 .catalogPage h1 { font-size:clamp(28px,3.1vw,48px) }
 .catalogPage button,.catalogPage input,.catalogPage select { scroll-margin-block:110px 90px }
 .catalogInput { display:flex; align-items:center; border:1px solid var(--edge); border-radius:14px; background:var(--surface); padding:0 12px 0 20px; gap:14px; color:var(--muted); transition:background .22s,border-color .22s,color .22s }

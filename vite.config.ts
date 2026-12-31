@@ -17,6 +17,10 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
+        "/episode-markers": {
+          target: "https://api.introdb.app", changeOrigin: true,
+          rewrite: path => '/segments' + new URL(path, 'http://localhost').search,
+        },
         "/api": {
           target: env.MOVIES_API_ORIGIN || "https://movies.go.altare.global",
           changeOrigin: true,

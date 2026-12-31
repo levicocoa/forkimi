@@ -1,4 +1,11 @@
-> **Current web integration** — Kip imports only `attachCinemaAudio` from `cinema-audio.ts`. The per-profile Cinema audio toggle uses the IMAX impulse response and fades the wet mix to zero on disable or player exit. The 3D scene and bridge instructions below describe the retired integration, retained for module reference.
+## Current Kip audio integration
+
+Kip imports only `attachCinemaAudio` from `cinema-audio.ts`. The on-screen player owns playback, the single CORS-enabled video and all source changes. The optional Cinema audio switch still controls the same IMAX impulse response and fades out the room when disabled or on player exit. The 3D scene and bridge instructions below describe the retired integration.
+
+- Smart volume applies bass shelving, speech-band EQ and linked compression to the sum of the dry track and room return. It processes the whole mix without separating voices. Original bypasses this branch. Switching while playing ramps both returns. The final limiter compensates for its own makeup gain to preserve quiet levels. Leaving both effects off from startup keeps playback native.
+- The profile stores `smartMode` (original, dialogue, balanced or night) separately from `autoNight`. Auto Night runs from 22:00 until 07:00 on the device's local clock and restores the saved daytime mode. The player checks the boundary timer, foreground events and page restores. Selecting another mode manually at night turns off the schedule and displays a notice. Tapping the already-active Night option leaves the daytime choice intact.
+- Web Audio gets one source only once the context runs. Gestures retry suspended contexts. On devices that support native HLS but lack HLS.js playback support, Kip leaves all sources on the native path because a Web Audio source cannot be detached when swapping servers. A failed smart branch restores the direct connection. The stock volume and mute controls stay with the player.
+- `npm.cmd test` checks profile validation, timing, overrides, resume, fallback and graph transitions. With Vite running and Playwright configured, `node tests/browser/sound.cjs` measures startup, recovery, sustained and repeated bursts, over-range impulses and rapid mode changes in Edge. It also plays a generated local PCM fixture through the browser decoder, seeks and checks for audio at the final output. The measurements are synthetic. Real hardware, native iOS HLS and subjective listening still need separate checks.
 
 # Cinema Mode integration for `levicocoa/forkimi`
 

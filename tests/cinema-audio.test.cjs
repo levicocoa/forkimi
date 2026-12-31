@@ -259,9 +259,11 @@ test('wet/dry mix: reverb sits under the movie, tail is audible after sound stop
   assert.ok(results.imax.tailLate > results.classic.tailLate, 'IMAX tail should outlast the classic tail');
 });
 
-async function graphHarness({ blocked = false, failWet = false } = {}) {
+async function graphHarness({ blocked = false, failWet = false, suspended = false, failEQ = false } = {}) {
   const nodes = [], sources = [], impulses = [], timers = new Set();
-  const param = () => ({ value: 0, ramps: [], cancelAndHoldAtTime() {},
+  let context;
+  const param = () => ({ value: 0, ramps: [], cancelAndHoldAtTime() {}, cancelScheduledValues() {},
+    setValueAtTime(value) { this.value = value; },
     setTargetAtTime(value, time, seconds) { this.ramps.push({ value, time, seconds }); } });
   function node(type) {
     const n = { type, outputs: [], gain: param(), frequency: param(), Q: param(),
@@ -271,9 +273,11 @@ async function graphHarness({ blocked = false, failWet = false } = {}) {
     return n;
   }
   class Context extends EventTarget {
-    state = 'running'; currentTime = 0; sampleRate = 24000; destination = node('out');
+    constructor() { super(); context = this; }
+    state = suspended ? 'suspended' : 'running'; currentTime = 0; sampleRate = 24000; destination = node('out');
+    resume() { return this.allowed ? (this.state = 'running', Promise.resolve()) : Promise.reject(Error('blocked')); }
     createGain() { return node('gain'); }
-    createBiquadFilter() { return node('filter'); }
+    createBiquadFilter() { if (failEQ) throw Error('unavailable'); return node('filter'); }
     createConvolver() { if (failWet) throw Error('failed'); return node('convolver'); }
     createBuffer(channels, length) {
       impulses.push(length);
@@ -285,13 +289,68 @@ async function graphHarness({ blocked = false, failWet = false } = {}) {
   }
   const video = Object.assign(new EventTarget(), { crossOrigin: blocked ? null : 'anonymous', currentSrc: 'https://media.test/movie' });
   const window = { AudioContext: Context, setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); } };
+  const document = new EventTarget();
   const { attachCinemaAudio } = require('./cinema-module.cjs')('cinema-audio.ts', { './reverb-ir.mjs': await loadIr() },
-    { document: new EventTarget(), location: { origin: 'https://vanta.test' }, window });
+    { document, location: { origin: 'https://vanta.test' }, window });
   const notices = [];
   const attach = () => attachCinemaAudio(video, text => notices.push(text));
   const wet = () => nodes.filter(n => n.type === 'convolver').map(n => n.outputs[0].outputs[0].gain.ramps.at(-1));
-  return { attach, video, sources, impulses, notices, wet, flush: () => timers.forEach(fn => fn()) };
+  return { attach, video, sources, impulses, notices, wet, document, context: () => context, flush: () => timers.forEach(fn => fn()) };
 }
+
+test('smart modes share the room output and wait for a running context before taking over', async () => {
+  const h = await graphHarness({ suspended:true });
+  h.video.paused = true;
+  const audio = h.attach();
+  audio.setMode('original');
+  assert.equal(h.context(), undefined);
+  audio.setMode('night');
+  audio.setPreset('imax');
+  await Promise.resolve();
+  assert.equal(h.sources.length, 0);
+  h.context().allowed = true;
+  h.document.dispatchEvent(new Event('touchend'));
+  await Promise.resolve();
+  assert.equal(h.sources.length, 1);
+  const [dry, send] = h.sources[0].outputs;
+  const master = dry.outputs[0];
+  assert.equal(send.outputs[0].outputs[0].outputs[0].outputs[0].outputs[0], master);
+  const [bass, direct] = master.outputs;
+  const voice = bass.outputs[0], compressor = voice.outputs[0], trim = compressor.outputs[0];
+  assert.equal(voice.type, 'peaking');
+  assert.equal(compressor.threshold.value, -32);
+  assert.equal(trim.outputs[0], direct.outputs[0]);
+  assert.equal(direct.gain.value, 0, 'no uncompressed first samples');
+  assert.ok(trim.gain.value > 0 && trim.gain.value < 1);
+  Object.assign(h.video,{paused:false,readyState:4});
+  for (const mode of ['balanced','dialogue','original','night','original']) audio.setMode(mode);
+  assert.equal(direct.gain.ramps.at(-1).value, 1);
+  assert.equal(trim.gain.ramps.at(-1).value, 0);
+  assert.equal(trim.gain.ramps.at(-1).seconds, direct.gain.ramps.at(-1).seconds);
+  assert.equal(h.wet()[0].value, .21);
+  audio.setMode('dialogue');
+  audio.setPreset(null);
+  h.flush();
+  assert.equal(h.sources[0].outputs.length, 1);
+  assert.ok(trim.gain.ramps.at(-1).value > 0);
+  audio.dispose();
+  assert.equal(trim.gain.ramps.at(-1).value, 0);
+  assert.equal(h.sources.length, 1);
+});
+
+test('EQ failure preserves exactly one direct output and no CORS means no capture', async () => {
+  for (const blocked of [true,false]) {
+    const h = await graphHarness({ blocked,failEQ:true });
+    h.attach().setMode('balanced');
+    assert.equal(h.notices.length, 1);
+    assert.equal(h.sources.length, blocked ? 0 : 1);
+    if (!blocked) {
+      const master = h.sources[0].outputs[0].outputs[0];
+      assert.equal(master.outputs.length, 1);
+      assert.equal(master.outputs[0].outputs[0], h.context().destination);
+    }
+  }
+});
 
 test('live crossfades preserve dry unity and stay under the louder wet gain through rapid reversals', async () => {
   const h = await graphHarness();

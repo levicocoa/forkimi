@@ -1,5 +1,21 @@
 export const UPDATES = [
   {
+    id:'2026-12-31-winter',date:'2026-12-31',title:'A quieter movie night',
+    sections:[
+      {title:'Set up your profile',items:[
+        'Choose sound, picture quality and subtitles one step at a time. Find Playback setup again in Settings → Audio.',
+        'Try Dialogue boost, Balanced or Night. Auto Night switches at 10 PM and returns to your usual mix at 7 AM. Cinema audio adds reverb separately.',
+        'Set a four-digit PIN in Settings → Profile to keep your viewing private on a shared device. Backups leave the PIN behind.'
+      ]},
+      {title:'Browse without spoilers',items:[
+        'Cast lists show actor names first. Open Cast and reveal a role only when you want to know more.',
+        'Search keeps your place when you switch tabs. Top 10 ranks sit beside the posters, and Trending Series uses the same portrait artwork as your other rows.',
+        'Look for Skip intro and Next episode on supported episodes. IntroDB timings come from the community and can vary by cut. Autoplay waits until the end.',
+        'Turn the snow and holiday hat on or off under Settings → Appearance → Christmas theme.'
+      ]}
+    ]
+  },
+  {
     id:'2026-12-30-your-home',date:'2026-12-30',title:'Make Home yours',
     sections:[
       {title:'Find something to watch',items:[

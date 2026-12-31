@@ -45,7 +45,7 @@ test('Vercel leaves the EdgeOne handler alone and routes API calls to the same B
   const {middleware}=await getMiddleware();
   assert.equal(middleware(new Request('https://kipeu.vercel.app/api/sources')),undefined);
   const rules=JSON.parse(fs.readFileSync(path.join(__dirname,'../vercel.json'),'utf8'));
-  assert.deepEqual(rules.rewrites,[{source:'/api/:path*',destination:origin+'/api/:path*'}]);
+  assert.deepEqual(rules.rewrites,[{source:'/episode-markers',destination:'https://api.introdb.app/segments'},{source:'/api/:path*',destination:origin+'/api/:path*'}]);
   assert.equal(rules.headers[0].headers[0].value,'no-store');
 });
 test('Web Analytics runs only on Kip production and strips the query and fragment before sending',()=>{

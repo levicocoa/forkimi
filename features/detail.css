@@ -87,7 +87,11 @@
 .titleFacts+.forget { margin-top:15px }
 .titleSheet .cast { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:24px 15px; overflow:visible }
 .titleSheet .cast .person { width:100%; align-items:center; font-size:13px; overflow-wrap:anywhere }
-.titleSheet .cast .person small { color:#b7b7bd; font-size:12px }
+.castMember { text-align:center; min-width:0 }
+.castMember small { display:block; color:#c6c6cd; font-size:12px; line-height:1.45; overflow-wrap:anywhere }
+.castRole { color:#b7b7bd; font-size:12px; font-weight:600; min-height:36px; padding:0 9px; border-radius:12px; margin:auto }
+.castRole:is(:hover,:focus-visible,[aria-expanded=true]) { color:var(--accent); background:#ffffff0c }
+@media(pointer:coarse) { .castRole { min-height:44px } }
 .portrait { position:relative; display:grid; place-items:center; width:min(100%,90px); aspect-ratio:1; border-radius:50%; font-size:24px; margin-bottom:5px; background:var(--wash) }
 .titleSheet .portrait img { position:absolute; inset:0; width:100%; height:100%; margin:0; object-position:center 26% }
 .titleSheet .person:is([aria-expanded=true],:hover) .portrait:has(img) { color:transparent }

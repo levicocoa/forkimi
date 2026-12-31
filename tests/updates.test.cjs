@@ -12,7 +12,7 @@ test('consumer updates are dated, newest first, and describe shipped features',a
   const ids=new Set();
   for(const [i,entry] of UPDATES.entries()) {
     assert.match(entry.id,/^\d{4}-\d{2}-\d{2}-[a-z0-9-]+$/);assert.ok(!ids.has(entry.id));ids.add(entry.id);
-    assert.match(entry.date,/^\d{4}-\d{2}-\d{2}$/);assert.ok(entry.date<='2026-12-30');assert.ok(entry.id.startsWith(entry.date+'-'));
+    assert.match(entry.date,/^\d{4}-\d{2}-\d{2}$/);assert.ok(entry.date<='2026-12-31');assert.ok(entry.id.startsWith(entry.date+'-'));
     if(i) assert.ok(UPDATES[i-1].date>=entry.date);
     assert.ok(entry.title.length);assert.ok(entry.sections.length);
     for(const section of entry.sections) {assert.ok(section.title);assert.ok(section.items.every(x=>typeof x==='string' && x.length>20))}

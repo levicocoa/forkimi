@@ -1,27 +1,71 @@
 import { REVERB_PRESETS, createImpulseResponse, type ReverbPresetName } from './reverb-ir.mjs';
 
-/**
- * Cinema sound for VANTA: a live theatre reverb on whatever the existing video element
- * is playing (any provider, any audio track), built with the Web Audio API.
- *
- *   video ─▶ MediaElementSource ─▶ dry ───────────────────────────────▶ master ─▶ limiter ─▶ out
- *                                  └▶ low cut ─▶ high cut ─▶ convolver ─▶ warmth ─▶ wet ─┘
- *
- * The dry path is untouched (no EQ, no gain change), so the film sounds exactly as it
- * did unless Cinema Mode is open. While Cinema Mode is open the wet path fades in to
- * the preset level ('imax' for the IMAX 3D auditorium, 'classic' for the old one);
- * closing Cinema Mode fades it back to zero but keeps the graph alive so the audio
- * never stops. Nothing here touches video.src, HLS or the element's own volume/mute.
- *
- * Safety: a MediaElementSource routes ALL of the element's audio through the graph, and
- * a suspended AudioContext means silence. The source is therefore only attached once
- * the context is actually running; until then (or if Web Audio is unavailable) the
- * browser keeps playing the audio natively, just without the reverb.
- */
+// Voice presence and bass control ahead of a linked broadband compressor.
+// The browser compressor supplies its own makeup gain. Trim the return to
+// leave peak headroom, particularly for the stronger night curve.
+const curves = {
+  dialogue: { bass:-2, voice:4, threshold:-23, ratio:2.4, attack:.004, release:.16, trim:-3 },
+  balanced: { bass:-1, voice:1.5, threshold:-25, ratio:3, attack:.003, release:.17, trim:-4 },
+  night: { bass:-6, voice:2, threshold:-32, ratio:6, attack:.002, release:.16, trim:-8 },
+} as const;
+type Mode = keyof typeof curves | 'original';
+
+/** Keep the final safety stage at unity below its knee. The native compressor
+ * adds 60% of its full-scale reduction back to the signal automatically. */
+export function connectOutput(ctx: BaseAudioContext, master: GainNode) {
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -3;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0;
+  limiter.release.value = 0.2;
+  const makeup = -limiter.threshold.value * (1 - 1 / limiter.ratio.value) * 0.6;
+  master.gain.value = 10 ** (-makeup / 20);
+  master.connect(limiter).connect(ctx.destination);
+  return limiter;
+}
+
+function fade(param: AudioParam, value: number, now: number, seconds: number) {
+  if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(now);
+  else param.cancelScheduledValues(now);
+  param.setTargetAtTime(value, now, seconds);
+}
+
+export function smartBus(ctx: BaseAudioContext, master: GainNode, limiter: DynamicsCompressorNode) {
+  const direct=ctx.createGain(), bass=ctx.createBiquadFilter(), voice=ctx.createBiquadFilter();
+  const compressor=ctx.createDynamicsCompressor(), output=ctx.createGain();
+  bass.type='lowshelf'; bass.frequency.value=175;
+  voice.type='peaking'; voice.frequency.value=2200; voice.Q.value=.74;
+  compressor.knee.value=12;
+  output.gain.value=0;
+  bass.connect(voice).connect(compressor).connect(output).connect(limiter);
+  direct.connect(limiter);
+  master.connect(bass);
+  master.connect(direct);
+  master.disconnect(limiter);
+  return (mode:Mode, immediate=false) => {
+    const now=ctx.currentTime;
+    function move(param:AudioParam, value:number) {
+      if (immediate) {
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(value,now);
+      } else fade(param,value,now,.018);
+    }
+    const p=mode==='original' ? null : curves[mode];
+    if (p) {
+      move(bass.gain,p.bass); move(voice.gain,p.voice);
+      move(compressor.threshold,p.threshold); move(compressor.ratio,p.ratio);
+      move(compressor.attack,p.attack); move(compressor.release,p.release);
+    }
+    move(output.gain,p ? 10**(p.trim/20) : 0);
+    move(direct.gain,p ? 0 : 1);
+  };
+}
 
 export type CinemaAudioPreset = ReverbPresetName;
 
 export interface CinemaAudio {
+  setMode: (mode: Mode) => void;
   /** Fade the theatre reverb to a preset, or to null for plain (dry) audio. */
   setPreset: (preset: CinemaAudioPreset | null) => void;
   setMix: (scale: number) => void;
@@ -49,6 +93,8 @@ const graphs = new WeakMap<HTMLVideoElement, {
   ctx: AudioContext;
   source: MediaElementAudioSourceNode;
   master: GainNode;
+  limiter: DynamicsCompressorNode;
+  adjust?: ReturnType<typeof smartBus>;
 }>();
 
 export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (message: string) => void): CinemaAudio {
@@ -58,6 +104,24 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
   let source = existing?.source ?? null;
   let masterBus = existing?.master ?? null;
   let wanted: CinemaAudioPreset | null = null;
+  let mode: Mode = 'original';
+  function applyMode() {
+    const graph=graphs.get(video);
+    if (!graph) return;
+    try {
+      if (mode!=='original') graph.adjust ??= smartBus(graph.ctx,graph.master,graph.limiter);
+      // A saved setting must already be in effect on the very first sample.
+      graph.adjust?.(mode, video.paused || video.readyState < 2);
+    } catch {
+      mode='original';
+      // A partially installed bus or failed parameter automation must never
+      // leave the only route to the speakers muted, or duplicate the signal.
+      graph.adjust=undefined;
+      graph.master.disconnect();
+      graph.master.connect(graph.limiter);
+      onUnavailable?.('Smart volume unavailable. Using original sound.');
+    }
+  }
   let mix = 1;
   let seeking = false;
   const buffers = new Map<CinemaAudioPreset, AudioBuffer>();
@@ -80,10 +144,7 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
 
   const ramp = (param: AudioParam, value: number, seconds: number) => {
     if (!ctx) return;
-    const now = ctx.currentTime;
-    if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(now);
-    else param.cancelScheduledValues(now);
-    param.setTargetAtTime(value, now, seconds);
+    fade(param, value, ctx.currentTime, seconds);
   };
 
   function loadImpulse(name: CinemaAudioPreset, convolver: ConvolverNode, ctx: AudioContext) {
@@ -172,7 +233,7 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
 
   const buildGraph = () => {
     if (!ctx || source || unavailable || disposed || ctx.state !== 'running') return;
-    if (!wanted || !mix) return;
+    if (mode==='original' && (!wanted || !mix)) return;
     if (!video.crossOrigin && (!video.currentSrc || new URL(video.currentSrc, document.baseURI).origin !== location.origin)) {
       fail('Cinema sound requires a CORS-enabled source. Keeping native audio.');
       return;
@@ -183,19 +244,13 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
       const dry = ctx.createGain();
       dry.gain.value = 1;
       const master = ctx.createGain();
-      master.gain.value = 1;
-      const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -2;
-      limiter.knee.value = 0;
-      limiter.ratio.value = 20;
-      limiter.attack.value = 0.002;
-      limiter.release.value = 0.2;
-      master.connect(limiter).connect(ctx.destination);
+      const limiter = connectOutput(ctx, master);
       const element = ctx.createMediaElementSource(video);
       element.connect(dry).connect(master);
       source = element;
       masterBus = master;
-      graphs.set(video, { ctx, source, master });
+      graphs.set(video, { ctx, source, master, limiter });
+      applyMode();
       apply();
     } catch {
       fail('Cinema sound is not available for this source; playing the normal audio.');
@@ -222,7 +277,7 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
 
   /** Must be called from inside a user gesture the first time (autoplay policies). */
   const unlock = () => {
-    if (disposed || (!source && (!wanted || !mix))) return;
+    if (disposed || (!source && mode==='original' && (!wanted || !mix))) return;
     if (!Ctor) return fail('Cinema sound is not available in this browser; playing the normal audio.');
     ensureContext();
     if (!ctx || ctx.state === 'running') {
@@ -255,11 +310,17 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
   // Browsers refuse to start audio outside a gesture, so any interaction retries.
   const gestures: (keyof DocumentEventMap)[] = ['pointerdown', 'keydown', 'touchend'];
   const onGesture = () => {
-    if (wanted || source) unlock();
+    if (mode!=='original' || wanted || source) unlock();
   };
   for (const name of gestures) document.addEventListener(name, onGesture, { capture: true, passive: true });
 
   return {
+    setMode(next) {
+      if (disposed || next===mode) return;
+      mode=Object.hasOwn(curves,next) ? next : 'original';
+      if (source) applyMode();
+      if (mode!=='original') unlock();
+    },
     setPreset,
     setMix(scale) {
       if (disposed) return;
@@ -271,6 +332,8 @@ export function attachCinemaAudio(video: HTMLVideoElement, onUnavailable?: (mess
     state: () => (unavailable || !Ctor ? 'unavailable' : ctx ? ctx.state : 'none'),
     dispose: () => {
       if (disposed) return;
+      mode='original';
+      applyMode();
       disposed = true;
       wanted = null;
       for (const name of gestures) document.removeEventListener(name, onGesture, { capture: true });

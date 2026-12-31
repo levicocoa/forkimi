@@ -1,0 +1,35 @@
+/* One tiled snow field per depth, moving only the compositor transforms. */
+.snowfall { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:9;
+  background:linear-gradient(180deg,#cfe9ff12,transparent 9%),linear-gradient(90deg,#bae3ff0a,transparent 4% 96%,#bae3ff0a);
+  box-shadow:inset 0 0 22px #d2eeff0e }
+.snowfall::before,.snowfall::after {
+  content:''; position:absolute; inset:-310px -52px -5px; background-size:420px 310px;
+  background-image:radial-gradient(circle at 8% 12%,#fff9 1px,transparent 2px),
+    radial-gradient(circle at 28% 75%,#e6f7ff6b 1.3px,transparent 2.8px),
+    radial-gradient(circle at 41% 35%,#fff9 .75px,transparent 1.75px),
+    radial-gradient(circle at 63% 64%,#f3faffb0 .7px,transparent 1.7px),
+    radial-gradient(circle at 87% 9%,#eaf6ff6b 1.5px,transparent 3px),
+    radial-gradient(circle at 96% 86%,#fffa 1px,transparent 2px);
+  animation:snowDrift 19s linear infinite;
+}
+.snowfall::after { background-position:98px 91px; background-size:294px 310px; animation-duration:31s; animation-delay:-12s; opacity:.5; scale:-1 1 }
+@keyframes snowDrift {
+  0% { transform:translate(0,0) }
+  25% { transform:translate(29px,77.5px) }
+  50% { transform:translate(16px,155px) }
+  75% { transform:translate(-18px,232.5px) }
+  100% { transform:translate(0,310px) }
+}
+body:is(.inactivePage,.reduce,:has(dialog[open],#gate:not([hidden]))) .snowfall::before,
+body:is(.inactivePage,.reduce,:has(dialog[open],#gate:not([hidden]))) .snowfall::after { animation-play-state:paused }
+@media(prefers-reduced-motion:reduce) { .snowfall::before,.snowfall::after { animation:none } }
+body:is(.seasonOff,:has(#player:not([hidden]))) .snowfall { display:none }
+body:not(.seasonOff) .tile .card::after { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; box-shadow:inset 0 1px 0 #def4ff4a,inset 0 5px 10px -8px #daedff60 }
+#header .brand { position:relative }
+body:not(.seasonOff) :is(#header,#gate) .brand::after {
+  content:''; width:25px; height:19px; pointer-events:none; position:absolute; left:-6px; top:calc(50% - 28px);
+  transform:rotate(-16deg); filter:drop-shadow(0 1px 1px #0006);
+  background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 23'%3E%3Cpath fill='%23cf2843' d='M6 17Q7-2 19 2Q24 3 28 13L21 10L27 19Z'/%3E%3Cpath fill='%239e1834' d='M16 6Q22 8 26 16L20 16Z'/%3E%3Cpath fill='white' d='M5 16Q14 12 26 16Q30 18 27 22Q16 19 5 22Q1 19 5 16Z'/%3E%3Ccircle fill='white' cx='26.5' cy='12' r='3.5'/%3E%3C/svg%3E");
+}
+@media(max-width:960px) { body:not(.seasonOff) #header .brand::after { width:20px; height:15px; top:calc(50% - 21px); left:-5px } }
+

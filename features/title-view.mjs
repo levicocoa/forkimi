@@ -31,18 +31,23 @@ export function shareURL(base,name) {
 }
 export function installTitleView(b) {
   const {main,modal,$,esc,icon,reduced}=b;
-  let clicked,source,flight,selected,finishShare;
+  let clicked,opener,source,flight,selected,finishShare;
   // Grab the actual tile before the dialog steals focus, including on touch Safari.
   main.addEventListener('click',event=>{
     const target=event.target.closest('.card,.resultEntry,.resumeCard,#hero');
     if(!target) return;
-    clicked=target;
-    queueMicrotask(()=>{clicked=null});
+    // A microtask can run between capture and the inline button listener.
+    clicked={target,button:event.target.closest('button')};
+    setTimeout(()=>{clicked=null},0);
   },true);
   function capture(key) {
     if(modal.open && modal.classList.contains('titleSheet')) return;
-    if(clicked) source=clicked;
+    if(clicked) {
+      source=clicked.target;
+      opener=clicked.button;
+    }
     else if(!source?.isConnected || selected!==key) {
+      opener=null;
       const visible=el=>el && titleClip(el.getBoundingClientRect(),innerWidth,innerHeight);
       const cards=Array.from(main.querySelectorAll('.tile[data-key="'+key+'"] .card'));
       const hero=$('hero');
@@ -70,9 +75,9 @@ export function installTitleView(b) {
   }
   function restore() {
     cancel();
-    const button=source?.matches('button')?source:source?.querySelector('.actions .primary,.resumePlay');
+    const button=opener?.isConnected?opener:source?.matches('button')?source:source?.querySelector('.actions .primary,.resumePlay');
     if(button?.isConnected && titleClip(button.getBoundingClientRect(),innerWidth,innerHeight)) button.focus({preventScroll:true});
-    source=null;
+    source=opener=null;
     selected=null;
   }
   function populate(x,d) {
@@ -93,7 +98,7 @@ export function installTitleView(b) {
       featured.innerHTML='<button class="castHead" onclick="exploreCast()">Cast '+icon('right',16)+'</button><div>'+people.map(a=>
         '<button class="castShortcut" onclick="exploreCast('+a.i+')" aria-label="More with '+esc(a.name)+'">'+
         '<img src="'+b.img(a.profile_path,'w185')+'" alt="" onerror="this.remove()">'+
-        '<span><strong>'+esc(a.name)+'</strong><small>'+esc(a.character)+'</small></span></button>').join('')+'</div>';
+        '<span><strong>'+esc(a.name)+'</strong><small>View credits</small></span></button>').join('')+'</div>';
       featured.hidden=false;
     }
     const star=$('detailMeta').querySelector('.star');

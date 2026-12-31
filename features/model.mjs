@@ -102,7 +102,8 @@ export function readBackup(input) {
   for(const key of ['lastUpdateSeen','lastUpdatePrompted']) if(typeof p[key]==='string' && /^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,60}$/.test(p[key])) out[key]=p[key];
   const strings={theme:['original','midnight','indigo','ember','forest','rose'],posterSize:['small','standard','large'],fitMode:['contain','cover','stretch','fill'],captionFont:['sans','serif','mono','rounded'],captionColor:['white','cream','yellow','mint','blue','pink'],captionEdge:['soft','line','none']};
   for(const [key,allowed] of Object.entries(strings)) if(allowed.includes(p[key])) out[key]=p[key];
-  for(const key of ['reduce','autoNext','hideSpoilers','captionsOff','darkCaptions','cinemaAudio','remaining','trailers','slideshow','saveSearches','intro']) if(typeof p[key]==='boolean') out[key]=p[key];
+  if (['original','dialogue','balanced','night'].includes(p.smartMode)) out.smartMode=p.smartMode;
+  for(const key of ['autoNight','christmas','reduce','autoNext','hideSpoilers','captionsOff','darkCaptions','cinemaAudio','remaining','trailers','slideshow','saveSearches','intro']) if(typeof p[key]==='boolean') out[key]=p[key];
   const ranges={volume:[0,1],rate:[.25,3],qualityHeight:[0,8640],captionSize:[.5,3],captionBack:[0,1],captionWeight:[100,900],captionPosition:[3,78],cinemaMix:[0,1.5]};
   for(const [key,[lo,hi]] of Object.entries(ranges)) if(Number.isFinite(p[key]) && p[key]>=lo && p[key]<=hi) out[key]=p[key];
   for(const key of ['audioLanguage','subtitleLanguage']) if(typeof p[key]==='string' && /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/.test(p[key])) out[key]=p[key];
