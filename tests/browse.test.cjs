@@ -12,7 +12,7 @@ test('Home row IDs represent the same feed with or without a recommendation seed
   for(const seed of [null,{type:'tv',id:1}]) {
     const sections=ctx.catalogRows('home',seed,'2026-12-30');
     const {feedKeys:keys}=await import('../features/browse.mjs');
-    assert.deepEqual(keys,homeSections.filter(k=>k!=='moods' && k!=='potter'));
+    assert.deepEqual(keys,homeSections.filter(k=>!['moods','potter','kip'].includes(k)));
     assert.equal(sections.length,keys.length);
     const names=Object.fromEntries(sections.map(([name],i)=>[keys[i],name]));
     assert.equal(names.chart,'Top 10 Movies');
@@ -95,7 +95,7 @@ test('Harry Potter leads with the series, orders the films and tolerates partial
   assert.equal(potterTitles(null,films,track).length,2);
   assert.deepEqual(potterTitles({id:1},null,track),[]);
   const {homeLayout}=await import('../features/model.mjs');
-  assert.deepEqual(homeLayout().order.slice(0,3),['chart','new','potter']);
+  assert.deepEqual(homeLayout().order.slice(0,4),['kip','chart','new','potter']);
   assert.deepEqual(homeLayout({order:['series','new','comedy']}).order.slice(0,4),['series','new','potter','comedy']);
   assert.deepEqual(homeLayout({hidden:['potter']}).hidden,['potter']);
 });

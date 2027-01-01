@@ -1,0 +1,10 @@
+.uhdBadge{display:inline-flex;align-items:center;font-size:10px!important;font-weight:700;letter-spacing:.03em;padding:3px 6px!important;border:1px solid #ffffff40!important;border-radius:3px;color:#eee;background:#171717dc;line-height:1.1;white-space:nowrap}
+.cardQuality .uhdBadge{background:#101010ed}
+.releaseAnnouncement{position:fixed;top:calc(18px + env(safe-area-inset-top));right:max(24px,env(safe-area-inset-right));z-index:80;display:flex;align-items:center;gap:13px;width:380px;max-width:calc(100% - 48px);padding:12px;border:1px solid #ffffff24;border-radius:10px;background:#181818;color:#eee;box-shadow:0 8px 28px #0005;font-family:inherit;box-sizing:border-box;animation:releaseAnnouncementIn .2s ease both}
+.releaseAnnouncementPoster{flex:none;width:44px;height:66px;object-fit:cover;border-radius:4px;background:#222}
+.releaseAnnouncementCopy{flex:1;min-width:0}.releaseAnnouncementCopy strong{display:block;font-size:13px;line-height:1.5;font-weight:650}.releaseAnnouncementCopy p{font-size:12px;line-height:1.6;color:#aaa;margin:3px 0 0}
+.releaseAnnouncement>button{display:grid;place-items:center;align-self:flex-start;flex:none;width:32px;min-height:32px;padding:0;border:0;border-radius:4px;background:transparent;color:#aaa;font-family:inherit;font-size:21px;line-height:1;cursor:pointer}.releaseAnnouncement>button:hover{background:#ffffff10;color:#fff}.releaseAnnouncement>button:focus-visible{outline:2px solid #eee;outline-offset:2px}
+body:has(#player:not([hidden]),#gate:not([hidden]),dialog[open]) .releaseAnnouncement{visibility:hidden}
+@keyframes releaseAnnouncementIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:960px){.releaseAnnouncement{top:calc(10px + env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));max-width:calc(100% - 24px);gap:10px;padding:10px}.releaseAnnouncement>button{width:36px;min-height:40px}.releaseAnnouncementCopy p{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.releaseAnnouncement{animation:none}}

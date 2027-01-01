@@ -88,6 +88,16 @@ test('an unlabeled source selects 4K when the WebView supports the manifest code
   assert.equal(p.context.hls.currentLevel, 1);
 });
 
+test('standard displays prefer SDR rather than a higher HDR rendition; HDR displays retain HDR',()=>{
+  const {context:c,events}=player(true,true);
+  c.hls.levels=[{height:2160,videoCodec:'hvc1',attrs:{'VIDEO-RANGE':'PQ'}},{height:1080,videoCodec:'avc1',attrs:{'VIDEO-RANGE':'SDR'}}];
+  events.manifest();assert.equal(c.hls.currentLevel,1);
+  c.window.matchMedia=()=>({matches:true});events.manifest();assert.equal(c.hls.currentLevel,0);
+  c.window.matchMedia=()=>({matches:false});
+  assert.equal(c.bestRendition([{height:2160,videoRange:'HLG',videoCodec:'hvc1'}]),0);
+  assert.equal(c.levelVideoRange({attrs:{'VIDEO-RANGE':'PQ'}}),'PQ');
+});
+
 for (const type of ['media', 'network']) {
   test(type + ' fatal errors eventually advance to another source', () => {
     const p = player();

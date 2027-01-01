@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const {pathToFileURL}=require('node:url');
 const file=path.join(__dirname,'../features/availability.mjs');
 const moduleData=()=>import(pathToFileURL(file).href);
-const item={id:1003596,key:'movie-1003596',type:'movie',released:'2026-12-16'};
+const item={id:999990,key:'movie-999990',type:'movie',released:'2026-12-16'};
 const release=(type,date)=>({type,release_date:date+'T00:00:00.000Z'});
 const data=(releases,providers={})=>({id:item.id,release_dates:{results:[{iso_3166_1:'US',release_dates:releases}]},'watch/providers':{results:providers}});
 
@@ -15,6 +15,23 @@ test('recent theatrical release with complete empty availability data gets a qua
   const result=classifyAvailability(item,data([release(3,'2026-12-18')]),'2026-12-29');
   assert.equal(result.state,'theatrical');assert.equal(result.label,'CAM likely');
   assert.equal(result.checked,'2026-12-29');
+});
+
+test('Doomsday announcement overrides theatrical and missing metadata immediately on every surface',async()=>{
+  const {classifyAvailability}=await moduleData();
+  const doomsday={id:1003596,key:'movie-1003596',type:'movie'};
+  const f=await host(async()=>{throw Error('Announcement should not need a metadata request')});
+  for(const record of [null,{...data([release(3,'2026-12-18')]),id:doomsday.id}]) {
+    const result=classifyAvailability(doomsday,record,'2027-01-01');
+    assert.equal(result.label,'4K UHD');assert.equal(result.state,'announced');assert.equal(f.notice(result),'');
+  }
+  for(const poster of [false,true]) {
+    assert.match(f.slot(doomsday,poster),/uhdBadge/);assert.match(f.slot(doomsday,poster),/4K UHD/);
+    assert.doesNotMatch(f.slot(doomsday,poster),/CAM likely|unverified/);
+  }
+  assert.equal((await f.check(doomsday)).label,'4K UHD');
+  assert.equal((await f.check(doomsday,true)).label,'4K UHD');
+  assert.equal(classifyAvailability({...doomsday,type:'tv'},null,'2027-01-01').label,'');
 });
 
 test('subscriptions and elapsed home-release dates clear warnings while standalone store listings do not',async()=>{

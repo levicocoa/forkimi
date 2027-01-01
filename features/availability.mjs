@@ -1,7 +1,15 @@
 import {dayNumber} from './model.mjs';
 
+// Catalog announcement supplied by the site owner, independent of release metadata.
+function qualityOverride(item,today) {
+  if(item?.type==='movie' && item.id===1003596)
+    return {state:'announced',label:'4K UHD',services:[],checked:today};
+}
+
 // A release window is evidence about distribution. It cannot verify a stream's capture quality.
 export function classifyAvailability(item,data,today) {
+  const override=qualityOverride(item,today);
+  if(override) return override;
   const unknown={state:'unknown',label:'',services:[],checked:today};
   if(!['movie','tv'].includes(item.type) || Number(data?.id)!==Number(item.id)) return unknown;
   const now=dayNumber(today);
@@ -36,11 +44,11 @@ export function installAvailability(b) {
   const results=new Map(),pending=new Map(),queued=[],seen=new WeakSet();
   let active=0;
   const eligible=x=>['movie','tv'].includes(x?.type) && Number.isInteger(x.id) && x.id>0;
-  const cached=key=>{const result=results.get(key);return result?.checked===b.today()?result:undefined};
-  const badge=result=>result?.label?'<span class="tag camBadge" title="Recent theatrical release. No completed home release or subscription streaming is listed. Source quality is unverified.">'+result.label+'</span>':'';
+  const cached=key=>{const result=qualityOverride(b.library.get(key),b.today()) || results.get(key);return result?.checked===b.today()?result:undefined};
+  const badge=result=>result?.label?'<span class="tag '+(result.state==='announced'?'uhdBadge':'camBadge')+'" title="'+(result.state==='announced'?'Avengers: Doomsday · 4K UHD':'Recent theatrical release. No completed home release or subscription streaming is listed. Source quality is unverified.')+'">'+result.label+'</span>':'';
   function slot(x,poster=false) {
     if(!eligible(x) || x.type!=='movie') return '';
-    return '<span class="releaseQuality '+(poster?'cardQuality':'')+'" data-release-quality="'+x.key+'">'+badge(cached(x.key))+'</span>';
+    return '<span class="releaseQuality '+(poster?'cardQuality':'')+'" data-release-quality="'+x.key+'">'+badge(qualityOverride(x,b.today()) || cached(x.key))+'</span>';
   }
   function notice(result) {
     if(result?.state!=='theatrical') return '';
@@ -65,6 +73,8 @@ export function installAvailability(b) {
   }
   function check(item,fresh=false) {
     if(!eligible(item)) return Promise.resolve({state:'unknown',label:'',services:[],checked:b.today()});
+    const override=qualityOverride(item,b.today());
+    if(override) {results.set(item.key,override);render(item.key,override);return Promise.resolve(override)}
     if(!fresh && cached(item.key)) return Promise.resolve(cached(item.key));
     if(pending.has(item.key)) return pending.get(item.key);
     const promise=new Promise(resolve=>queued.push({item,fresh:fresh || results.has(item.key),resolve}));

@@ -46,6 +46,7 @@ async function suite(engine,phone,installed=phone) {
   try {
     const page=await browser.newPage({viewport:phone?{width:390,height:844}:{width:1366,height:900},...(phone?{isMobile:true,hasTouch:true}:{}),reducedMotion:'reduce'});
     page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
+    await page.clock.setFixedTime(new Date('2026-12-29T12:00:00'));
     await page.addInitScript(({seed,installed})=>{if(!localStorage.getItem('vanta-1')) localStorage.setItem('vanta-1',JSON.stringify({active:0,profiles:[seed]}));if(installed) Object.defineProperty(navigator,'standalone',{value:true})},{seed,installed});
     await page.route('https://api.themoviedb.org/3/**',async route=>{
       const url=new URL(route.request().url()),p=url.pathname.replace('/3/','');
@@ -60,11 +61,20 @@ async function suite(engine,phone,installed=phone) {
     });
     await page.route('**/api/stream/**',r=>r.fulfill({json:{servers:[],loading:false}}));
     await page.goto(base,{waitUntil:'domcontentloaded'});
+    const announcement=page.getByRole('complementary',{name:'Movie announcement'});
+    assert.equal(await announcement.count(),0);
     await page.locator('#gate .faces button').first().click();
     await page.waitForFunction(()=>document.getElementById('gate').hidden && !!window.kipFeatures);
     await page.locator('.updatesPrompt').waitFor();
     await page.getByRole('button',{name:'Not now',exact:true}).click();
     await page.waitForFunction(()=>!document.getElementById('modal').open);
+    await announcement.waitFor();
+    await announcement.locator('strong').waitFor();
+    assert.match(await announcement.innerText(),/Avengers: Doomsday/);
+    assert.match(await announcement.innerText(),/4K UHD following leaks/);
+    const box=await announcement.boundingBox();
+    assert.ok(box && box.y<35 && box.x>=0 && box.x+box.width<=(phone?390:1366));
+    await announcement.getByRole('button',{name:'Dismiss movie announcement'}).click();
     assert.equal(await page.evaluate(()=>user.lastUpdatePrompted),'2026-12-31-winter');
     assert.equal(await page.evaluate(()=>user.lastUpdateSeen),undefined);
     await checkPotterCollection(page);
@@ -184,15 +194,9 @@ async function suite(engine,phone,installed=phone) {
       cache.set('movie/1003596'+JSON.stringify({append_to_response:'release_dates,watch/providers'}),Promise.resolve(d));
       await details('movie-1003596');
     });
-    await page.locator('.qualityNotice').waitFor();
-    assert.match(await page.locator('.qualityNotice').innerText(),/CAM likely/);
-    assert.equal(await page.locator('.qualityNotice').getAttribute('open'),null);
-    await page.locator('.qualityNotice summary').click();
-    assert.match(await page.locator('.qualityNotice').innerText(),/isn’t guaranteed/);
-    assert.equal(await page.locator('#detailMeta .camBadge').count(),1);
-    assert.equal(await page.locator('.qualityNotice small').count(),0);
-    assert.ok(!(await page.locator('.qualityNotice').innerText()).includes('Release data via'));
-    assert.match(await page.locator('.qualityNotice').innerText(),/Theatrical release/);
+    await page.locator('#detailMeta .uhdBadge').waitFor();
+    assert.equal(await page.locator('#detailMeta .uhdBadge').innerText(),'4K UHD');
+    assert.equal(await page.locator('#detailMeta .camBadge,.qualityNotice').count(),0);
     await page.evaluate(async()=>{
       const d={id:1170608,title:'Dune: Part Three',release_date:'2026-12-15',overview:'A recent release',genres:[],vote_average:8,
         release_dates:{results:[{iso_3166_1:'CA',release_dates:[{type:3,release_date:'2026-12-18T00:00:00.000Z'}]}]},
@@ -282,7 +286,10 @@ async function suite(engine,phone,installed=phone) {
     await page.getByRole('button',{name:'Following',exact:true}).click();
     assert.equal(await page.locator('#results .tile').count(),1);
     await page.reload({waitUntil:'domcontentloaded'});
+    assert.equal(await announcement.count(),0);
     await page.locator('#gate .faces button').first().click();
+    await announcement.waitFor();
+    await announcement.getByRole('button',{name:'Dismiss movie announcement'}).click();
     await page.waitForFunction(()=>document.getElementById('gate').hidden && !!document.getElementById('personalHome'));
     assert.equal(await page.locator('#followedEpisodes').count(),0);
     assert.equal(await page.locator('.updatesPrompt').count(),0);

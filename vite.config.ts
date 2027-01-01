@@ -18,6 +18,9 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
+        ...Object.fromEntries(['/api/audience','/api/popular'].map(route=>[route,{
+          target:env.KIP_AUDIENCE_API_ORIGIN || 'http://127.0.0.1:5176',changeOrigin:true,
+        }])),
         "/episode-markers": {
           target: "https://api.introdb.app", changeOrigin: true,
           rewrite: path => '/segments' + new URL(path, 'http://localhost').search,

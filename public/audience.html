@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Kip · Viewers</title>
+<style>
+:root{color-scheme:dark;font:14px/1.6 system-ui,sans-serif;background:#101010;color:#eee}body{max-width:960px;margin:60px auto;padding:0 24px}header{display:flex;align-items:center;gap:18px;flex-wrap:wrap}h1{font-size:28px;letter-spacing:-1px;margin:0}header select{margin-left:auto}button,input,select{font:inherit;color:inherit;background:#222;border:1px solid #444;border-radius:6px;padding:9px 12px}button{cursor:pointer}p{color:#aaa}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:30px 0}.metric{border:1px solid #333;padding:20px;border-radius:9px}.metric strong{display:block;font-size:32px;font-weight:600}.metric span{font-size:12px;color:#aaa}form{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0}form[hidden]{display:none}#status{min-height:24px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px 8px;border-bottom:1px solid #292929}th{color:#aaa;font-weight:500}.note{max-width:680px;font-size:13px}a{color:#ddd}@media(max-width:640px){body{margin:26px auto;padding:0 16px}.metrics{grid-template-columns:repeat(2,1fr)}.metric{padding:14px}td,th{font-size:12px;padding:10px 5px}}
+</style>
+<header><h1>Kip viewers</h1><select id="days" aria-label="Time period"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select><button id="refresh">Refresh</button></header>
+<p>Playback activity, separate from server requests.</p>
+<form id="login" hidden><label>Owner access token <input id="token" type="password" autocomplete="off" required></label><button>Open stats</button></form>
+<p id="status" role="status">Loading…</p>
+<div class="metrics"><div class="metric"><strong id="unique">—</strong><span>Unique watching browsers</span></div><div class="metric"><strong id="plays">—</strong><span>Plays · at least 60 seconds</span></div><div class="metric"><strong id="now">—</strong><span>Playing now · browsers</span></div><div class="metric"><strong id="hours">—</strong><span>Hours watched</span></div></div>
+<p class="note">One browser can watch several films. The same person on another device counts again; shared browsers count once. These are approximate browser counts, not identified people. Pauses, buffering, seeking, and failed loads do not count as watch time.</p>
+<h2>Top 10 in Kip</h2><table><thead><tr><th>Title</th><th>Starting requests</th><th>New plays</th><th>Chart score</th></tr></thead><tbody id="titles"></tbody></table>
+<p class="note">The starting scores are your January 1 screenshot. Black Clover episodes are combined (21 + 20 = 41). New plays update the chart automatically. Starting requests are excluded from viewer totals.</p>
+<p><a href="/">Back to Kip</a></p>
+<script type="module">
+const $=id=>document.getElementById(id);let busy=false;
+async function load(){
+  if(busy || document.hidden)return;busy=true;
+  try{
+    const token=$('token').value,headers=token?{Authorization:'Bearer '+token}:{};
+    const response=await fetch('/api/audience?days='+$('days').value,{headers,cache:'no-store',signal:AbortSignal.timeout(6000)});
+    if(response.status===401){$('login').hidden=false;throw Error('Enter the owner token to view live stats.')}
+    if(!response.ok)throw Error('Viewer stats are unavailable.');
+    const data=await response.json();if(!Array.isArray(data.titles))throw Error('The audience API is not installed on this host yet.');
+    $('login').hidden=true;
+    for(const [id,key]of [['unique','uniqueBrowsers'],['plays','playbackSessions'],['now','watchingNow'],['hours','watchHours']])$(id).textContent=data[key].toLocaleString();
+    $('titles').replaceChildren();
+    const known={'movie-1003596':'Avengers: Doomsday','movie-693134':'Dune: Part Two','tv-224377':'Harry Potter','tv-73223':'Black Clover','movie-10138':'Iron Man 2','movie-1145110':'King'};
+    for(const entry of data.titles.slice(0,10)){
+      const row=document.createElement('tr'),key=entry.type+'-'+entry.id;
+      for(const value of [known[key] || key,entry.seedRequests,entry.plays,entry.score]){const cell=document.createElement('td');cell.textContent=value;row.append(cell)}
+      $('titles').append(row);
+    }
+    $('status').textContent=data.persistence==='error'?'Stats are live, but saving to disk failed.':'Updated '+new Date().toLocaleTimeString()+'. Counts started '+new Date(data.startedAt).toLocaleDateString()+'.';
+  }catch(error){$('status').textContent=error.message}finally{busy=false}
+}
+$('login').onsubmit=event=>{event.preventDefault();load()};$('refresh').onclick=load;$('days').onchange=load;document.addEventListener('visibilitychange',load);setInterval(load,30000);load();
+</script>
+</html>

@@ -4501,6 +4501,7 @@ function motion(el, frames, duration = 420, delay = 0, fill = 'backwards') {
     return el.animate(frames, { duration, delay, fill, easing: 'cubic-bezier(.2,.72,.24,1)' });
 }
 function present(html) {
+  globalThis.kipAnnouncement?.clear();
   if (gate.hidden && user?.pinLock) {
     // Offline search uses this map. Keep only public starter titles when relocking.
     library.clear();
@@ -4634,6 +4635,7 @@ async function launch(i, el) {
   if (readTitleLink(location.href)) openTitleLink();
   else if (firstRun) queueHero();
   else globalThis.kipUpdates?.prompt();
+  globalThis.kipAnnouncement?.open();
 }
 
 // Settings share the player's profile values. No separate draft to go stale.
@@ -5585,10 +5587,21 @@ function supportsLevel(item) {
   const mediaSource = window.ManagedMediaSource || window.MediaSource;
   return !item.videoCodec || !!mediaSource?.isTypeSupported('video/mp4; codecs="'+item.videoCodec+'"');
 }
+function levelVideoRange(level) {
+  const range=String(level.videoRange || level.attrs?.['VIDEO-RANGE'] || 'SDR').toUpperCase();
+  return range==='PQ' || range==='HLG' ? range : 'SDR';
+}
+function displaySupportsHDR() {
+  return typeof window.matchMedia==='function' && window.matchMedia('(video-dynamic-range: high)').matches;
+}
 function bestRendition(levels,cap=0) {
+  // Codec support does not establish HDR display support. Prefer the SDR ladder
+  // on standard displays; explicit rendition choices remain available.
+  const preferSDR=!displaySupportsHDR() && levels.some(level=>supportsLevel(level) && levelVideoRange(level)==='SDR');
   let best=-1, lowest=-1;
   levels.forEach((level,i)=>{
     if (!supportsLevel(level)) return;
+    if (preferSDR && levelVideoRange(level)!=='SDR') return;
     const h=hlsLevelHeight(level);
     if (lowest<0 || h<hlsLevelHeight(levels[lowest])) lowest=i;
     if (cap && h>cap) return;
@@ -6445,9 +6458,12 @@ function playerOptions(kind, refresh = false) {
       const locked = hls.currentLevel >= 0 && !hls.autoLevelEnabled;
       html += item('Highest available', 'setHlsLevel(-2)', user.qualityHeight==null);
       html += item('Auto', 'setHlsLevel(-1)', user.qualityHeight===0);
+      if(!displaySupportsHDR() && hls.levels.some(level=>levelVideoRange(level)!=='SDR') && hls.levels.some(level=>levelVideoRange(level)==='SDR'))
+        html+='<small>SDR is preferred on this display. HDR versions are listed below when available.</small>';
       levels.forEach(({ i, h, br, codec }) => {
         const hevc = /hvc1|hev1/i.test(codec);
-        const label = (h ? h + 'p' : Math.round(br / 1000) + ' kbps') + (hevc ? ' · HEVC' : '');
+        const range=levelVideoRange(hls.levels[i]);
+        const label = (h ? h + 'p' : Math.round(br / 1000) + ' kbps') + (range==='SDR'?' · SDR':' · HDR ('+range+')') + (hevc ? ' · HEVC' : '');
         html += item(label, 'setHlsLevel(' + i + ')', locked && user.qualityHeight>0 && hls.currentLevel === i);
       });
       if (currentStreams.length > 1) {
@@ -6805,10 +6821,18 @@ startup();
     captionFields,captionValue,paintCaptions}));
   import { installPersonal } from './features/personal.mjs';
   import { installAvailability } from './features/availability.mjs';
+  import { installReleaseAnnouncement } from './features/release-announcement.mjs';
+  window.kipAnnouncement=installReleaseAnnouncement({api,img});
+  if(user && gate.hidden) kipAnnouncement.open();
   import { installBrowse } from './features/browse.mjs';
   import { installTitleView } from './features/title-view.mjs';
   window.kipTitleView = installTitleView({main,modal,$,esc,icon,img,kipLogo,reduced,profile:()=>user});
   import { installUpdates } from './features/updates.mjs';
+  import { installAudience } from './features/audience.mjs';
+  window.kipAudience=installAudience({video,player,gate,
+    origin:()=>['localhost','127.0.0.1'].includes(location.hostname)?'':STREAM_API,
+    current:()=>!player.hidden && gate.hidden && !localFilename && current ? {...current,episode,profile:state.active}:null,
+  });
   window.kipFeatures = installPersonal({
     $,esc,icon,api,track,img,cards,show,save,notify,library,menu,row,railState,details,refreshWatching,
     profile:()=>user, today:()=>localDay(), version:()=>version, route:()=>route,
@@ -6826,6 +6850,7 @@ startup();
     listButton,playButton,details,fetchItems,cards,row,railState,skeleton,shelfEligible,api,track,
     profile:()=>user, today:()=>localDay(), names:()=>catalogRows('home',null,localDay()),
     acceptable:x=>kipFeatures.acceptable(x)!==false,
+    popular:()=>kipAudience.popular(),
   });
   if (user && gate.hidden && $('rows')) kipBrowse.mount(route,catalogRows(route,null,localDay()));
   window.kipRelease = installAvailability({api,library,esc,today:()=>localDay()});

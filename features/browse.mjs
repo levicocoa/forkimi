@@ -1,7 +1,8 @@
 // The home feed stays in the page. Moving a row preserves its scroll and loaded artwork.
 import {homeLayout,homeSections} from './model.mjs';
 import {potterCollection} from './collection.mjs';
-export const feedKeys=homeSections.filter(k=>k!=='moods' && k!=='potter');
+import {kipChart} from './popular.mjs';
+export const feedKeys=homeSections.filter(k=>!['moods','potter','kip'].includes(k));
 
 export const moods = [
   ['Feel-good', {with_genres:'35|10751',without_genres:'27,53,99'}],
@@ -25,8 +26,8 @@ export function shiftSection(order,key,offset) {
 }
 export function installBrowse(b) {
   const {$,main,modal,icon,esc,motion,profile}=b;
-  let collection;
-  const labelFor=rows=>Object.fromEntries([...rows.map(([name],i)=>[feedKeys[i],name]),['moods','Movie picks'],['potter','Harry Potter Collection']]);
+  let collection,popularity;
+  const labelFor=rows=>Object.fromEntries([...rows.map(([name],i)=>[feedKeys[i],name]),['moods','Movie picks'],['potter','Harry Potter Collection'],['kip','Top 10 in Kip']]);
   let sections,observer,labels,request=0,mood=0,shufflePage=1;
 
   function mount(route,rows) {
@@ -51,6 +52,8 @@ export function installBrowse(b) {
     sections.set('moods',slot);
     collection=potterCollection(b,labels.potter);
     sections.set('potter',collection.row);
+    popularity=kipChart(b,labels.kip);
+    sections.set('kip',popularity.row);
     arrange(homeLayout(profile().homeLayout));
     observer=new IntersectionObserver(entries=>{
       if(entries.some(entry=>entry.isIntersecting && entry.target===slot) && slot.isConnected) loadMood(0);
@@ -61,6 +64,7 @@ export function installBrowse(b) {
     request++;
     collection?.disconnect();
     collection=null;
+    popularity?.disconnect();popularity=null;
     observer?.disconnect();
     sections=labels=observer=null;
     dismissPeek();
